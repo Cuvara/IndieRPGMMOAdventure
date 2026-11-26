@@ -10,6 +10,7 @@ namespace Scripts.DI
     using Scripts.Nakama.Characters;
     using Scripts.Nakama.Social;
     using Scripts.Session;
+    using Scripts.Gameplay.Economy;
     using UnityEngine;
     using VContainer.Unity;
 
@@ -48,7 +49,7 @@ namespace Scripts.DI
     /// prewarm completes. Reconnects are the client's policy; the bridge hooks <c>Reconnected</c>.
     /// </para>
     /// </remarks>
-    public sealed class MainSessionDriver : IStartable, IDisposable
+    public sealed class MainSessionDriver : IStartable, ITickable, IDisposable
     {
         private const string DeviceIdPrefix = "mainscene";
 
@@ -66,6 +67,8 @@ namespace Scripts.DI
         private SessionStatusPresenter presenter;
         private IDisposable overlay;
         private bool disposed;
+        private readonly IResourceService resources;
+        private GameSessionClient economyLoadedFor;
 
         [VContainer.Inject]
         public MainSessionDriver(
@@ -74,7 +77,8 @@ namespace Scripts.DI
             BackendSettings backend,
             PartyService party,
             CharacterService characters,
-            CharacterSelectionState characterSelection)
+            CharacterSelectionState characterSelection,
+            IResourceService resources)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             this.nakama = nakama ?? throw new ArgumentNullException(nameof(nakama));
@@ -82,6 +86,7 @@ namespace Scripts.DI
             this.party = party ?? throw new ArgumentNullException(nameof(party));
             this.characters = characters ?? throw new ArgumentNullException(nameof(characters));
             this.characterSelection = characterSelection ?? throw new ArgumentNullException(nameof(characterSelection));
+            this.resources = resources ?? throw new ArgumentNullException(nameof(resources));
             this.endpointFactory = () => new Endpoint(
                 this.client, this.nakama, this.party, this.characters, this.characterSelection,
                 this.backend.Value.Character);
@@ -149,6 +154,26 @@ namespace Scripts.DI
         {
             var flow = await this.RunFlowAsync(cancellationToken);
             this.Recovery.FlowFinished(flow);
+        }
+
+        public void Tick()
+        {
+            // The player loop starts UnityWebRequests on the main thread. Never await economy
+            // I/O in the join flow; either read may fail without delaying a playable session.
+            if (this.disposed || this.resources == null || this.client.State != NetworkClientState.InWorld) return;
+            var session = this.client.Session;
+            if (session == null || ReferenceEquals(session, this.economyLoadedFor)) return;
+            this.economyLoadedFor = session;
+            this.RefreshEconomyAsync(this.resources.RefreshCatalogAsync, "catalog", this.lifetime.Token).Forget();
+            this.RefreshEconomyAsync(this.resources.RefreshAccountBalancesAsync, "wallet", this.lifetime.Token).Forget();
+        }
+
+        private async UniTask RefreshEconomyAsync(
+            Func<CancellationToken, UniTask> refresh, string name, CancellationToken ct)
+        {
+            try { await refresh(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception exception) { Debug.LogWarning($"[Economy] initial {name} load failed: {exception.Message}"); }
         }
 
         /// <summary>One attempt of the session sequence, on a flow of its own (a flow is single-shot).</summary>

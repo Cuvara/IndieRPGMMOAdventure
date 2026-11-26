@@ -7,6 +7,13 @@ namespace Scripts.DI
     using Cuvara.Netcode.Transport;
     using Scripts.Nakama;
     using Scripts.Nakama.DI;
+    using Scripts.Gameplay.Economy;
+    using Scripts.Gameplay.Economy.AssetCache;
+    using Scripts.Nakama.Economy;
+    using Scripts.UI;
+    using Scripts.UI.Shop;
+    using Cuvara.UIToolkit.Core;
+    using ServiceImplementation.IAPServices;
     using UnityEngine;
     using VContainer;
     using VContainer.Unity;
@@ -81,6 +88,26 @@ namespace Scripts.DI
             // server's /content once per process and shared by every scene: the HUD names stats
             // by key with it, the inventory names items, the cast key reads the projectile.
             builder.Register<Scripts.Gameplay.Content.GameContentService>(Lifetime.Singleton);
+
+            // Prefer /content: its version-zero seed contains the built-in currencies even
+            // before a catalog has been published to Nakama. Keep the RPC source available.
+            builder.Register<GameServerCatalogSource>(
+                    _ => new GameServerCatalogSource(backend.ContentUrl, backend.StatusUrl), Lifetime.Singleton)
+                .As<ICatalogSource>().AsSelf();
+            builder.Register<NakamaCatalogSource>(Lifetime.Singleton);
+            builder.Register<NakamaWalletSource>(Lifetime.Singleton).As<IAccountWalletSource>().AsSelf();
+            builder.Register<DeviceLocaleProvider>(Lifetime.Singleton).As<ILocaleProvider>().AsSelf();
+            builder.Register<UnityWebRequestAssetDownloader>(Lifetime.Singleton).As<IAssetDownloader>().AsSelf();
+            builder.Register<AssetCache>(resolver => new AssetCache(
+                    resolver.Resolve<IAssetDownloader>(), Texture2D.grayTexture), Lifetime.Singleton)
+                .As<IAssetCache>().AsSelf();
+            builder.Register<DummyIapServices>(Lifetime.Singleton).As<IIapServices>().AsSelf();
+            // Explicit factory selects the production constructor, rather than the visual test seam.
+            builder.Register<AddressableAssetLoader>(_ => new AddressableAssetLoader(), Lifetime.Singleton)
+                .As<IVisualTreeAssetLoader>().AsSelf();
+            builder.Register<ConfiguredVendorPointSource>(resolver => new ConfiguredVendorPointSource(
+                    args.VendorPoints, () => resolver.Resolve<NetworkClient>().CurrentMapId), Lifetime.Singleton)
+                .As<IVendorPointSource>().AsSelf();
 
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER
             // The DOTS view layer, its MessagePipe brokers, the simulation-model seam and the

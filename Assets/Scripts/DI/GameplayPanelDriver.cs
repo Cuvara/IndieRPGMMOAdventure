@@ -15,7 +15,7 @@ namespace Scripts.DI
 
     /// <summary>
     /// The protocol 3 gameplay surface of MainScene (Core v3): downloads the content, owns the
-    /// inventory service on the command channel, and hosts the gameplay panel (stat block,
+    /// inventory service through the scene container, and hosts the gameplay panel (stat block,
     /// statuses, inventory) — an entry point of <c>MainSceneScope</c>, like
     /// <see cref="MainSessionDriver"/>.
     /// </summary>
@@ -57,8 +57,7 @@ namespace Scripts.DI
         private readonly IGameplayInputSource input;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
 
-        private NetworkClientCommandChannel channel;
-        private InventoryService inventory;
+        private readonly IInventoryService inventory;
         private GameplayPanelPresenter presenter;
         private GameplayPanelView view;
         private GameObject host;
@@ -67,21 +66,21 @@ namespace Scripts.DI
         private float nextStatsAt;
         private PlayerStatsSnapshot lastStats = PlayerStatsSnapshot.Absent;
 
-        public GameplayPanelDriver(NetworkClient client, GameContentService content, BackendSettings backend, IGameplayInputSource input)
+        public GameplayPanelDriver(NetworkClient client, GameContentService content, BackendSettings backend,
+            IGameplayInputSource input, IInventoryService inventory)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             this.content = content ?? throw new ArgumentNullException(nameof(content));
             this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
             this.input = input ?? throw new ArgumentNullException(nameof(input));
+            this.inventory = inventory ?? throw new ArgumentNullException(nameof(inventory));
         }
 
-        /// <summary>The inventory service; null before <see cref="Start"/>.</summary>
+        /// <summary>The scene-owned inventory service, shared with the shop.</summary>
         public IInventoryService Inventory => this.inventory;
 
         public void Start()
         {
-            this.channel = new NetworkClientCommandChannel(this.client);
-            this.inventory = new InventoryService(this.channel);
             this.content.Loaded += this.OnContentLoaded;
 
             if (this.TryCreatePanel())
@@ -128,8 +127,7 @@ namespace Scripts.DI
             this.presenter?.Dispose();
             this.presenter = null;
             if (this.inventory != null) this.inventory.Changed -= this.LogInventory;
-            this.inventory?.Dispose();
-            this.channel?.Dispose();
+            // The container owns the inventory and command channel; screen users share them.
 
             this.view?.DestroySelf();
             this.view = null;
