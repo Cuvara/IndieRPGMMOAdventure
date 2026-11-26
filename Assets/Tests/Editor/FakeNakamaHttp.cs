@@ -21,6 +21,29 @@ namespace Tests.Editor
         private readonly Queue<Func<Task<string>>> authOutcomes = new Queue<Func<Task<string>>>();
         private readonly Queue<Func<Task<string>>> refreshOutcomes = new Queue<Func<Task<string>>>();
 
+        private readonly Dictionary<string, Queue<Func<Task<string>>>> routedRpcOutcomes = new Dictionary<string, Queue<Func<Task<string>>>>();
+        private readonly Queue<Func<Task<string>>> accountOutcomes = new Queue<Func<Task<string>>>();
+        public string LastRoutedRpcBody { get; private set; }
+        public int AccountCalls { get; private set; }
+        public int RoutedRpcCalls { get; private set; }
+
+        public FakeNakamaHttp ThenRpc(string id, Func<Task<string>> outcome)
+        {
+            if (!this.routedRpcOutcomes.TryGetValue(id, out var queue))
+                this.routedRpcOutcomes.Add(id, queue = new Queue<Func<Task<string>>>());
+            queue.Enqueue(outcome);
+            return this;
+        }
+
+        public FakeNakamaHttp ThenRpcPayload(string id, string payload) => this.ThenRpc(id, () => Task.FromResult(
+            "{\"payload\":\"" + payload.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}"));
+
+        public FakeNakamaHttp ThenAccount(string json)
+        {
+            this.accountOutcomes.Enqueue(() => Task.FromResult(json));
+            return this;
+        }
+
         public int RpcCalls { get; private set; }
 
         public int AuthCalls { get; private set; }
@@ -96,6 +119,23 @@ namespace Tests.Editor
                 }
 
                 return this.rpcOutcomes.Dequeue()();
+            }
+
+            var marker = "/rpc/";
+            var index = path.IndexOf(marker, StringComparison.Ordinal);
+            if (index >= 0 && this.routedRpcOutcomes.TryGetValue(path.Substring(index + marker.Length), out var outcomes))
+            {
+                this.RoutedRpcCalls++;
+                this.LastRoutedRpcBody = body == null ? string.Empty : Encoding.UTF8.GetString(body);
+                if (outcomes.Count == 0) throw new InvalidOperationException("the test scripted no further RPC outcome");
+                return outcomes.Dequeue()();
+            }
+
+            if (method == "GET" && path.EndsWith("/account", StringComparison.Ordinal))
+            {
+                this.AccountCalls++;
+                if (this.accountOutcomes.Count == 0) throw new InvalidOperationException("the test scripted no account outcome");
+                return this.accountOutcomes.Dequeue()();
             }
 
             throw new InvalidOperationException("unscripted Nakama request: " + method + " " + uri);

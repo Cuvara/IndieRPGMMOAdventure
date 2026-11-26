@@ -34,7 +34,9 @@
         "Unity.ResourceManager",
         "NDC.Scripts.Session",
         "NDC.Scripts.Gameplay",
-        "UniTask"
+        "UniTask",
+        "NDC.Scripts.Nakama.Economy",
+        "3rd.IAP"
     ],
     "includePlatforms": [
         "Editor"
