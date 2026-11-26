@@ -24,6 +24,7 @@ namespace Tests.Editor
         private readonly Dictionary<string, Queue<Func<Task<string>>>> routedRpcOutcomes = new Dictionary<string, Queue<Func<Task<string>>>>();
         private readonly Queue<Func<Task<string>>> accountOutcomes = new Queue<Func<Task<string>>>();
         public string LastRoutedRpcBody { get; private set; }
+        public List<string> RoutedRpcBodies { get; } = new List<string>();
         public int AccountCalls { get; private set; }
         public int RoutedRpcCalls { get; private set; }
 
@@ -127,6 +128,7 @@ namespace Tests.Editor
             {
                 this.RoutedRpcCalls++;
                 this.LastRoutedRpcBody = body == null ? string.Empty : Encoding.UTF8.GetString(body);
+                this.RoutedRpcBodies.Add(this.LastRoutedRpcBody);
                 if (outcomes.Count == 0) throw new InvalidOperationException("the test scripted no further RPC outcome");
                 return outcomes.Dequeue()();
             }
