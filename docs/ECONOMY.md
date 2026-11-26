@@ -42,16 +42,15 @@ Two `ICatalogSource` implementations exist:
 
 | Source | Request | Not modified | Notes |
 |---|---|---|---|
-| `GameServerCatalogSource` | `GET <origin>/content?hash=<current hash>` | HTTP 304, returns `null` | **The registered `ICatalogSource`.** The origin is `-cuvara-content-url`, otherwise the origin of `-cuvara-status-url` (`GameContentService.ResolveOrigin`). The hash comes from `X-Content-Hash`, otherwise the ETag. `catalog_version` is the version. |
-| `NakamaCatalogSource` | Nakama RPC `catalog_get` with `{"if_hash": ...}` | `not_modified: true`, returns `null` | Registered as a concrete type and not bound to the interface. An unpublished catalog returns `EconomyCatalogView.Empty`. |
+| `GameServerCatalogSource` | `GET <origin>/content?hash=<current hash>` | HTTP 304, returns `null` | Registered as `ICatalogSource` when `GameContentService.ResolveOrigin` finds an origin from `-cuvara-content-url` or `-cuvara-status-url`. The hash comes from `X-Content-Hash`, otherwise the ETag. `catalog_version` is the version. |
+| `NakamaCatalogSource` | Nakama RPC `catalog_get` with `{"if_hash": ...}` | `not_modified: true`, returns `null` | Registered as `ICatalogSource` when no content origin is available; also available as a concrete type. An unpublished catalog returns `EconomyCatalogView.Empty`. |
 
 `/content` is preferred because the game server's version-0 seed already carries the built-in currencies
 before any catalog is published to Nakama. `catalog_get` on an unpublished catalog has no built-in default
 (no hard-coded gold anywhere in the client).
 
-`GameServerCatalogSource` throws from its constructor when neither `-cuvara-content-url` nor
-`-cuvara-status-url` gives an origin. It is a lazy root singleton that the MainScene resource service
-depends on, so a player started without either flag cannot build that service.
+The root installer selects the source once and logs its choice. If neither URL yields an origin, the
+MainScene resource service uses Nakama instead of constructing a game-server source without an origin.
 
 Refresh triggers:
 
@@ -264,7 +263,7 @@ hand-editing the YAML under `Assets/AddressableAssetsData/`. Each needs the owne
 
 | Scope | Registration |
 |---|---|
-| root (`ClientRootInstaller`) | `GameServerCatalogSource` as `ICatalogSource`; `NakamaCatalogSource`; `NakamaWalletSource` as `IAccountWalletSource`; `DeviceLocaleProvider` as `ILocaleProvider`; `UnityWebRequestAssetDownloader` as `IAssetDownloader`; `AssetCache` (gray placeholder) as `IAssetCache`; `DummyIapServices` as `IIapServices`; `AddressableAssetLoader` (production constructor) as `IVisualTreeAssetLoader`; `ConfiguredVendorPointSource` as `IVendorPointSource` |
+| root (`ClientRootInstaller`) | `GameServerCatalogSource` or `NakamaCatalogSource` as `ICatalogSource` according to the content origin; `NakamaCatalogSource`; `NakamaWalletSource` as `IAccountWalletSource`; `DeviceLocaleProvider` as `ILocaleProvider`; `UnityWebRequestAssetDownloader` as `IAssetDownloader`; `AssetCache` (gray placeholder) as `IAssetCache`; `DummyIapServices` as `IIapServices`; `AddressableAssetLoader` (production constructor) as `IVisualTreeAssetLoader`; `ConfiguredVendorPointSource` as `IVendorPointSource` |
 | MainScene (`MainSceneInstaller`) | one `NetworkClientCommandChannel`; `InventoryService`, `ResourceService`, `ShopService`, `PurchaseService`; `EconomyUiHost`, `CurrencyHudView`, `CurrencyHudPresenter`, `VendorProximity`; the uitoolkit `ScreenRegistry`, `UIToolkitViewFactory`, `VContainerScreenScopeFactory`, `ScreenNavigator`; `ShopPresenter`/`ShopView` under key `Shop` (modal); entry point `EconomySceneDriver` |
 
 `GameplayPanelDriver` now uses the container's `IInventoryService` and no longer builds its own adapter.

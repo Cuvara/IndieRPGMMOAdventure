@@ -89,12 +89,20 @@ namespace Scripts.DI
             // by key with it, the inventory names items, the cast key reads the projectile.
             builder.Register<Scripts.Gameplay.Content.GameContentService>(Lifetime.Singleton);
 
-            // Prefer /content: its version-zero seed contains the built-in currencies even
-            // before a catalog has been published to Nakama. Keep the RPC source available.
-            builder.Register<GameServerCatalogSource>(
-                    _ => new GameServerCatalogSource(backend.ContentUrl, backend.StatusUrl), Lifetime.Singleton)
-                .As<ICatalogSource>().AsSelf();
-            builder.Register<NakamaCatalogSource>(Lifetime.Singleton);
+            // Prefer /content for its version-zero seed, but the RPC works without an origin.
+            if (Scripts.Gameplay.Content.GameContentService.ResolveOrigin(backend.ContentUrl, backend.StatusUrl) == null)
+            {
+                Debug.Log("[Economy] Using Nakama catalog source because no content origin is configured.");
+                builder.Register<NakamaCatalogSource>(Lifetime.Singleton).As<ICatalogSource>().AsSelf();
+            }
+            else
+            {
+                Debug.Log("[Economy] Using game server catalog source because a content origin is configured.");
+                builder.Register<GameServerCatalogSource>(
+                        _ => new GameServerCatalogSource(backend.ContentUrl, backend.StatusUrl), Lifetime.Singleton)
+                    .As<ICatalogSource>().AsSelf();
+                builder.Register<NakamaCatalogSource>(Lifetime.Singleton);
+            }
             builder.Register<NakamaWalletSource>(Lifetime.Singleton).As<IAccountWalletSource>().AsSelf();
             builder.Register<DeviceLocaleProvider>(Lifetime.Singleton).As<ILocaleProvider>().AsSelf();
             builder.Register<UnityWebRequestAssetDownloader>(Lifetime.Singleton).As<IAssetDownloader>().AsSelf();

@@ -70,7 +70,7 @@ namespace Tests.Editor
         private DotsViewLibraryAsset library;
 #endif
 
-        private static RootInstallerArgs TestArgs()
+        private static RootInstallerArgs TestArgs(string statusUrl = "http://127.0.0.1:9101/status")
         {
             var settings = BackendCommandLine.Resolve(
                 Array.Empty<string>(),
@@ -78,7 +78,7 @@ namespace Tests.Editor
                 "127.0.0.1",
                 8000,
                 "map_01",
-                "http://127.0.0.1:9101/status");
+                statusUrl);
             return new RootInstallerArgs
             {
                 Backend = new BackendSettings { Value = settings },
@@ -182,6 +182,24 @@ namespace Tests.Editor
             Assert.That(this.scene.Resolve<IScreenScopeFactory>(), Is.Not.Null);
             Assert.That(this.scene.Resolve<IScreenNavigator>(), Is.SameAs(this.scene.Resolve<ScreenNavigator>()));
             Assert.That(this.scene.Resolve<ShopPresenter>(), Is.Not.Null);
+        }
+
+        [Test]
+        public void NoContentOrigin_UsesNakamaCatalog_AndResolvesSceneResources()
+        {
+            var args = TestArgs(null);
+#if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER
+            args.World = this.world;
+            args.Library = this.library;
+            args.Loader = new FakeViewPrefabLoader();
+#endif
+            var builder = new ContainerBuilder();
+            ClientRootInstaller.Install(builder, args);
+            using var noUrlRoot = builder.Build();
+            using var noUrlScene = noUrlRoot.CreateScope(MainSceneInstaller.Install);
+
+            Assert.That(noUrlRoot.Resolve<ICatalogSource>(), Is.SameAs(noUrlRoot.Resolve<NakamaCatalogSource>()));
+            Assert.That(noUrlScene.Resolve<IResourceService>(), Is.SameAs(noUrlScene.Resolve<ResourceService>()));
         }
 
         [Test]
