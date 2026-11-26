@@ -1,0 +1,7 @@
+﻿{
+  "name": "Cuvara.ContentBuild.Editor",
+  "rootNamespace": "Cuvara.ContentBuild",
+  "references": ["Unity.Addressables.Editor", "Unity.Addressables", "Unity.ResourceManager"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}
