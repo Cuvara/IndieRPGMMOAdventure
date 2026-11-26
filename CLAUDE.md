@@ -360,6 +360,12 @@ committed manifest once sat at `sgl-v0.4.1` while the machine everyone was testi
   - `20-release-android.yml`, `22-release-webgl.yml`, `23-release-windows.yml`,
     `24-release-linux.yml` — promote-only. They consume a `source-run-id` from a
     `Build / Release` run and publish those exact bytes; they never rebuild
+  - `30-content-build.yml` — dispatch only, and the **one exception** to the thin-caller rule above.
+    It builds remote Addressables content (`new` or `update`) through
+    `Cuvara.ContentBuild.ContentBuildRunner.Run` on `game-ci/unity-builder`, and with `publish: true`
+    uploads it immutably to `content/<game>/<version>/` together with the hub's key `manifest.json`.
+    It fails until the HUMAN_REQUIRED Remote Addressables steps in `docs/ECONOMY.md` are done. See
+    `docs/CONTENT-BUILD.md`
 - No iOS entry workflow: this project ships no iOS build and `BuildConfig/`
   carries no `iOS` block
 - A push no longer produces a player. Before v3 that was `unity-build.yml`'s job;

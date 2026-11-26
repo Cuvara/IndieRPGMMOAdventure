@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Remote Addressables content build (ADR-34 decision 11).** `.github/workflows/30-content-build.yml`
+  is a dispatch-only workflow. It builds remote Addressables content for one target (`new`, or `update`
+  against the previous version's `addressables_content_state.bin`) through
+  `Cuvara.ContentBuild.ContentBuildRunner.Run` and keeps the output as a 90-day artifact. With
+  `publish: true` it uploads the output to object storage under `content/<game>/<version>/<BuildTarget>/`,
+  and uploads `manifest.json` last. Publishing refuses to overwrite, and versions are immutable with no
+  copy-forward. `ContentManifestWriter` emits every addressable key with its labels in the hub's
+  `cuvara.addressables-manifest/1` format: unique keys, ordinal order, byte-stable output, hub limits
+  enforced. Storage access uses the secrets `CONTENT_STORAGE_ACCESS_KEY_ID`/`CONTENT_STORAGE_SECRET_ACCESS_KEY`
+  (the MinIO uploader identity) and the variables `CONTENT_STORAGE_ENDPOINT`, `CONTENT_STORAGE_BUCKET`
+  and `ASSET_PUBLIC_BASE_URL`. The workflow references them by name only. EditMode tests:
+  `Cuvara.ContentBuild.Tests.Editor` (filter `ContentBuild`). Docs: `docs/CONTENT-BUILD.md` (new) and
+  the CLAUDE.md CI/CD section.
+
+  **Not done yet.** The build fails clearly until the HUMAN_REQUIRED Remote Addressables Editor steps
+  in `docs/ECONOMY.md` are done. An installed client cannot move to a new content version until a
+  runtime-evaluated catalog load path exists. AC10 (a new drop model visible in the hub and loading in
+  an installed client) is an owner review step, described in `docs/CONTENT-BUILD.md`. The workflow
+  calls `game-ci/unity-builder` directly, because the `unity-build-workflows` reusable workflows cannot
+  pass the runner's arguments without a submodule change (a pin-bump follow-up).
+
 - **Client economy (ADR-34).** The client reads the server-owned economy and sends intents only:
   - **Catalog and resources.** `ResourceService` reads the live catalog from the game server's `/content`
     (`GameServerCatalogSource`, `?hash=` with 304). `NakamaCatalogSource` (`catalog_get`) is also available.
