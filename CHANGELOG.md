@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.rpgmmo.shared-gamelogic` sgl-v0.7.0 -> sgl-v0.8.0** in the manifest and lock, bringing the economy catalog types described in ADR-34 to the client.
+
 - **`com.cuvara.uitoolkit` v0.7.2 → v0.9.0.** Manifest and lock both move; the lock is what resolves
   (`hash` = tag commit `05a3ec3`). 0.8.0 adds the theme service (`RootUIDocument.applyTheme`, on by
   default; the built-in dialog, toast and scrim are styled by `cuvara-*` classes with the old values as
