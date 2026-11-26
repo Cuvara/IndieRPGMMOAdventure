@@ -138,3 +138,50 @@ compilation in `HudView.Bind`/`AssignQueries`, not silently at runtime.
 Add a GameObject with `UIDocument` (any `PanelSettings`) + `HudWorldBridge`, assign
 `HudView.uxml` to the `hudAsset` field. No DI registration is required. The netcode sample
 scene draws its own IMGUI HUD; this component is for the game's own scenes as they grow.
+
+## Currency HUD (ADR-34)
+
+Currencies are **not** bridged through ECS. Balances are server-owned economy state delivered on
+the command channel (push 101 `ResourcesChanged`) and the Nakama account wallet, and no netcode
+mirror carries them. They take a managed path that runs beside the ECS bridge and never touches
+`HudState`:
+
+```
+push 101 / Nakama wallet ─► ResourceService ─(Pump, main thread)─► Changed
+                                                                       │
+                       catalog HudCurrencies + CatalogText + AssetCache ─► CurrencyHudPresenter
+                                                                       │
+                                                       CurrencyHudView ─► "currency-hud" element
+```
+
+- **Catalog-driven, no hard-coded currency.** `CurrencyHudPresenter` (`Assets/Scripts/UI/Hud/Currency/`)
+  creates one row per `EconomyCatalogView.HudCurrencies` entry, which means every currency with
+  `hud_visible` that is not `deprecated`, in catalog order. Each row shows the icon, the name
+  localized by device locale with default-locale fallback, and the balance. A new catalog instance
+  rebuilds the rows. Any other `Changed` only rewrites balances. Gold has no special case: before
+  a catalog arrives the HUD is empty.
+- **The same change contract as the ECS path.** `ResourceService` raises `Changed` only from
+  `Pump()`, and `EconomySceneDriver.Tick` calls that on the main thread. A push arriving on a
+  network thread marks the service dirty and reaches the view on the next frame. A frame with no
+  push costs one flag check.
+- **Icons** come from the hash-keyed asset cache: the gray placeholder first, swapped for the
+  verified texture when the entry's `Updated` fires. `CurrencyHudView.Clear` detaches those
+  listeners, so a catalog rebuild or teardown leaks no row.
+- **Attachment, without touching `HudView.uxml`.** `EconomyUiHost` (`Assets/Scripts/DI/`) adds its
+  `economy-currencies` container under the `game-hud` element of whichever `UIDocument` has one.
+  It rescans every 0.25 s, so a HUD document that appears or is rebuilt later is picked up. When
+  there is no `game-hud`, it puts the container in a fallback element at the top left of its own
+  `UIDocument`, built on `Resources/GameplayPanelSettings` with sorting order 20. In batch mode
+  nothing is attached. `HudView.uxml`, its generated bindings and `HudViewModel` are unchanged,
+  and the codegen drift check is unaffected.
+- **Composition.** It runs in the MainScene scope, not in `HudWorldBridge`. `CurrencyHudView`,
+  `CurrencyHudPresenter` and `EconomyUiHost` are scene singletons, and `EconomySceneDriver` (entry
+  point) takes the presenter so it exists from scope build. Disposing the scope disposes the
+  presenter (unsubscribe, clear the view) and the host.
+- **Tests.** `Economy/Hud/CurrencyHudTests` cover visible currencies in catalog order, a push
+  updating the balance, and the icon placeholder replaced on cache completion.
+  `ContainerResolutionTests.SceneFramePump_DeliversResourcePushesToTheHudAndShopErrorsOnTheCallingThread`
+  drives a fake transport push through `ResourceService` and the frame driver into the view.
+
+The whole economy client (catalog sources, shop, purchase, asset cache, Addressables visuals) is
+documented in `docs/ECONOMY.md`.

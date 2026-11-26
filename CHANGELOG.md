@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Client economy (ADR-34).** The client reads the server-owned economy and sends intents only:
+  - **Catalog and resources.** `ResourceService` reads the live catalog from the game server's `/content`
+    (`GameServerCatalogSource`, `?hash=` with 304). `NakamaCatalogSource` (`catalog_get`) is also available.
+    The catalog is refetched when push 102 `CatalogVersionChanged` names another version or hash. Account
+    balances come from the Nakama wallet (`NakamaWalletSource`), and character balances and bag rows from
+    push 101 `ResourcesChanged`, de-duplicated by `operation_id`. `Changed` is raised only from the
+    main-thread `Pump()`.
+  - **Currency HUD.** A HUD built from the catalog's HUD-visible currencies, with no hard-coded gold. It
+    attaches to the existing `game-hud` element without changing `HudView.uxml`.
+  - **Shop.** `ShopService` sends opcodes 6/7/8 (`ShopList`/`Buy`/`Sell`) carrying ids only, beside
+    `InventoryService` on one shared command channel. A UI Toolkit modal shop (`Assets/UI/Shop/Shop.uxml`,
+    Addressables key `Shop`) opens within 3 units of a vendor point. Vendor points come from the repeatable
+    `-cuvara-vendor-point map_id,point_id,vendor_id,x,y,z` flag, because the server sends none.
+  - **Localization.** Catalog text follows the device locale, falling back to the language prefix and then
+    the catalog's default locale.
+  - **Asset cache.** A hash-keyed on-device 2D cache under `persistentDataPath/asset-cache/<sha256>`: a
+    placeholder until loaded, sha256 checked before use and before writing, a corrupt file deleted and
+    re-downloaded, and failed downloads retried with backoff.
+  - **Purchases.** `PurchaseService` runs purchases on `IIapServices` and calls `purchase_validate` once
+    per transaction id (in-flight calls share one attempt, and a retry reuses the exact receipt). It then
+    applies the returned balances and re-reads the wallet. Only `DummyIapServices` supplies a receipt, and
+    `com.unity.purchasing` stays absent. Purchase state lives for the MainScene scope.
+  - **Visuals.** `AddressableAssetLoader.LoadVisualAsync` loads catalog visuals by visual key and falls
+    back to the generic `visual-placeholder`.
+
+  The new `NDC.Scripts.Nakama.Economy` assembly holds the Nakama side. VContainer registrations are in
+  `ClientRootInstaller`/`MainSceneInstaller`. EditMode tests cover the parser, locale fallback, resource,
+  shop, shop screen, HUD, asset cache, Nakama sources, purchase, visual placeholder, vendor flag and
+  container resolution, using `FakeNakamaHttp`. Docs are `docs/ECONOMY.md` (new) and `docs/HUD-BRIDGE.md`
+  §"Currency HUD".
+
+  **Not done yet: Editor steps under the human gate `unity-asset-edit`.** Turn the remote catalog on, add a
+  `RemoteVisuals` group, add a `visual-placeholder` prefab and enroll `Shop.uxml` at key `Shop`. Until then
+  the shop screen cannot load and a missing visual loads nothing. Play Mode buy/sell against a local
+  backend is also still to be recorded as owner evidence.
+
 - **TestLab `frames.csv` per-frame GC, main-thread and memory columns (UCF F-21, step 1).** Four
   columns are appended after `scenario_t`: `gc_alloc_b` (Profiler "GC Allocated In Frame"),
   `gc_count` (cumulative `GC.CollectionCount(0)`; the analyzer takes deltas), `main_ms` (Profiler
