@@ -124,13 +124,6 @@ namespace Scripts.Gameplay.Content
         /// file. Missing sections are empty, not errors — the server serves only the files it
         /// has. A section that is present but malformed is an error.
         /// </summary>
-        private static bool Number(JsonValue value, string key, out float number)
-        {
-            number = value.GetFloat(key, float.NaN);
-            return value.TryGetMember(key, out var member) && member.Kind == JsonKind.Number &&
-                !float.IsNaN(number) && !float.IsInfinity(number);
-        }
-
         public static bool TryParse(string json, string hash, out GameContentCatalog catalog, out string error)
         {
             catalog = null;
@@ -265,5 +258,12 @@ namespace Scripts.Gameplay.Content
             catalog = result;
             return true;
         }
+        private static bool Number(JsonValue value, string key, out float number)
+        {
+            number = value.GetFloat(key, float.NaN);
+            return value.TryGetMember(key, out var member) && member.Kind == JsonKind.Number &&
+                !float.IsNaN(number) && !float.IsInfinity(number);
+        }
+
     }
 }

@@ -221,7 +221,6 @@ namespace Scripts.Gameplay.Economy
         {
             try
             {
-                if (this.catalogSource is GameServerCatalogSource gameServer) gameServer.RequestRefresh();
                 await this.RefreshCatalogAsync(this.lifetimeToken);
             }
             catch (OperationCanceledException) when (this.lifetimeToken.IsCancellationRequested) { }

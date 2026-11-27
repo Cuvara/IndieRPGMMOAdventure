@@ -4,6 +4,7 @@ namespace Tests.Editor.Economy.Content
     using System.Threading.Tasks;
     using Cysharp.Threading.Tasks;
     using NUnit.Framework;
+    using Scripts.DI;
     using Scripts.Gameplay.Content;
     using Scripts.Gameplay.Economy;
     using UnityEngine;
@@ -26,12 +27,51 @@ namespace Tests.Editor.Economy.Content
             Assert.That(await loading, Is.True);
             Assert.That((await economy).Hash, Is.EqualTo("h1"));
             Assert.That(fetcher.Count, Is.EqualTo(1));
-            source.RequestRefresh();
+            Assert.That((await source.FetchAsync("older", CancellationToken.None)).Hash, Is.EqualTo("h1"));
+            Assert.That(fetcher.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task SessionRefresh_WithCurrentHash_RequestsOnceAndReturnsNullOn304()
+        {
+            var fetcher = new FakeFetcher();
+            var service = new GameContentService(fetcher);
+            var source = new GameServerCatalogSource("http://localhost", null, service);
+            var initial = source.FetchAsync("", CancellationToken.None);
+            fetcher.Pending.TrySetResult(new GameContentService.Document(Json, "h1"));
+            Assert.That((await initial).Hash, Is.EqualTo("h1"));
+
             var refresh = source.FetchAsync("h1", CancellationToken.None);
+            var concurrent = source.FetchAsync("h1", CancellationToken.None);
             Assert.That(fetcher.Count, Is.EqualTo(2));
             Assert.That(fetcher.LastHash, Is.EqualTo("h1"));
             fetcher.Pending.TrySetResult(null);
             Assert.That(await refresh, Is.Null);
+            Assert.That(await concurrent, Is.Null);
+        }
+
+        [Test]
+        public void VendorPoints_AreCachedUntilMapOrCatalogChanges()
+        {
+            const string json = "{\"vendor_points\":[{\"map_id\":\"a\",\"id\":\"p\",\"vendor_id\":\"v\",\"position\":{\"x\":0,\"y\":0,\"z\":0},\"interaction_radius\":2}]}";
+            Assert.That(GameContentCatalog.TryParse(json, "h1", out var first, out var error), Is.True, error);
+            var content = new GameContentService();
+            content.Adopt(first);
+            var map = "a";
+            var source = new ConfiguredVendorPointSource(null, () => map, content);
+            var points = source.Points;
+            Assert.That(points.Count, Is.EqualTo(1));
+            Assert.That(source.Points, Is.SameAs(points));
+            map = "b";
+            Assert.That(source.Points, Is.Empty);
+            Assert.That(source.Points, Is.SameAs(System.Array.Empty<Shared.GameLogic.Content.VendorPoint>()));
+            map = "a";
+            Assert.That(source.Points, Is.Not.SameAs(points));
+            points = source.Points;
+            Assert.That(GameContentCatalog.TryParse(json, "h2", out var second, out error), Is.True, error);
+            content.Adopt(second);
+            Assert.That(source.Points, Is.Not.SameAs(points));
+            Assert.That(source.Points.Count, Is.EqualTo(1));
         }
 
         [Test]

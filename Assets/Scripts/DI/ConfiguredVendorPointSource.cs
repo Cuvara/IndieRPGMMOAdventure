@@ -21,6 +21,9 @@ namespace Scripts.DI
         private readonly IReadOnlyDictionary<string, IReadOnlyList<VendorPoint>> maps;
         private readonly Func<string> currentMap;
         private readonly GameContentService content;
+        private GameContentCatalog cachedCatalog;
+        private string cachedMap;
+        private IReadOnlyList<VendorPoint> cachedPoints = Array.Empty<VendorPoint>();
 
         public ConfiguredVendorPointSource(
             IReadOnlyDictionary<string, IReadOnlyList<VendorPoint>> maps, Func<string> currentMap, GameContentService content = null)
@@ -36,11 +39,18 @@ namespace Scripts.DI
             {
                 var map = this.currentMap();
                 if (this.maps != null && map != null && this.maps.TryGetValue(map, out var points)) return points;
-                var result = new List<VendorPoint>();
-                if (map != null && this.content != null)
-                    foreach (var point in this.content.Catalog.VendorPoints)
-                        if (point.MapId == map) result.Add(point.Point);
-                return result;
+                var catalog = this.content?.Catalog;
+                if (!ReferenceEquals(catalog, this.cachedCatalog) || map != this.cachedMap)
+                {
+                    this.cachedCatalog = catalog;
+                    this.cachedMap = map;
+                    List<VendorPoint> result = null;
+                    if (map != null && catalog != null)
+                        foreach (var point in catalog.VendorPoints)
+                            if (point.MapId == map) (result ??= new List<VendorPoint>()).Add(point.Point);
+                    this.cachedPoints = result != null ? (IReadOnlyList<VendorPoint>)result.AsReadOnly() : Array.Empty<VendorPoint>();
+                }
+                return this.cachedPoints;
             }
         }
 

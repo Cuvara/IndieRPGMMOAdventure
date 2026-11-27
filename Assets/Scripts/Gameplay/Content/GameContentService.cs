@@ -137,6 +137,8 @@ namespace Scripts.Gameplay.Content
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (this.document != null && (string.IsNullOrEmpty(ifHash) || this.document.Hash != ifHash)) return this.document;
+            if (string.IsNullOrEmpty(ifHash) && this.inFlight != null && this.inFlightOrigin == origin)
+                return await this.inFlight.Value;
             var requestHash = string.IsNullOrEmpty(ifHash) ? null : ifHash;
             if (this.inFlight == null || this.inFlightOrigin != origin || this.inFlightHash != requestHash)
             {
