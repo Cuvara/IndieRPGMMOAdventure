@@ -58,6 +58,62 @@ namespace Tests.Editor.Economy.Di
             finally { CultureInfo.CurrentCulture = previous; }
         }
 
+        [TestCase("map,point,vendor,NaN,0,0")]
+        [TestCase("map,point,vendor,Infinity,0,0")]
+        [TestCase("map,point,vendor,1e100,0,0")]
+        [TestCase("map,point,vendor,bad,0,0")]
+        [TestCase("map,point,vendor,1,2")]
+        [TestCase(",point,vendor,1,2,3")]
+        [TestCase("map,,vendor,1,2,3")]
+        [TestCase("map,point,,1,2,3")]
+        public void InvalidPoint_IsLoggedAndSkipped(string value)
+        {
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("-cuvara-vendor-point"));
+            System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<VendorPoint>> maps = null;
+            Assert.DoesNotThrow(() => maps = ConfiguredVendorPointSource.Parse(new[]
+            {
+                ConfiguredVendorPointSource.Flag, value,
+                ConfiguredVendorPointSource.Flag, "valid_map,valid_point,valid_vendor,1,2,3",
+            }));
+            Assert.That(maps.Count, Is.EqualTo(1));
+            Assert.That(maps.ContainsKey("map"), Is.False);
+            Assert.That(maps["valid_map"].Count, Is.EqualTo(1));
+            Assert.That(maps["valid_map"][0].Id, Is.EqualTo("valid_point"));
+            Assert.That(maps["valid_map"][0].VendorId, Is.EqualTo("valid_vendor"));
+        }
+
+        [TestCase]
+        public void MissingValue_IsLoggedAndSkipped()
+        {
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("-cuvara-vendor-point"));
+            System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<VendorPoint>> maps = null;
+            Assert.DoesNotThrow(() => maps = ConfiguredVendorPointSource.Parse(new[]
+            {
+                ConfiguredVendorPointSource.Flag, "valid_map,valid_point,valid_vendor,1,2,3",
+                ConfiguredVendorPointSource.Flag,
+            }));
+            Assert.That(maps.Count, Is.EqualTo(1));
+            Assert.That(maps["valid_map"].Count, Is.EqualTo(1));
+            Assert.That(maps["valid_map"][0].VendorId, Is.EqualTo("valid_vendor"));
+        }
+
+        [TestCase]
+        public void DuplicatePointIdWithinOneMap_IsLoggedAndFirstPointKept()
+        {
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("-cuvara-vendor-point"));
+            ConfiguredVendorPointSource source = null;
+            Assert.DoesNotThrow(() => source = new ConfiguredVendorPointSource(
+                ConfiguredVendorPointSource.Parse(new[]
+                {
+                    ConfiguredVendorPointSource.Flag, "map,point,vendor,1,2,3",
+                    ConfiguredVendorPointSource.Flag, "map,point,other_vendor,4,5,6",
+                }), () => "map"));
+            Assert.That(source.Points.Count, Is.EqualTo(1));
+            Assert.That(source.Points[0].Id, Is.EqualTo("point"));
+            Assert.That(source.Points[0].VendorId, Is.EqualTo("vendor"));
+            Assert.That(source.Points[0].X, Is.EqualTo(1f));
+        }
+
         [Test]
         public void ContentPoints_AreFilteredAndFlagsOverrideByMap()
         {
