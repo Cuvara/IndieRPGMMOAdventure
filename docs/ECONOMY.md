@@ -10,7 +10,7 @@ Server contract (read the server docs, not this page, for the wire details):
   refusal reasons and the catalog document shape.
 - `rpg-mmo-server` `backend/gameserver-dotnet/docs/API.md`: command-channel opcodes 6 `ShopList`, 7 `Buy` and
   8 `Sell`; pushes 100 (inventory), 101 `ResourcesChanged` and 102 `CatalogVersionChanged`; `/content` (the
-  `economy` and `catalog_version` keys, `?hash=`, ETag).
+  `economy`, `catalog_version` and `vendor_points` keys, `?hash=`, ETag).
 - Message and catalog types come from `Shared.GameLogic` at the client pin (`sgl-v0.8.0`): `GameplayMessages`,
   `GameplayOpcodes`, `Content/EconomyCatalog` (`CurrencyDefinition`, `ItemDefinition`, `AssetRef`,
   `OfferDefinition`, `VendorDefinition`, `BundleDefinition`, `LocalizedText`). The client reuses them and
@@ -21,6 +21,7 @@ Server contract (read the server docs, not this page, for the wire details):
 | Folder | Assembly | Holds |
 |---|---|---|
 | `Assets/Scripts/Gameplay/Economy/Core/` | `NDC.Scripts.Gameplay` | `EconomyCatalogView`, `EconomyCatalogParser`, `CatalogText`, `DeviceLocaleProvider`, `GameServerCatalogSource`, `ResourceService` and their interfaces |
+| `Assets/Scripts/Gameplay/Content/` | `NDC.Scripts.Gameplay` | `GameContentService` (the one shared `/content` download), `GameContentCatalog` (content definitions and `VendorPoints`) |
 | `Assets/Scripts/Gameplay/Economy/AssetCache/` | `NDC.Scripts.Gameplay` | `AssetCache`, `AssetCacheEntry`, `IAssetDownloader`, `UnityWebRequestAssetDownloader` |
 | `Assets/Scripts/Gameplay/Economy/Shop/` | `NDC.Scripts.Gameplay` | `IShopService`, `ShopService` |
 | `Assets/Scripts/Nakama/Economy/` | `NDC.Scripts.Nakama.Economy` (new) | `NakamaCatalogSource`, `NakamaWalletSource`, `EconomyRpcException`, `Purchase/` (`PurchaseService`, `PurchaseResult`, `PurchaseStatus`) |
@@ -42,12 +43,21 @@ Two `ICatalogSource` implementations exist:
 
 | Source | Request | Not modified | Notes |
 |---|---|---|---|
-| `GameServerCatalogSource` | `GET <origin>/content?hash=<current hash>` | HTTP 304, returns `null` | Registered as `ICatalogSource` when `GameContentService.ResolveOrigin` finds an origin from `-cuvara-content-url` or `-cuvara-status-url`. The hash comes from `X-Content-Hash`, otherwise the ETag. `catalog_version` is the version. |
+| `GameServerCatalogSource` | `GET <origin>/content?hash=<current hash>` | HTTP 304, returns `null` | Registered as `ICatalogSource` when `GameContentService.ResolveOrigin` finds an origin from `-cuvara-content-url` or `-cuvara-status-url`. The hash comes from `X-Content-Hash`, otherwise the ETag. `catalog_version` is the version. Reads the document through `GameContentService`, so it never downloads `/content` on its own. |
 | `NakamaCatalogSource` | Nakama RPC `catalog_get` with `{"if_hash": ...}` | `not_modified: true`, returns `null` | Registered as `ICatalogSource` when no content origin is available; also available as a concrete type. An unpublished catalog returns `EconomyCatalogView.Empty`. |
 
 `/content` is preferred because the game server's version-0 seed already carries the built-in currencies
 before any catalog is published to Nakama. `catalog_get` on an unpublished catalog has no built-in default
 (no hard-coded gold anywhere in the client).
+
+**One `/content` download is shared.** `GameContentService` (content definitions and vendor points) and
+`GameServerCatalogSource` (the economy catalog) read the same document through
+`GameContentService.GetDocumentAsync(origin, ifHash, ct)`, the single fetch seam (`IFetcher`, production
+`UnityWebRequest`). A request without a hash returns the held document, or joins the download already in
+flight, so the first load fetches `/content` once for both consumers. A request with the held hash sends
+`GET <origin>/content?hash=<hash>`. A 304 returns `null` and changes nothing. A 200 is parsed, adopted as the
+new held document and raised through `GameContentService.Loaded`, so content, catalog and vendor points move
+together. A request whose hash differs from the held document's gets the held document without a request.
 
 The root installer selects the source once and logs its choice. If neither URL yields an origin, the
 MainScene resource service uses Nakama instead of constructing a game-server source without an origin.
@@ -57,7 +67,9 @@ Refresh triggers:
 1. **Join.** `MainSessionDriver.Tick` starts one catalog refresh and one account-wallet refresh each time a
    new `GameSessionClient` reaches `InWorld` (first join, reconnect, map transfer). Both run outside the join
    await chain, and each failure is caught and logged as `[Economy] initial catalog|wallet load failed: ...`
-   without delaying a playable session.
+   without delaying a playable session. A held catalog hash does not skip this refresh: it is sent as
+   `?hash=`, so a catalog published while the client was disconnected is fetched and an unchanged one costs a
+   304.
 2. **Push 102 `CatalogVersionChanged`.** `ResourceService` compares the pushed `content_hash` (or `version`
    when the hash is empty) against the current catalog. A differing token is queued. The next `Pump()` starts
    a single refetch through the same `ICatalogSource`, sending the current hash. A push that repeats the token
@@ -122,33 +134,50 @@ The screen is a UI Toolkit modal:
 - `EconomyUiHost` supplies the screen layers on the existing gameplay panel settings
   (`Resources/GameplayPanelSettings`). In batch mode it shows nothing; the services still run.
 
-### Vendor proximity and `-cuvara-vendor-point`
+### Vendor points from `/content`, and `-cuvara-vendor-point`
 
-`EconomySceneDriver` asks `VendorProximity` each frame for the closest vendor within the server's pickup
-range (3 units, measured in three dimensions) of the local player's replicated position. Entering a vendor's
-range pushes the shop for that vendor. Leaving the range, or moving to another vendor, pops or replaces it.
-A shop closed with its button stays closed until the vendor under the player changes.
+`EconomySceneDriver` asks `VendorProximity` each frame for the closest vendor point within its interaction
+radius (measured in three dimensions) of the local player's replicated position. Entering a vendor's range
+pushes the shop for that vendor. Leaving the range, or moving to another vendor, pops or replaces it. A shop
+closed with its button stays closed until the vendor under the player changes.
 
-**The server sends no vendor points.** `MapGeometryJson`/`MapGeometrySource` do not carry them, so the client
-reads them from the command line, a repeatable flag:
+**Vendor points come from the game server's `/content`.** The document's last key, `vendor_points`, lists the
+loaded map's points, each `{ map_id, id, vendor_id, position: { x, y, z }, interaction_radius }` (contract:
+`rpg-mmo-server` `backend/gameserver-dotnet/docs/API.md`, "`/content` - the content document").
+`GameContentCatalog` parses them into `VendorPoints`. An entry with a blank id, a missing or non-finite
+coordinate, or a radius that is not positive is skipped with `[Content] skipping malformed vendor_points[i]`,
+and the rest still load. `ConfiguredVendorPointSource` serves the points of `NetworkClient.CurrentMapId`, so
+a map transfer switches the set. The list is cached per catalog and map, not allocated per frame. A content
+point uses its own `interaction_radius` (the server's `PickupRange`, 3.0 units today) through
+`IVendorPointRadiusSource`. The points are covered by the content hash, so moving one is picked up like any
+other content change. A map whose document has no points has no vendor.
+
+**`-cuvara-vendor-point` is a dev override.** The repeatable flag still exists:
 
 ```
 -cuvara-vendor-point map_id,point_id,vendor_id,x,y,z
 ```
 
-Coordinates are in wire axes (x/y ground, z up), parsed with the invariant culture. A malformed value, a
-non-finite coordinate or a duplicate `(map_id, point_id)` is rejected. Only the points of
-`NetworkClient.CurrentMapId` are active, so a map transfer switches the set. **The default is no vendor at
-all**: without the flag the shop never opens. Example for the dev arena:
+Coordinates are in wire axes (x/y ground, z up), parsed with the invariant culture. For each map named by a
+valid flag, the flag points **replace all** content points of that map and use the 3-unit pickup range. Maps
+the flags do not name keep their content points. A malformed value (a missing value, the wrong field count, a
+non-finite coordinate) or a duplicate `(map_id, point_id)` is logged as an error and ignored. The remaining
+valid flags still apply, and the player keeps running. Example for the dev arena:
 
 ```
 -cuvara-vendor-point "dev_arena,dev_vendor,general_store,1,-10,0"
 ```
 
-The flag only decides when the client opens the screen. The server checks every `ShopList`/`Buy`/`Sell`
+The points only decide when the client opens the screen. The server checks every `ShopList`/`Buy`/`Sell`
 against its own map vendor points and the live catalog. A point outside 3.0 units of the caller is
-`out_of_range`, and an unknown vendor is `not_found`. The flag's vendor id and coordinates must therefore
-match a vendor point the server holds for that map, or the screen opens and only shows the refusal.
+`out_of_range`, and an unknown vendor is `not_found`. A flag override must therefore match a vendor point the
+server holds for that map, or the screen opens and only shows the refusal. Content points match by
+construction.
+
+Limitation: **the `/content` origin is fixed per process.** It is resolved once from `-cuvara-content-url` or
+`-cuvara-status-url`. After a portal transfer to another game server, vendor points and the catalog still
+come from that configured origin, not from the new server. Points for a map the configured server has not
+loaded are therefore absent, unless a flag supplies them.
 
 ## Localization: device locale with default-locale fallback
 
@@ -167,8 +196,9 @@ amounts and bag rows all resolve through it.
 
 ## Hash-keyed on-device asset cache
 
-`IAssetCache.Get(AssetRef)` returns an `AssetCacheEntry` keyed by the asset's lowercase `sha256`. One entry
-is shared by every caller of the same hash.
+`IAssetCache.Get(AssetRef)` returns an `AssetCacheEntry` keyed by the asset's `sha256`, trimmed and
+lowercased, so an uppercase hash from a catalog is accepted and shares the entry of its lowercase form. One
+entry is shared by every caller of the same hash.
 
 - The entry starts in `Placeholder` with the placeholder texture (`Texture2D.grayTexture` in production),
   moves to `Loading`, then to `Ready` with the decoded texture or to `Failed`, keeping the placeholder.
@@ -179,10 +209,19 @@ is shared by every caller of the same hash.
 - A download (`UnityWebRequestAssetDownloader`) is verified before it is decoded and before it is written. A
   wrong hash or an undecodable image is never written. A failed attempt retries with exponential backoff
   (3 attempts, 250 ms base).
-- A non-hash `sha256` is an argument error.
+- An invalid `sha256` (not 64 hex characters after normalisation) does not throw. `Get` logs one warning
+  per distinct value and returns a new entry already in `Failed`, holding the placeholder, which is not cached.
+  A HUD or shop handler that renders a bad catalog row therefore keeps running.
+- **A `Failed` entry is retried later in the session.** The next `Get` for that hash after a cooldown reloads
+  it on the **same** entry (`Loading`, then `Ready` or `Failed`), so existing subscribers see the image arrive.
+  The cooldown starts at 5 s and doubles on each consecutive failure, capped at 5 minutes. A success resets it.
+  A `Get` inside the cooldown, or while a load is running, returns the entry without a new attempt.
+- Textures are destroyed with `Object.Destroy` in Play Mode and `Object.DestroyImmediate` outside it, so the
+  decode-failure path does not log an error in EditMode.
 
-Limitation: a `Failed` entry stays cached for the session. A later `Get` for the same hash returns the failed
-entry and does not retry the download; restarting the player does.
+Limitation: **the retry is lazy.** Nothing schedules it. A failed image reloads only when something calls
+`Get` again after the cooldown, which today means a HUD rebuild (catalog change) or the shop screen rebuilding
+its rows. An icon that failed on a HUD that never rebuilds stays on the placeholder until then.
 
 ## Purchase flow on `IIapServices` and `purchase_validate`
 
@@ -207,6 +246,11 @@ and validates it with Nakama:
 - The transaction is marked accepted **before** the wallet refresh, so a failed refresh never causes another
   validation. Retrying then only re-reads the wallet.
 - A completed purchase frees the bundle, and the next `BuyAsync` gets a fresh transaction id.
+- **A definitive refusal also frees the bundle**: `fake_purchases_disabled`, `unknown_product` and
+  `purchase_owned_by_other_user` end the transaction, so the next `BuyAsync` starts a new store purchase.
+  `invalid_receipt`, `store_unavailable`, `cap_exceeded`, `rate limited` and an unrecognised refusal keep it
+  pending, and buying again resends the same receipt. `invalid_receipt` stays pending because the server
+  contract (`purchase_validate`) says it also covers a store outage, so the same receipt may be resubmitted.
 - A logout or a different user between steps yields `SessionChanged`, and no balance is applied.
 
 Refusals map to `PurchaseStatus` by reason prefix: `fake_purchases_disabled`, `unknown_product`,
@@ -225,8 +269,9 @@ What this does **not** do yet:
   not survive scene disposal or a restart.
 
 `NakamaCatalogSource`, `NakamaWalletSource` and `PurchaseService` read JSON with Newtonsoft (`JObject`).
-That package reaches the client only transitively (`com.unity.nuget.newtonsoft-json` in
-`packages-lock.json`, not in `manifest.json`).
+`com.unity.nuget.newtonsoft-json` is a direct dependency, pinned at **3.2.2** in both `manifest.json` and
+`packages-lock.json` (lock `depth: 0`). 3.2.2 is the version the lock already resolved transitively (its
+dependents request 3.2.1), so pinning it changed no resolution.
 
 ## Remote Addressables: visual keys and the placeholder
 
@@ -263,7 +308,7 @@ hand-editing the YAML under `Assets/AddressableAssetsData/`. Each needs the owne
 
 | Scope | Registration |
 |---|---|
-| root (`ClientRootInstaller`) | `GameServerCatalogSource` or `NakamaCatalogSource` as `ICatalogSource` according to the content origin; `NakamaCatalogSource`; `NakamaWalletSource` as `IAccountWalletSource`; `DeviceLocaleProvider` as `ILocaleProvider`; `UnityWebRequestAssetDownloader` as `IAssetDownloader`; `AssetCache` (gray placeholder) as `IAssetCache`; `DummyIapServices` as `IIapServices`; `AddressableAssetLoader` (production constructor) as `IVisualTreeAssetLoader`; `ConfiguredVendorPointSource` as `IVendorPointSource` |
+| root (`ClientRootInstaller`) | `GameServerCatalogSource` or `NakamaCatalogSource` as `ICatalogSource` according to the content origin; `NakamaCatalogSource`; `NakamaWalletSource` as `IAccountWalletSource`; `DeviceLocaleProvider` as `ILocaleProvider`; `UnityWebRequestAssetDownloader` as `IAssetDownloader`; `AssetCache` (gray placeholder) as `IAssetCache`; `DummyIapServices` as `IIapServices`; `AddressableAssetLoader` (production constructor) as `IVisualTreeAssetLoader`; `GameContentService` (shared by `GameServerCatalogSource` for the one `/content` download); `ConfiguredVendorPointSource` (content points of the current map plus the flag overrides) as `IVendorPointSource` |
 | MainScene (`MainSceneInstaller`) | one `NetworkClientCommandChannel`; `InventoryService`, `ResourceService`, `ShopService`, `PurchaseService`; `EconomyUiHost`, `CurrencyHudView`, `CurrencyHudPresenter`, `VendorProximity`; the uitoolkit `ScreenRegistry`, `UIToolkitViewFactory`, `VContainerScreenScopeFactory`, `ScreenNavigator`; `ShopPresenter`/`ShopView` under key `Shop` (modal); entry point `EconomySceneDriver` |
 
 `GameplayPanelDriver` now uses the container's `IInventoryService` and no longer builds its own adapter.
@@ -277,14 +322,15 @@ EditMode, `Assets/Tests/Editor` (`NDC.Tests.Editor`), with `FakeNakamaHttp` stan
 | `Economy/Core/EconomyCatalogParserTests` | HUD currencies by flag and catalog order with no assumed id; shared definitions and localized metadata; empty and malformed catalogs; type, enum and duplicate-id refusals |
 | `Economy/Core/CatalogTextTests` | exact, then language, then default locale; any-value and empty fallback; key normalization |
 | `Economy/Core/ResourceServiceTests` | holder-based balances; `Changed` only from `Pump`; `operation_id` de-duplication; bag rows; partial purchase balances against a complete wallet read; in-flight wallet reads; not-modified catalog and malformed pushes; dispose |
-| `Economy/AssetCache/AssetCacheTests` | placeholder until loaded and a shared entry; cache hit without download; wrong hash rejected and not written; corrupt file deleted and refetched; retry then success; exhausted retries fail |
+| `Economy/AssetCache/AssetCacheTests` | placeholder until loaded and a shared entry; cache hit without download; wrong hash rejected and not written; corrupt file deleted and refetched; retry then success; exhausted retries fail; uppercase hash uses the lowercase key; invalid hash returns a `Failed` placeholder and warns once; a failed entry retries after its cooldown on the same entry; an undecodable image fails without an unexpected log |
 | `Economy/Shop/ShopServiceTests` | list encoding and parsing; buy/sell send identifiers only and change nothing locally; refusals announced by `Pump`; malformed list |
 | `Economy/ShopScreen/ShopScreenTests` | offers and bag send identifiers only; proximity opens the nearest vendor and closes outside the 3D range |
 | `Economy/Hud/CurrencyHudTests` | visible currencies in catalog order, balance updated from a push; icon placeholder then cache completion |
 | `Economy/Nakama/NakamaEconomySourceTests` | `catalog_get` with `if_hash`; not-modified vs unpublished; refusal reason; fractional wallet balance refused |
-| `Economy/Purchase/PurchaseServiceTests` | one `purchase_validate` per transaction id then a wallet refresh; in-flight coalescing and cancellation; timeout retry with the exact receipt and replay; refusal mapping; fresh ids per completed purchase; failed refresh retains success; session changes; malformed response; local guards send no RPC |
+| `Economy/Purchase/PurchaseServiceTests` | one `purchase_validate` per transaction id then a wallet refresh; in-flight coalescing and cancellation; timeout retry with the exact receipt and replay; refusal mapping; a definitive refusal starts a new transaction while a retryable or unknown one keeps the receipt; fresh ids per completed purchase; failed refresh retains success; session changes; malformed response; local guards send no RPC |
 | `Economy/Visuals/AddressableVisualTests` | a missing visual key loads `visual-placeholder` |
-| `Economy/Di/ConfiguredVendorPointSourceTests` | no flag means no vendors; current-map filtering and wire axes; invariant culture; invalid, missing and duplicate points |
+| `Economy/Content/GameContentDocumentTests` | one `/content` fetch serves `GameContentService` and `GameServerCatalogSource`; a session refresh with the current hash requests once and returns `null` on 304; vendor points cached until the map or catalog changes; `vendor_points` parsing skips malformed entries |
+| `Economy/Di/ConfiguredVendorPointSourceTests` | no flag and no content means no vendors; current-map filtering and wire axes; invariant culture; content points filtered by map and replaced per map by flags; a malformed flag is logged and valid flags still apply |
 | `ContainerResolutionTests` (economy cases) | root and scene economy services resolve to production implementations; `Shop` screen registration; a push reaching the HUD through the frame driver; shop errors on the calling thread |
 
 ### What stays HUMAN_REQUIRED
@@ -293,7 +339,8 @@ EditMode, `Assets/Tests/Editor` (`NDC.Tests.Editor`), with `FakeNakamaHttp` stan
   `unity-asset-edit`. No test proves the real Addressables content.
 - **Play Mode against a local backend** (acceptance AC8). Start the stack (`rpg-mmo-server/backend/deploy/stack.sh up`)
   with a published catalog that has a vendor and HUD-visible currencies, then run MainScene with
-  `-cuvara-status-url` (or `-cuvara-content-url`) and a `-cuvara-vendor-point` for that map. Walk into range,
+  `-cuvara-status-url` (or `-cuvara-content-url`) pointing at the game server of that map. The vendor points
+  come from its `/content`, so no `-cuvara-vendor-point` is needed. Walk into range,
   buy and sell, and confirm the HUD balances change from push 101 and the bag from push 100. Record it as
   owner evidence. EditMode tests cannot show a live server round trip.
 - **A real store.** Only `DummyIapServices` validates. A native store adapter that exposes receipts is

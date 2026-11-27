@@ -41,13 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     attaches to the existing `game-hud` element without changing `HudView.uxml`.
   - **Shop.** `ShopService` sends opcodes 6/7/8 (`ShopList`/`Buy`/`Sell`) carrying ids only, beside
     `InventoryService` on one shared command channel. A UI Toolkit modal shop (`Assets/UI/Shop/Shop.uxml`,
-    Addressables key `Shop`) opens within 3 units of a vendor point. Vendor points come from the repeatable
-    `-cuvara-vendor-point map_id,point_id,vendor_id,x,y,z` flag, because the server sends none.
+    Addressables key `Shop`) opens within a vendor point's interaction radius. Vendor points come from the
+    game server's `/content` `vendor_points`; the repeatable `-cuvara-vendor-point map_id,point_id,vendor_id,x,y,z`
+    flag is a dev override (see Changed).
   - **Localization.** Catalog text follows the device locale, falling back to the language prefix and then
     the catalog's default locale.
   - **Asset cache.** A hash-keyed on-device 2D cache under `persistentDataPath/asset-cache/<sha256>`: a
     placeholder until loaded, sha256 checked before use and before writing, a corrupt file deleted and
-    re-downloaded, and failed downloads retried with backoff.
+    re-downloaded, and failed downloads retried with backoff (and again later in the session, see Fixed).
   - **Purchases.** `PurchaseService` runs purchases on `IIapServices` and calls `purchase_validate` once
     per transaction id (in-flight calls share one attempt, and a retry reuses the exact receipt). It then
     applies the returned balances and re-reads the wallet. Only `DummyIapServices` supplies a receipt, and
@@ -91,6 +92,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Vendor points come from the game server's `/content` (ADR-34, economy follow-up).**
+  `GameContentCatalog` parses the document's `vendor_points` key (`{ map_id, id, vendor_id, position, interaction_radius }`,
+  added server-side by gs-followups); a malformed entry is skipped with a warning.
+  `ConfiguredVendorPointSource` serves the current map's content points, cached per catalog and map, and
+  `VendorProximity` uses each point's `interaction_radius` (`IVendorPointRadiusSource`).
+  `-cuvara-vendor-point` stays as a **dev override**: for each map it names, its points replace that map's
+  content points. A malformed flag value or a duplicate point is now logged as an error and ignored, and
+  the other flags still apply, instead of throwing a `FormatException` that stopped the player.
+  Limitation: the `/content` origin is fixed per process, so after a portal transfer to another game
+  server the vendor points (and the catalog) still come from the configured origin. Tests:
+  `ConfiguredVendorPointSourceTests`, `GameContentDocumentTests`. Docs: `docs/ECONOMY.md` §"Vendor points
+  from `/content`".
+
+- **`/content` is downloaded once and shared.** `GameServerCatalogSource` no longer issues its own request:
+  it reads the document through `GameContentService.GetDocumentAsync`, the one fetch seam (`IFetcher`), so
+  the first load fetches `/content` once for content definitions, the economy catalog and vendor points.
+  A refresh with the held hash sends `?hash=` and a 304 changes nothing; a 200 updates all three. A held
+  catalog hash no longer suppresses the session (join) refresh, so a catalog published while the client
+  was disconnected is picked up. Test: `GameContentDocumentTests`.
+
+- **`com.unity.nuget.newtonsoft-json` is pinned at 3.2.2 as a direct dependency** in `manifest.json`
+  and `packages-lock.json` (lock `depth` 1 -> 0). The economy's Nakama sources use Newtonsoft directly
+  and it previously arrived only transitively. 3.2.2 is the version the lock already resolved (its
+  dependents request 3.2.1), so resolution does not change.
+
 - **`com.rpgmmo.shared-gamelogic` sgl-v0.7.0 -> sgl-v0.8.0** in the manifest and lock, bringing the economy catalog types described in ADR-34 to the client.
 
 - **`com.cuvara.uitoolkit` v0.7.2 → v0.9.0.** Manifest and lock both move; the lock is what resolves
@@ -102,6 +128,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code change was needed.
 
 ### Fixed
+
+- **`AssetCache` retries a failed asset later in the session and accepts uppercase hashes.** A `Failed`
+  entry is reloaded on the same entry by the next `Get` after a cooldown (5 s, doubling per consecutive
+  failure, capped at 5 minutes; reset on success), so subscribers see the image arrive. It previously stayed
+  failed until the player restarted. Hashes are trimmed and lowercased; an invalid hash logs one warning and
+  returns a `Failed` placeholder entry instead of throwing an `ArgumentException` inside a HUD or shop
+  handler. Textures are destroyed with `DestroyImmediate` outside Play Mode, so the decode-failure path no
+  longer logs an error in EditMode. Limitation: the retry is lazy and needs a later `Get` (a HUD or shop
+  rebuild). Tests: `AssetCacheTests`.
+
+- **A definitive purchase refusal clears the pending bundle.** `fake_purchases_disabled`, `unknown_product`
+  and `purchase_owned_by_other_user` now end the transaction, so the next `BuyAsync` starts a new store
+  purchase instead of resending a receipt the server will refuse again. `invalid_receipt`,
+  `store_unavailable` and other refusals stay pending with the same receipt, because the server contract
+  says `invalid_receipt` also covers a store outage. Tests: `PurchaseServiceTests`.
 
 - **`Tools/run-clients.sh --kill` no longer kills every player on the host (Cuvara/rpg-factory#58, #60).**
   It ran `taskkill /F /IM IndieRPGMMOAdventure.exe`, which also stopped players the user or another
