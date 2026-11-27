@@ -136,6 +136,78 @@ namespace Tests.Editor.Economy.AssetCache
             Assert.AreEqual(2, downloader.Calls);
         }
 
+        [UnityTest]
+        public IEnumerator UppercaseHashUsesLowercaseCacheKey()
+        {
+            var downloader = new FakeDownloader();
+            downloader.Responses.Enqueue(() => UniTask.FromResult(this.image));
+            var cache = this.Create(downloader);
+            var upper = new AssetRef(this.asset.Url, "  " + this.asset.Sha256.ToUpperInvariant() + "  ", 2, 2);
+            var entry = cache.Get(upper);
+            Assert.AreSame(entry, cache.Get(this.asset));
+            yield return WaitFor(entry);
+            Assert.AreEqual(AssetCacheState.Ready, entry.State);
+            Assert.AreEqual(1, downloader.Calls);
+            Assert.IsTrue(File.Exists(Path.Combine(this.root, this.asset.Sha256)));
+            UnityEngine.Object.DestroyImmediate(entry.Texture);
+        }
+
+        [Test]
+        public void InvalidHashReturnsFailedPlaceholderAndWarnsOnce()
+        {
+            var cache = this.Create(new FakeDownloader());
+            var invalid = new AssetRef(this.asset.Url, "bad-hash", 2, 2);
+            LogAssert.Expect(LogType.Warning, "Invalid asset SHA-256 hash: 'bad-hash'.");
+            var entry = cache.Get(invalid);
+            Assert.AreEqual(AssetCacheState.Failed, entry.State);
+            Assert.AreSame(this.placeholder, entry.Texture);
+            Assert.AreEqual(AssetCacheState.Failed, cache.Get(invalid).State);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator FailedEntryRetriesAfterCooldownOnSameEntry()
+        {
+            var downloader = new FakeDownloader();
+            downloader.Responses.Enqueue(() => UniTask.FromException<byte[]>(new IOException("offline")));
+            var pending = new UniTaskCompletionSource<byte[]>();
+            downloader.Responses.Enqueue(() => pending.Task);
+            var cache = new Cache(downloader, this.placeholder, this.root, 1, TimeSpan.Zero,
+                TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100));
+            var entry = cache.Get(this.asset);
+            yield return WaitFor(entry);
+            Assert.AreEqual(AssetCacheState.Failed, entry.State);
+            Assert.AreSame(entry, cache.Get(this.asset));
+            Assert.AreEqual(1, downloader.Calls);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.AreSame(entry, cache.Get(this.asset));
+            Assert.AreSame(entry, cache.Get(this.asset));
+            yield return null;
+            Assert.AreEqual(AssetCacheState.Loading, entry.State);
+            Assert.AreEqual(2, downloader.Calls);
+            pending.TrySetResult(this.image);
+            yield return WaitFor(entry);
+            Assert.AreEqual(AssetCacheState.Ready, entry.State);
+            UnityEngine.Object.DestroyImmediate(entry.Texture);
+        }
+
+        [UnityTest]
+        public IEnumerator UndecodableImageFailsWithoutUnexpectedLog()
+        {
+            var bytes = new byte[] { 1, 2, 3, 4 };
+            using var sha = SHA256.Create();
+            var hash = new StringBuilder();
+            foreach (var b in sha.ComputeHash(bytes)) hash.Append(b.ToString("x2"));
+            var invalidImage = new AssetRef(this.asset.Url, hash.ToString(), 2, 2);
+            var downloader = new FakeDownloader();
+            downloader.Responses.Enqueue(() => UniTask.FromResult(bytes));
+            var entry = this.Create(downloader, 1).Get(invalidImage);
+            yield return WaitFor(entry);
+            Assert.AreEqual(AssetCacheState.Failed, entry.State);
+            Assert.AreSame(this.placeholder, entry.Texture);
+            LogAssert.NoUnexpectedReceived();
+        }
+
         private Cache Create(FakeDownloader downloader, int attempts = 3)
             => new Cache(downloader, this.placeholder, this.root, attempts, TimeSpan.Zero);
 

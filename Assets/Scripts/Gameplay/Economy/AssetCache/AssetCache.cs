@@ -2,6 +2,7 @@ namespace Scripts.Gameplay.Economy.AssetCache
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.IO;
     using System.Security.Cryptography;
     using System.Text;
@@ -18,10 +19,14 @@ namespace Scripts.Gameplay.Economy.AssetCache
         private readonly string root;
         private readonly int maxAttempts;
         private readonly TimeSpan retryDelay;
-        private readonly Dictionary<string, AssetCacheEntry> entries = new Dictionary<string, AssetCacheEntry>(StringComparer.Ordinal);
+        private readonly TimeSpan failureBackoffBase;
+        private readonly TimeSpan failureBackoffCap;
+        private readonly Dictionary<string, CacheRecord> entries = new Dictionary<string, CacheRecord>(StringComparer.Ordinal);
+        private readonly HashSet<string> warnedHashes = new HashSet<string>(StringComparer.Ordinal);
 
         public AssetCache(IAssetDownloader downloader, Texture2D placeholder, string root = null,
-            int maxAttempts = 3, TimeSpan? retryDelay = null)
+            int maxAttempts = 3, TimeSpan? retryDelay = null,
+            TimeSpan? failureBackoffBase = null, TimeSpan? failureBackoffCap = null)
         {
             this.downloader = downloader ?? throw new ArgumentNullException(nameof(downloader));
             this.placeholder = placeholder != null ? placeholder : throw new ArgumentNullException(nameof(placeholder));
@@ -30,33 +35,54 @@ namespace Scripts.Gameplay.Economy.AssetCache
             this.maxAttempts = maxAttempts;
             this.retryDelay = retryDelay ?? TimeSpan.FromMilliseconds(250);
             if (this.retryDelay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(retryDelay));
+            this.failureBackoffBase = failureBackoffBase ?? TimeSpan.FromSeconds(5);
+            this.failureBackoffCap = failureBackoffCap ?? TimeSpan.FromMinutes(5);
+            if (this.failureBackoffBase < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(failureBackoffBase));
+            if (this.failureBackoffCap < this.failureBackoffBase) throw new ArgumentOutOfRangeException(nameof(failureBackoffCap));
         }
 
         public AssetCacheEntry Get(AssetRef asset)
         {
             if (asset == null) throw new ArgumentNullException(nameof(asset));
-            if (!IsHash(asset.Sha256)) throw new ArgumentException("Expected a lowercase SHA-256 hash.", nameof(asset));
-            if (this.entries.TryGetValue(asset.Sha256, out var existing)) return existing;
-            var entry = new AssetCacheEntry(this.placeholder);
-            this.entries.Add(asset.Sha256, entry);
-            this.LoadAsync(asset, entry).Forget();
-            return entry;
+            var hash = (asset.Sha256 ?? string.Empty).Trim().ToLowerInvariant();
+            if (!IsHash(hash))
+            {
+                if (this.warnedHashes.Add(hash)) UnityEngine.Debug.LogWarning($"Invalid asset SHA-256 hash: '{hash}'.");
+                var invalid = new AssetCacheEntry(this.placeholder);
+                invalid.Set(AssetCacheState.Failed);
+                return invalid;
+            }
+
+            if (!this.entries.TryGetValue(hash, out var record))
+            {
+                record = new CacheRecord(new AssetCacheEntry(this.placeholder));
+                this.entries.Add(hash, record);
+            }
+            if (!record.Loading && (record.Entry.State == AssetCacheState.Placeholder ||
+                (record.Entry.State == AssetCacheState.Failed && record.FailedAt.Elapsed >= record.Backoff)))
+            {
+                record.Loading = true;
+                this.LoadAsync(asset.Url, hash, record).Forget();
+            }
+            return record.Entry;
         }
 
-        private async UniTaskVoid LoadAsync(AssetRef asset, AssetCacheEntry entry)
+        private async UniTaskVoid LoadAsync(string url, string hash, CacheRecord record)
         {
+            var entry = record.Entry;
             // Allow callers to subscribe before any completion, even for an immediate cache hit.
             await UniTask.Yield();
             try
             {
                 entry.Set(AssetCacheState.Loading);
                 Directory.CreateDirectory(this.root);
-                var path = Path.Combine(this.root, asset.Sha256);
+                var path = Path.Combine(this.root, hash);
                 if (File.Exists(path))
                 {
                     var cached = File.ReadAllBytes(path);
-                    if (Matches(cached, asset.Sha256) && TryDecode(cached, out var cachedTexture))
+                    if (Matches(cached, hash) && TryDecode(cached, out var cachedTexture))
                     {
+                        record.Succeeded();
                         entry.Set(AssetCacheState.Ready, cachedTexture);
                         return;
                     }
@@ -67,12 +93,13 @@ namespace Scripts.Gameplay.Economy.AssetCache
                 {
                     try
                     {
-                        var bytes = await this.downloader.DownloadAsync(asset.Url, CancellationToken.None);
+                        var bytes = await this.downloader.DownloadAsync(url, CancellationToken.None);
                         await UniTask.SwitchToMainThread();
-                        if (!Matches(bytes, asset.Sha256)) throw new InvalidDataException("Downloaded asset hash mismatch.");
+                        if (!Matches(bytes, hash)) throw new InvalidDataException("Downloaded asset hash mismatch.");
                         if (!TryDecode(bytes, out var texture)) throw new InvalidDataException("Asset image could not be decoded.");
                         try { File.WriteAllBytes(path, bytes); }
-                        catch { UnityEngine.Object.Destroy(texture); throw; }
+                        catch { DestroyTexture(texture); throw; }
+                        record.Succeeded();
                         entry.Set(AssetCacheState.Ready, texture);
                         return;
                     }
@@ -90,14 +117,50 @@ namespace Scripts.Gameplay.Economy.AssetCache
                 // I/O errors are surfaced through the entry state, preserving its placeholder.
             }
             await UniTask.SwitchToMainThread();
+            record.Failed(this.failureBackoffBase, this.failureBackoffCap);
             entry.Set(AssetCacheState.Failed);
+        }
+
+        private sealed class CacheRecord
+        {
+            public CacheRecord(AssetCacheEntry entry) { this.Entry = entry; }
+            public AssetCacheEntry Entry { get; }
+            public bool Loading { get; set; }
+            public Stopwatch FailedAt { get; } = new Stopwatch();
+            public TimeSpan Backoff { get; private set; }
+            private int failures;
+
+            public void Succeeded()
+            {
+                this.Loading = false;
+                this.failures = 0;
+                this.Backoff = TimeSpan.Zero;
+                this.FailedAt.Reset();
+            }
+
+            public void Failed(TimeSpan baseDelay, TimeSpan cap)
+            {
+                this.Loading = false;
+                if (this.failures < 63) this.failures++;
+                var ticks = baseDelay.Ticks;
+                for (var i = 1; i < this.failures && ticks < cap.Ticks; i++)
+                    ticks = ticks > cap.Ticks / 2 ? cap.Ticks : ticks * 2;
+                this.Backoff = TimeSpan.FromTicks(Math.Min(ticks, cap.Ticks));
+                this.FailedAt.Restart();
+            }
+        }
+
+        private static void DestroyTexture(Texture2D texture)
+        {
+            if (Application.isPlaying) UnityEngine.Object.Destroy(texture);
+            else UnityEngine.Object.DestroyImmediate(texture);
         }
 
         private static bool TryDecode(byte[] bytes, out Texture2D texture)
         {
             texture = new Texture2D(2, 2);
             if (texture.LoadImage(bytes)) return true;
-            UnityEngine.Object.Destroy(texture);
+            DestroyTexture(texture);
             texture = null;
             return false;
         }
