@@ -5,23 +5,28 @@ namespace Scripts.DI
     using System.Collections.ObjectModel;
     using System.Globalization;
     using Scripts.UI.Shop;
+    using Scripts.Gameplay.Content;
+    using UnityEngine;
     using Shared.GameLogic.Content;
 
     /// <summary>
-    /// Explicit client vendor locations until map content exposes them. Repeat
+    /// Content vendor locations for the current map. Repeat
     /// -cuvara-vendor-point map_id,point_id,vendor_id,x,y,z (wire axes, invariant numbers).
+    /// Flag points replace all content points for each map named by a valid flag.
     /// Points from another map are never offered after a portal transfer.
     /// </summary>
-    public sealed class ConfiguredVendorPointSource : IVendorPointSource
+    public sealed class ConfiguredVendorPointSource : IVendorPointSource, IVendorPointRadiusSource
     {
         public const string Flag = "-cuvara-vendor-point";
         private readonly IReadOnlyDictionary<string, IReadOnlyList<VendorPoint>> maps;
         private readonly Func<string> currentMap;
+        private readonly GameContentService content;
 
         public ConfiguredVendorPointSource(
-            IReadOnlyDictionary<string, IReadOnlyList<VendorPoint>> maps, Func<string> currentMap)
+            IReadOnlyDictionary<string, IReadOnlyList<VendorPoint>> maps, Func<string> currentMap, GameContentService content = null)
         {
             this.maps = maps;
+            this.content = content;
             this.currentMap = currentMap ?? throw new ArgumentNullException(nameof(currentMap));
         }
 
@@ -30,9 +35,23 @@ namespace Scripts.DI
             get
             {
                 var map = this.currentMap();
-                return this.maps != null && map != null && this.maps.TryGetValue(map, out var points)
-                    ? points : Array.Empty<VendorPoint>();
+                if (this.maps != null && map != null && this.maps.TryGetValue(map, out var points)) return points;
+                var result = new List<VendorPoint>();
+                if (map != null && this.content != null)
+                    foreach (var point in this.content.Catalog.VendorPoints)
+                        if (point.MapId == map) result.Add(point.Point);
+                return result;
             }
+        }
+
+        public float RadiusFor(VendorPoint point)
+        {
+            var map = this.currentMap();
+            if (map != null && this.maps != null && this.maps.ContainsKey(map)) return VendorProximity.PickupRange;
+            if (this.content != null)
+                foreach (var info in this.content.Catalog.VendorPoints)
+                    if (info.MapId == map && ReferenceEquals(info.Point, point)) return info.InteractionRadius;
+            return VendorProximity.PickupRange;
         }
 
         public static IReadOnlyDictionary<string, IReadOnlyList<VendorPoint>> Parse(string[] args)
@@ -42,20 +61,27 @@ namespace Scripts.DI
             for (var i = 0; i < args.Length; i++)
             {
                 if (!string.Equals(args[i], Flag, StringComparison.Ordinal)) continue;
-                if (++i >= args.Length) throw InvalidPoint();
+                if (i + 1 >= args.Length || args[i + 1] == Flag)
+                {
+                    Debug.LogError(InvalidPoint().Message);
+                    continue;
+                }
+                i++;
                 var fields = args[i].Split(',');
-                if (fields.Length != 6) throw InvalidPoint();
+                if (fields.Length != 6) { Debug.LogError(InvalidPoint().Message); continue; }
                 for (var field = 0; field < fields.Length; field++) fields[field] = fields[field].Trim();
                 if (fields[0].Length == 0 || fields[1].Length == 0 || fields[2].Length == 0 ||
                     !Coordinate(fields[3], out var x) || !Coordinate(fields[4], out var y) ||
-                    !Coordinate(fields[5], out var z)) throw InvalidPoint();
+                    !Coordinate(fields[5], out var z)) { Debug.LogError(InvalidPoint().Message); continue; }
                 if (!maps.TryGetValue(fields[0], out var points))
                 {
                     points = new List<VendorPoint>();
                     maps.Add(fields[0], points);
                 }
+                var duplicate = false;
                 foreach (var point in points)
-                    if (point.Id == fields[1]) throw new FormatException(Flag + " repeats a point id in the same map.");
+                    if (point.Id == fields[1]) { duplicate = true; break; }
+                if (duplicate) { Debug.LogError(Flag + " repeats a point id in the same map."); continue; }
                 points.Add(new VendorPoint(fields[1], fields[2], x, y, z));
             }
             var result = new Dictionary<string, IReadOnlyList<VendorPoint>>(StringComparer.Ordinal);

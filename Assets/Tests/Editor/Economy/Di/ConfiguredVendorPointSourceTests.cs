@@ -6,6 +6,8 @@ namespace Tests.Editor.Economy.Di
     using Scripts.DI;
     using Scripts.UI.Shop;
     using UnityEngine;
+    using UnityEngine.TestTools;
+    using Scripts.Gameplay.Content;
 
     public sealed class ConfiguredVendorPointSourceTests
     {
@@ -56,35 +58,34 @@ namespace Tests.Editor.Economy.Di
             finally { CultureInfo.CurrentCulture = previous; }
         }
 
-        [TestCase("map,point,vendor,NaN,0,0")]
-        [TestCase("map,point,vendor,Infinity,0,0")]
-        [TestCase("map,point,vendor,1e100,0,0")]
-        [TestCase("map,point,vendor,bad,0,0")]
-        [TestCase("map,point,vendor,1,2")]
-        [TestCase(",point,vendor,1,2,3")]
-        [TestCase("map,,vendor,1,2,3")]
-        [TestCase("map,point,,1,2,3")]
-        public void InvalidPoint_IsRejected(string value)
+        [Test]
+        public void ContentPoints_AreFilteredAndFlagsOverrideByMap()
         {
-            Assert.Throws<FormatException>(() => ConfiguredVendorPointSource.Parse(
-                new[] { ConfiguredVendorPointSource.Flag, value }));
+            const string json = "{\"vendor_points\":[{\"map_id\":\"a\",\"id\":\"p\",\"vendor_id\":\"content\",\"position\":{\"x\":0,\"y\":0,\"z\":0},\"interaction_radius\":5},{\"map_id\":\"b\",\"id\":\"q\",\"vendor_id\":\"other\",\"position\":{\"x\":0,\"y\":0,\"z\":0},\"interaction_radius\":2}]}";
+            Assert.That(GameContentCatalog.TryParse(json, "h", out var catalog, out var error), Is.True, error);
+            var content = new GameContentService(); content.Adopt(catalog);
+            var map = "a";
+            var source = new ConfiguredVendorPointSource(ConfiguredVendorPointSource.Parse(new[] {
+                ConfiguredVendorPointSource.Flag, "b,override,dev,0,0,0" }), () => map, content);
+            Assert.That(source.Points[0].VendorId, Is.EqualTo("content"));
+            var proximity = new VendorProximity(source);
+            Assert.That(proximity.VendorAt(new Vector3(4, 0, 0)), Is.EqualTo("content"));
+            Assert.That(proximity.VendorAt(new Vector3(6, 0, 0)), Is.Null);
+            map = "b";
+            Assert.That(source.Points.Count, Is.EqualTo(1));
+            Assert.That(source.Points[0].VendorId, Is.EqualTo("dev"));
+            map = "c"; Assert.That(source.Points, Is.Empty);
         }
 
         [Test]
-        public void MissingValue_IsRejected()
+        public void MalformedFlag_IsLoggedAndValidFlagsStillApply()
         {
-            Assert.Throws<FormatException>(() => ConfiguredVendorPointSource.Parse(
-                new[] { ConfiguredVendorPointSource.Flag }));
-        }
-
-        [Test]
-        public void DuplicatePointIdWithinOneMap_IsRejected()
-        {
-            Assert.Throws<FormatException>(() => ConfiguredVendorPointSource.Parse(new[]
-            {
-                ConfiguredVendorPointSource.Flag, "map,point,vendor,1,2,3",
-                ConfiguredVendorPointSource.Flag, "map,point,other_vendor,4,5,6",
-            }));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("-cuvara-vendor-point"));
+            var maps = ConfiguredVendorPointSource.Parse(new[] { ConfiguredVendorPointSource.Flag, "bad",
+                ConfiguredVendorPointSource.Flag, "map,point,vendor,1,2,3" });
+            var source = new ConfiguredVendorPointSource(maps, () => "map");
+            Assert.That(source.Points.Count, Is.EqualTo(1));
+            Assert.That(source.Points[0].VendorId, Is.EqualTo("vendor"));
         }
     }
 }

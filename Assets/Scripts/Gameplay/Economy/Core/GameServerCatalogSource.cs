@@ -4,39 +4,30 @@ namespace Scripts.Gameplay.Economy
     using System.Threading;
     using Cysharp.Threading.Tasks;
     using Scripts.Gameplay.Content;
-    using UnityEngine.Networking;
 
     /// <summary>Fetches the economy projection of the game server's live /content document.</summary>
     public sealed class GameServerCatalogSource : ICatalogSource
     {
         private readonly string origin;
+        private readonly GameContentService content;
+        private bool refreshRequested;
 
-        public GameServerCatalogSource(string contentUrl, string statusUrl = null)
+        public GameServerCatalogSource(string contentUrl, string statusUrl = null, GameContentService content = null)
         {
+            this.content = content ?? new GameContentService();
             this.origin = GameContentService.ResolveOrigin(contentUrl, statusUrl);
             if (this.origin == null) throw new ArgumentException("No valid game content origin", nameof(contentUrl));
         }
 
+        /// <summary>Allows the next fetch to check the server after a catalog change push.</summary>
+        public void RequestRefresh() => this.refreshRequested = true;
+
         public async UniTask<EconomyCatalogView> FetchAsync(string ifHash, CancellationToken ct)
         {
-            // Requests are started by the owner on the Unity main thread, including push refreshes.
-            ct.ThrowIfCancellationRequested();
-            var url = this.origin + "/content?hash=" + Uri.EscapeDataString(ifHash ?? string.Empty);
-            using var request = UnityWebRequest.Get(url);
-            request.timeout = GameContentService.TimeoutSeconds;
-            try
-            {
-                await request.SendWebRequest().WithCancellation(ct);
-            }
-            catch (UnityWebRequestException) when (request.responseCode == 304)
-            {
-                return null;
-            }
-
-            if (request.responseCode == 304) return null;
-            var hash = request.GetResponseHeader("X-Content-Hash");
-            if (string.IsNullOrWhiteSpace(hash)) hash = (request.GetResponseHeader("ETag") ?? string.Empty).Trim('"');
-            return EconomyCatalogParser.ParseContent(request.downloadHandler.text, hash);
+            if (!string.IsNullOrEmpty(ifHash) && !this.refreshRequested) return null;
+            this.refreshRequested = false;
+            var document = await this.content.GetDocumentAsync(this.origin, ifHash, ct);
+            return document == null ? null : EconomyCatalogParser.ParseContent(document.Text, document.Hash);
         }
     }
 }

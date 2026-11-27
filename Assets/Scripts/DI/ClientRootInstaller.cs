@@ -99,7 +99,7 @@ namespace Scripts.DI
             {
                 Debug.Log("[Economy] Using game server catalog source because a content origin is configured.");
                 builder.Register<GameServerCatalogSource>(
-                        _ => new GameServerCatalogSource(backend.ContentUrl, backend.StatusUrl), Lifetime.Singleton)
+                        resolver => new GameServerCatalogSource(backend.ContentUrl, backend.StatusUrl, resolver.Resolve<Scripts.Gameplay.Content.GameContentService>()), Lifetime.Singleton)
                     .As<ICatalogSource>().AsSelf();
                 builder.Register<NakamaCatalogSource>(Lifetime.Singleton);
             }
@@ -114,7 +114,7 @@ namespace Scripts.DI
             builder.Register<AddressableAssetLoader>(_ => new AddressableAssetLoader(), Lifetime.Singleton)
                 .As<IVisualTreeAssetLoader>().AsSelf();
             builder.Register<ConfiguredVendorPointSource>(resolver => new ConfiguredVendorPointSource(
-                    args.VendorPoints, () => resolver.Resolve<NetworkClient>().CurrentMapId), Lifetime.Singleton)
+                    args.VendorPoints, () => resolver.Resolve<NetworkClient>().CurrentMapId, resolver.Resolve<Scripts.Gameplay.Content.GameContentService>()), Lifetime.Singleton)
                 .As<IVendorPointSource>().AsSelf();
 
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER

@@ -5,6 +5,7 @@ namespace Scripts.Gameplay.Content
     using Cuvara.Netcode.Content;
     using Cuvara.Netcode.Json;
     using Shared.GameLogic.Content;
+    using UnityEngine;
 
     /// <summary>
     /// The protocol 3 content the client reads by KEY rather than by number: stat ids
@@ -46,6 +47,16 @@ namespace Scripts.Gameplay.Content
 
             public bool IsProjectile => string.Equals(Delivery, "projectile", StringComparison.Ordinal);
         }
+
+        public sealed class VendorPointInfo
+        {
+            public string MapId { get; internal set; }
+            public VendorPoint Point { get; internal set; }
+            public float InteractionRadius { get; internal set; }
+        }
+
+        private readonly List<VendorPointInfo> vendorPoints = new List<VendorPointInfo>();
+        public IReadOnlyList<VendorPointInfo> VendorPoints => this.vendorPoints;
 
         private readonly Dictionary<string, uint> statIdsByKey = new Dictionary<string, uint>(StringComparer.Ordinal);
         private readonly Dictionary<uint, string> statKeysById = new Dictionary<uint, string>();
@@ -113,6 +124,13 @@ namespace Scripts.Gameplay.Content
         /// file. Missing sections are empty, not errors — the server serves only the files it
         /// has. A section that is present but malformed is an error.
         /// </summary>
+        private static bool Number(JsonValue value, string key, out float number)
+        {
+            number = value.GetFloat(key, float.NaN);
+            return value.TryGetMember(key, out var member) && member.Kind == JsonKind.Number &&
+                !float.IsNaN(number) && !float.IsInfinity(number);
+        }
+
         public static bool TryParse(string json, string hash, out GameContentCatalog catalog, out string error)
         {
             catalog = null;
@@ -142,6 +160,26 @@ namespace Scripts.Gameplay.Content
             }
 
             var result = new GameContentCatalog(hash);
+
+            var points = root.GetArray("vendor_points");
+            for (var i = 0; i < points.Count; i++)
+            {
+                var entry = points[i];
+                var map = entry.GetString("map_id");
+                var id = entry.GetString("id");
+                var vendor = entry.GetString("vendor_id");
+                if (entry.Kind != JsonKind.Object || string.IsNullOrWhiteSpace(map) ||
+                    string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(vendor) ||
+                    !entry.TryGetMember("position", out var position) || position.Kind != JsonKind.Object ||
+                    !Number(position, "x", out var x) || !Number(position, "y", out var y) ||
+                    !Number(position, "z", out var z) || !Number(entry, "interaction_radius", out var radius) || radius <= 0)
+                {
+                    Debug.LogWarning($"[Content] skipping malformed vendor_points[{i}]");
+                    continue;
+                }
+                result.vendorPoints.Add(new VendorPointInfo { MapId = map,
+                    Point = new VendorPoint(id, vendor, x, y, z), InteractionRadius = radius });
+            }
 
             var stats = root.GetArray("stats");
             for (var i = 0; i < stats.Count; i++)

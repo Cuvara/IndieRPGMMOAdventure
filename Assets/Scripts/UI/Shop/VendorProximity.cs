@@ -11,13 +11,14 @@ namespace Scripts.UI.Shop
         public string VendorAt(Vector3 position)
         {
             string vendor = null;
-            var best = PickupRange * PickupRange;
+            var best = float.PositiveInfinity;
             foreach (var point in this.source.Points)
             {
                 if (point == null) continue;
                 var dx = position.x - point.X; var dy = position.y - point.Y; var dz = position.z - point.Z;
                 var distance = dx * dx + dy * dy + dz * dz;
-                if (distance <= best && (vendor == null || distance < best)) { best = distance; vendor = point.VendorId; }
+                var radius = this.source is IVendorPointRadiusSource radii ? radii.RadiusFor(point) : PickupRange;
+                if (distance <= radius * radius && distance <= best && (vendor == null || distance < best)) { best = distance; vendor = point.VendorId; }
             }
             return vendor;
         }

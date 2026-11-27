@@ -219,7 +219,11 @@ namespace Scripts.Gameplay.Economy
 
         private async UniTask RefreshFromPushAsync()
         {
-            try { await this.RefreshCatalogAsync(this.lifetimeToken); }
+            try
+            {
+                if (this.catalogSource is GameServerCatalogSource gameServer) gameServer.RequestRefresh();
+                await this.RefreshCatalogAsync(this.lifetimeToken);
+            }
             catch (OperationCanceledException) when (this.lifetimeToken.IsCancellationRequested) { }
             catch (Exception exception) { Debug.LogWarning("[Economy] catalog refresh failed: " + exception.Message); }
             finally { lock (this.gate) this.pushRefreshRunning = false; }
