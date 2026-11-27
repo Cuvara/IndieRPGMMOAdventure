@@ -74,7 +74,7 @@ namespace Tests.Editor.Economy.Purchase
         }
 
         [Test]
-        public async Task Timeout_RetryReusesExactReceipt_AndReplayIsSuccess()
+        public async Task Timeout_BuyingAgainReusesExactReceipt_AndReplayIsSuccess()
         {
             var http = new FakeNakamaHttp().ThenAccount(Account(125));
             http.ThenRpc("purchase_validate", () => Task.FromException<string>(new TimeoutException()));
@@ -86,11 +86,11 @@ namespace Tests.Editor.Economy.Purchase
             var service = new PurchaseService(session, iap, resources);
             var failed = await service.BuyAsync("pearls_pack");
             Assert.That(failed.Status, Is.EqualTo(PurchaseStatus.TransportError));
-            var succeeded = await service.RetryAsync(failed.TransactionId);
+            var succeeded = await service.BuyAsync("pearls_pack");
             Assert.That(succeeded.Success, Is.True);
             Assert.That(succeeded.Replayed, Is.True);
             Assert.That(succeeded.TransactionId, Is.EqualTo(failed.TransactionId));
-            Assert.That(http.RoutedRpcCalls, Is.EqualTo(2), "only an explicit retry resends an uncertain receipt");
+            Assert.That(http.RoutedRpcCalls, Is.EqualTo(2));
             Assert.That(http.RoutedRpcBodies[1], Is.EqualTo(http.RoutedRpcBodies[0]));
             Assert.That(resources.GetBalance("pearls"), Is.EqualTo(125));
             Assert.That(resources.Operations, Is.EqualTo(new[] { "apply", "refresh" }));
@@ -99,10 +99,8 @@ namespace Tests.Editor.Economy.Purchase
 
         [TestCase("fake_purchases_disabled", 9, PurchaseStatus.FakePurchasesDisabled)]
         [TestCase("unknown_product: com.test.pearls", 5, PurchaseStatus.UnknownProduct)]
-        [TestCase("cap_exceeded: pearls", 9, PurchaseStatus.CapExceeded)]
-        [TestCase("rate limited", 8, PurchaseStatus.RateLimited)]
         [TestCase("purchase_owned_by_other_user", 7, PurchaseStatus.PurchaseOwnedByOtherUser)]
-        public async Task Refusal_IsMapped_AndBuyingAgainRetainsReceipt(string reason, int code, PurchaseStatus status)
+        public async Task DefinitiveRefusal_BuyingAgainStartsNewTransaction(string reason, int code, PurchaseStatus status)
         {
             var http = new FakeNakamaHttp().ThenAccount(Account(100));
             http.ThenRpc("purchase_validate", () => Task.FromException<string>(new ApiResponseException(400, reason, code)));
@@ -110,7 +108,33 @@ namespace Tests.Editor.Economy.Purchase
             using var session = http.NewService();
             await session.AuthenticateDeviceAsync();
             var resources = new Resources(session);
-            var service = new PurchaseService(session, new DummyIapServices(), resources);
+            var iap = new CountingDummyIap();
+            var service = new PurchaseService(session, iap, resources);
+            var refused = await service.BuyAsync("pearls_pack");
+            Assert.That(refused.Status, Is.EqualTo(status));
+            Assert.That(resources.Operations, Is.Empty);
+            var next = await service.BuyAsync("pearls_pack");
+            Assert.That(next.Success, Is.True);
+            Assert.That(next.TransactionId, Is.Not.EqualTo(refused.TransactionId));
+            Assert.That(http.RoutedRpcBodies[1], Is.Not.EqualTo(http.RoutedRpcBodies[0]));
+            Assert.That(iap.Purchases, Is.EqualTo(2));
+        }
+
+        [TestCase("invalid_receipt", 3, PurchaseStatus.InvalidReceipt)]
+        [TestCase("cap_exceeded: pearls", 9, PurchaseStatus.CapExceeded)]
+        [TestCase("rate limited", 8, PurchaseStatus.RateLimited)]
+        [TestCase("store_unavailable", 9, PurchaseStatus.StoreUnavailable)]
+        [TestCase("unrecognized_refusal", 13, PurchaseStatus.Refused)]
+        public async Task RetryableOrUnknownRefusal_BuyingAgainRetainsReceipt(string reason, int code, PurchaseStatus status)
+        {
+            var http = new FakeNakamaHttp().ThenAccount(Account(100));
+            http.ThenRpc("purchase_validate", () => Task.FromException<string>(new ApiResponseException(400, reason, code)));
+            http.ThenRpc("purchase_validate", () => Task.FromResult(Success(http)));
+            using var session = http.NewService();
+            await session.AuthenticateDeviceAsync();
+            var resources = new Resources(session);
+            var iap = new CountingDummyIap();
+            var service = new PurchaseService(session, iap, resources);
             var refused = await service.BuyAsync("pearls_pack");
             Assert.That(refused.Status, Is.EqualTo(status));
             Assert.That(resources.Operations, Is.Empty);
@@ -118,6 +142,7 @@ namespace Tests.Editor.Economy.Purchase
             Assert.That(retried.Success, Is.True);
             Assert.That(retried.TransactionId, Is.EqualTo(refused.TransactionId));
             Assert.That(http.RoutedRpcBodies[1], Is.EqualTo(http.RoutedRpcBodies[0]));
+            Assert.That(iap.Purchases, Is.EqualTo(1));
         }
 
         [Test]

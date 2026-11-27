@@ -108,7 +108,7 @@ namespace Scripts.Nakama.Economy
             lock (this.gate)
             {
                 transaction.Flight = null;
-                if (result.Success && result.BalancesRefreshed &&
+                if ((result.Success && result.BalancesRefreshed || IsDefinitiveRefusal(result.Status)) &&
                     this.pendingBundles.TryGetValue(transaction.BundleKey, out var pending) && ReferenceEquals(pending, transaction))
                     this.pendingBundles.Remove(transaction.BundleKey);
             }
@@ -197,6 +197,15 @@ namespace Scripts.Nakama.Economy
                 _ => PurchaseStatus.Refused,
             };
         }
+
+        private static bool IsDefinitiveRefusal(PurchaseStatus status) => status switch
+        {
+            // API.md purchase_validate: invalid_receipt can mean a store outage; retry the same receipt.
+            PurchaseStatus.FakePurchasesDisabled => true,
+            PurchaseStatus.UnknownProduct => true,
+            PurchaseStatus.PurchaseOwnedByOtherUser => true,
+            _ => false,
+        };
 
         private static UniTask<PurchaseResult> Immediate(PurchaseStatus status) => UniTask.FromResult(new PurchaseResult(status));
         private static PurchaseResult Result(Transaction transaction, PurchaseStatus status, bool replayed = false, bool refreshed = false)
