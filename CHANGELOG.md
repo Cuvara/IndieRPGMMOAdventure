@@ -116,6 +116,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   `ProjectVersion.txt` is moved by a later task of the same plan.
 
+- **Unity editor 6000.3.9f1 → 6000.6.7f1: docs and CI notes (plan `unity-6000-6`, task
+  `client-6000-6`).** Every Unity version mention of the client now says 6000.6.7f1: the Project
+  Overview, the two `Unity.exe` command lines and the Key Libraries table in `CLAUDE.md`
+  (Entities, Entities.Graphics, Unity.Physics and Collections 6.6.0, Burst 2.0.0, Mathematics 1.4.0,
+  URP 17.6.0, as `Packages/manifest.json` pins them), README "Unity version",
+  `docs/CONTENT-BUILD.md`, `docs/DEVICE-BENCHMARK.md` and the `template-init.yml` checklist. Two
+  facts first verified on 6000.3.9f1 were checked again on the installed 6000.6.7f1 binaries, and
+  each doc now says what was checked:
+  - `docs/DEVICE-BENCHMARK.md`: every profiler counter name is in the development
+    `UnityPlayer.dll`, and `GC Collect Count` is still absent. The release player has neither GC
+    allocation counter.
+  - `docs/UI-ARCHITECTURE.md`: `VisualElement` still does not derive from `UnityEngine.Object`.
+
+  `docs/plans/unity-6000-6/ci-notes.md` lists the owner's CI steps (the `UNITY_VERSION` variable,
+  licence rotation, Docker image tags, `game-ci` shared memory, the toolkit submodule) with the
+  evidence for each.
+
 - **Vendor points come from the game server's `/content` (ADR-34, economy follow-up).**
   `GameContentCatalog` parses the document's `vendor_points` key (`{ map_id, id, vendor_id, position, interaction_radius }`,
   added server-side by gs-followups); a malformed entry is skipped with a warning.

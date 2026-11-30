@@ -67,7 +67,12 @@ ECS -> application/presentation adapter -> Presenter -> View -> UI Toolkit
 ```
 
 There is also a hard technical reason reinforcing that boundary, verified against the
-installed 6000.3.9f1 assembly rather than assumed: `VisualElement` is plain managed C#, not
+installed 6000.6.7f1 assembly rather than assumed (first on the previous 6000.3 editor; re-checked on
+2026-11-30 by walking the base-type chain in the metadata of
+`Editor/Data/Managed/UnityEngine/UnityEngine.UIElementsModule.dll`, which gives
+`VisualElement` → `Focusable` → `CallbackEventHandler` → `System.Object`; as a control,
+`PanelSettings` in the same assembly resolves to `UnityEngine.Object`, so the check can
+detect one): `VisualElement` is plain managed C#, not
 a `UnityEngine.Object`, so it cannot be touched from `ISystem`, `IJobEntity`, Burst or any
 worker thread at all. The adapter therefore runs on the main thread and hands over a plain
 ViewModel — no `VisualElement`, no `VisualTreeAsset`, no `UIDocument` in it.

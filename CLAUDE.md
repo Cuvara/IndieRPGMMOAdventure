@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-IndieRPGMMOAdventure — Unity 6 (6000.3.9f1) game project targeting Android, WebGL, Windows, and Linux. Early-stage, built on a template with DI and async patterns. .NET Standard 2.1.
+IndieRPGMMOAdventure — Unity 6 (6000.6.7f1) game project targeting Android, WebGL, Windows, and Linux. Early-stage, built on a template with DI and async patterns. .NET Standard 2.1.
 
 ### Scripting backend is per-target — do not assume IL2CPP everywhere
 
@@ -36,7 +36,7 @@ Nakama user, is the smallest arrangement in which "A sees B" is a real observati
 Build a Windows player (Mono2x, stripping disabled — the quickest target):
 
 ```bash
-"/mnt/c/Program Files/Unity/Hub/Editor/6000.3.9f1/Editor/Unity.exe" \
+"/mnt/c/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe" \
   -quit -batchmode -nographics \
   -projectPath 'E:\SecretProject\IndieRPGMMOAdventure' \
   -buildTarget Win64 \
@@ -420,7 +420,7 @@ Every feature in `com.cuvara.netcode` / `com.cuvara.dots` ships a scene under th
 boots its scene. `Assets/BuildScripts/Editor/SampleImporter.cs` does the import headlessly:
 
 ```bash
-U="/mnt/c/Program Files/Unity/Hub/Editor/6000.3.9f1/Editor/Unity.exe"
+U="/mnt/c/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe"
 "$U" -quit -batchmode -nographics -projectPath 'E:\SecretProject\IndieRPGMMOAdventure' \
   -executeMethod SampleImporter.Import \
   -importPackage com.cuvara.dots -importSample "Phase B Showcase" -addToBuild 1 \
@@ -487,13 +487,17 @@ Run `git submodule update --init --recursive` after clone.
 | MessagePipe | Pub/sub event messaging (VContainer-integrated) |
 | R3 | Reactive extensions |
 | Addressables | Asset loading/management |
-| URP 17.x | Rendering pipeline |
-| Entities 1.4.8 | DOTS ECS framework |
-| Entities.Graphics 1.4.21 | ECS rendering bridge |
-| Unity.Physics 1.4.7 | DOTS physics |
-| Burst 1.8.30 | High-performance compiler |
-| Collections 2.6.8 | Native containers (includes Jobs) |
-| Mathematics 1.3.2 | SIMD math library |
+| URP 17.6.0 | Rendering pipeline |
+| Entities 6.6.0 | DOTS ECS framework |
+| Entities.Graphics 6.6.0 | ECS rendering bridge |
+| Unity.Physics 6.6.0 | DOTS physics |
+| Burst 2.0.0 | High-performance compiler |
+| Collections 6.6.0 | Native containers (includes Jobs) |
+| Mathematics 1.4.0 | SIMD math library |
+
+Versions are the ones `Packages/manifest.json` pins for editor 6000.6.7f1. From Unity 6.6 the
+Entities family (Entities, Entities.Graphics, Unity.Physics, Collections) is versioned with
+the editor (`6.6.x`), not on its own `1.x` line.
 
 ### DOTS/ECS Notes
 - `com.unity.jobs` is deprecated — merged into `com.unity.collections`
