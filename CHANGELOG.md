@@ -135,6 +135,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   licence rotation, Docker image tags, `game-ci` shared memory, the toolkit submodule) with the
   evidence for each.
 
+  - `AssetCacheTests` (9 EditMode failures in the first full 6000.6 run) now run UniTask's
+    Update runners themselves through `PlayerLoop.GetCurrentPlayerLoop()`, so they no longer
+    wait on the editor tick. The tests were sound, and so was `AssetCache`. The editor tick is
+    UniTask's `EditorApplication.update` hook, and it does nothing while
+    `EditorApplication.isCompiling` is true. On 6000.6 the Unity MCP package re-imports the
+    `Assets/Plugins/NuGet` DLLs at every editor start, which requests a script compile. When
+    `-runTests` locks assembly reloads first, that compile cannot finish, so `isCompiling` stays
+    true for the whole run.
+  - `Assets/Settings/Mobile_RPAsset.asset` and `PC_RPAsset.asset` are re-serialized by the Editor
+    into the 6000.6 URP format (`k_AssetVersion` 13), through the new
+    `Cuvara.Maintenance.AssetReserializer.Reserialize` batchmode method
+    (`-reserializePaths "a;b"`, `Assets/Editor/Maintenance`).
+
 - **Vendor points come from the game server's `/content` (ADR-34, economy follow-up).**
   `GameContentCatalog` parses the document's `vendor_points` key (`{ map_id, id, vendor_id, position, interaction_radius }`,
   added server-side by gs-followups); a malformed entry is skipped with a warning.

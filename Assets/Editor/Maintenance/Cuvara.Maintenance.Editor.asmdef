@@ -1,0 +1,7 @@
+{
+  "name": "Cuvara.Maintenance.Editor",
+  "rootNamespace": "Cuvara.Maintenance",
+  "references": [],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}
