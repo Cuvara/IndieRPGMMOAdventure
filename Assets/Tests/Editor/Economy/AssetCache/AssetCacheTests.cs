@@ -215,7 +215,7 @@ namespace Tests.Editor.Economy.AssetCache
         {
             for (var i = 0; i < 120 && entry.State != AssetCacheState.Ready && entry.State != AssetCacheState.Failed; i++)
                 yield return null;
-            Assert.That(entry.State, Is.AnyOf(AssetCacheState.Ready, AssetCacheState.Failed), "Cache did not complete");
+            Assert.That(entry.State, Is.EqualTo(AssetCacheState.Ready).Or.EqualTo(AssetCacheState.Failed), "Cache did not complete");
         }
 
         private sealed class FakeDownloader : IAssetDownloader

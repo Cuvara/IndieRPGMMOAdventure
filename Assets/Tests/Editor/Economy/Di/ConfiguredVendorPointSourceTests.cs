@@ -69,7 +69,7 @@ namespace Tests.Editor.Economy.Di
         public void InvalidPoint_IsLoggedAndSkipped(string value)
         {
             LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("-cuvara-vendor-point"));
-            System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<VendorPoint>> maps = null;
+            System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<Shared.GameLogic.Content.VendorPoint>> maps = null;
             Assert.DoesNotThrow(() => maps = ConfiguredVendorPointSource.Parse(new[]
             {
                 ConfiguredVendorPointSource.Flag, value,
@@ -86,7 +86,7 @@ namespace Tests.Editor.Economy.Di
         public void MissingValue_IsLoggedAndSkipped()
         {
             LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("-cuvara-vendor-point"));
-            System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<VendorPoint>> maps = null;
+            System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<Shared.GameLogic.Content.VendorPoint>> maps = null;
             Assert.DoesNotThrow(() => maps = ConfiguredVendorPointSource.Parse(new[]
             {
                 ConfiguredVendorPointSource.Flag, "valid_map,valid_point,valid_vendor,1,2,3",
