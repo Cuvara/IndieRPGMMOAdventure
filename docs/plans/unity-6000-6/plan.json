@@ -37,7 +37,7 @@
       ],
       "checks": [
         "Unity 6000.6.7f1 batchmode open of the client (-batchmode -quit -logFile Builds/compile-6000.6.7f1.log): zero `error CS` lines from com.cysharp.*, jp.hadashikick.vcontainer, com.gdk.core and com.gdk.3rd assemblies",
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/unity-package-pins.py C:/Workspaces/UnityIndie/IndieRPGMMOAdventure",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure",
         "git diff --cached --name-only shows none of the owner's four uncommitted files and no file: pin"
       ],
       "acceptance": [
@@ -83,7 +83,7 @@
         "Host project (Unity 6000.6.7f1, file: dependency on the task worktree): batchmode compile with zero `error CS` in Cuvara.Dots* assemblies and every imported Samples~",
         "Host project: Unity.exe -batchmode -runTests -testPlatform EditMode for all com.cuvara.dots test assemblies (Tests/Editor, Editor.DI, Editor.GameLogic, Editor.Netcode, Editor.Physics, Editor.Prediction)",
         "Host project: Unity.exe -batchmode -runTests -testPlatform PlayMode for Tests/Runtime",
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/package-ready.py C:/Workspaces/UnityIndie/UnityDots",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/package-ready.py ${RPG_FACTORY_WORKSPACE}/UnityDots",
         "Package CI ci.yml on the PR (6000.6.7f1 matrix) after push"
       ],
       "acceptance": [
@@ -122,10 +122,10 @@
         "unity-test"
       ],
       "checks": [
-        "bash C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/netcode-headless.sh --netcode <task worktree>",
+        "bash ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/netcode-headless.sh --netcode <task worktree>",
         "Host project (Unity 6000.6.7f1, file: dependency on the task worktree): batchmode compile with zero `error CS` in Cuvara.Netcode* assemblies and every imported Samples~ (DOTSSample included)",
         "Host project: Unity.exe -batchmode -runTests -testPlatform EditMode and PlayMode for the com.cuvara.netcode test assemblies",
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/package-ready.py C:/Workspaces/UnityIndie/Netcode",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/package-ready.py ${RPG_FACTORY_WORKSPACE}/Netcode",
         "Package CI ci.yml on the PR (6000.6.7f1 matrix) after push"
       ],
       "acceptance": [
@@ -163,7 +163,7 @@
       "checks": [
         "Host project (Unity 6000.6.7f1, file: dependency on the task worktree): batchmode compile with zero `error CS` in Cuvara.UIToolkit* assemblies and every imported Samples~",
         "Host project: Unity.exe -batchmode -runTests -testPlatform EditMode and PlayMode for the com.cuvara.uitoolkit test assemblies",
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/package-ready.py C:/Workspaces/UnityIndie/UIToolkit",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/package-ready.py ${RPG_FACTORY_WORKSPACE}/UIToolkit",
         "Package CI ci.yml on the PR (6000.6.7f1 matrix) after push"
       ],
       "acceptance": [
@@ -198,8 +198,8 @@
         "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs"
       ],
       "checks": [
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/pin-status.py --remote",
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/unity-package-pins.py C:/Workspaces/UnityIndie/IndieRPGMMOAdventure"
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/pin-status.py --remote",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure"
       ],
       "acceptance": [
         "The three com.cuvara.* pins name the new tags in manifest and lock; pin-status reports no lock mismatch and no sample-source mismatch",
@@ -249,8 +249,8 @@
         "Unity 6000.6.7f1 batchmode open of the client: zero `error CS` lines in the log",
         "Unity.exe -batchmode -runTests -testPlatform EditMode -projectPath <client>: all client EditMode tests",
         "Unity.exe -batchmode -runTests -testPlatform PlayMode -projectPath <client>: all client PlayMode tests",
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/unity-package-pins.py C:/Workspaces/UnityIndie/IndieRPGMMOAdventure",
-        "python3 -B C:/Workspaces/UnityIndie/rpg-factory/scripts/checks/english-only.py",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/english-only.py",
         "Client CI 01-ci.yml on the PR after the owner sets UNITY_VERSION (NOT_RUN until then)"
       ],
       "acceptance": [
