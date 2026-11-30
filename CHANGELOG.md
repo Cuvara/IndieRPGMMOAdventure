@@ -92,6 +92,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.netcode` v0.50.0 → v0.52.0:** v0.51.0 adds client diagnostics and fixes metric counter baselines across sessions, while v0.52.0 raises the Unity minimum to 6000.6 and updates dependencies.
+- **`com.cuvara.dots` v0.33.0 → v0.34.0:** moves to Unity 6000.6 and the Entities 6.6 package line.
+- **`com.cuvara.uitoolkit` v0.9.0 → v0.10.0:** moves to Unity 6000.6 and updates UniTask and VContainer pins.
+- `Assets/Samples/Netcode/DOTS Sample` is recopied byte for byte from Netcode v0.52.0's `Samples~/DOTSSample` (`.sample-source` updated). Plan `unity-6000-6`, task `client-pins`.
 - **Unity 6000.6.7f1 upgrade: third-party pins and the compile report (plan `unity-6000-6`, in
   progress).** The client moves to the oldest upstream releases that build on 6000.6. These are UniTask
   2.5.11, R3 1.3.1 (now a direct dependency), MessagePipe and MessagePipe.VContainer 1.8.2, and VContainer
