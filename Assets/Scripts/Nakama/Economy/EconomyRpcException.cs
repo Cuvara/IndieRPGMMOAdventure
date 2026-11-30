@@ -1,7 +1,7 @@
 ﻿namespace Scripts.Nakama.Economy
 {
     using System;
-    using Nakama;
+    using global::Nakama;
 
     /// <summary>A refusal from an economy RPC, with its stable reason prefix.</summary>
     public sealed class EconomyRpcException : Exception

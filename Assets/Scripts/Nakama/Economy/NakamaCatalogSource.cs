@@ -3,7 +3,7 @@
     using System;
     using System.Threading;
     using Cysharp.Threading.Tasks;
-    using Nakama;
+    using global::Nakama;
     using Newtonsoft.Json;
     using Newtonsoft.Json.Linq;
     using Scripts.Gameplay.Economy;
