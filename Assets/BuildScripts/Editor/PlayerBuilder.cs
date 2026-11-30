@@ -322,15 +322,12 @@ public static class PlayerBuilder
             Debug.Log("[PlayerBuilder] ANDROID_APP_BUNDLE set -> building .aab");
         }
 
-        // ANDROID_ABIS picks the native architectures IL2CPP emits, comma-separated:
-        // arm64, armv7, x86_64. Unset keeps whatever the project has (arm64 only today).
+        // ANDROID_ABIS picks the native architectures IL2CPP emits, comma-separated.
+        // Unset keeps whatever the project has (arm64 only today). Unity 6000.6 no
+        // longer supports Android x86_64; older Editors still accept it for emulators.
         //
-        // This exists because of the emulator. Every Android emulator image that runs at
-        // usable speed on an x86_64 host is x86_64, and an arm64-only apk simply will not
-        // install on one -- so without this flag the only way to run an Android build of this
-        // game is to own the phone. `ANDROID_ABIS=arm64,x86_64` produces an apk that installs
-        // on both, at the cost of a second IL2CPP pass and roughly double the native payload,
-        // which is why it is opt-in rather than the default for shipping builds.
+        // This option supports older Editors and x86_64 emulator images. On Unity 6000.6,
+        // use an arm64 emulator image or an older Editor instead.
         string abis = Environment.GetEnvironmentVariable("ANDROID_ABIS");
         if (!string.IsNullOrEmpty(abis))
         {
@@ -349,15 +346,27 @@ public static class PlayerBuilder
                         break;
                     case "x86_64":
                     case "x64":
+#if UNITY_6000_6_OR_NEWER
+                        throw new Exception(
+                            "[PlayerBuilder] ANDROID_ABIS requests x86_64, which Unity 6000.6 no " +
+                            "longer builds for Android. An x86_64 emulator needs an arm64 image " +
+                            "or an older Unity Editor.");
+#else
                         selected |= AndroidArchitecture.X86_64;
                         break;
+#endif
                     default:
                         // Refuse rather than silently build the wrong architecture set: a
                         // typo here produces an apk that installs nowhere, and the failure
                         // appears at `adb install` time with no mention of this variable.
+#if UNITY_6000_6_OR_NEWER
+                        const string knownArchitectures = "arm64, armv7";
+#else
+                        const string knownArchitectures = "arm64, armv7, x86_64";
+#endif
                         throw new Exception(
                             $"[PlayerBuilder] ANDROID_ABIS contains unknown architecture " +
-                            $"'{raw.Trim()}'. Known: arm64, armv7, x86_64.");
+                            $"'{raw.Trim()}'. Known: {knownArchitectures}.");
                 }
             }
 

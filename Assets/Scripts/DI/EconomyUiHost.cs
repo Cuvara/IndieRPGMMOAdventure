@@ -58,7 +58,7 @@ namespace Scripts.DI
             if (this.disposed || Application.isBatchMode || Time.unscaledTime < this.scanAfter) return;
             this.scanAfter = Time.unscaledTime + 0.25f;
             VisualElement hud = null;
-            foreach (var document in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var document in UnityEngine.Object.FindObjectsByType<UIDocument>())
             {
                 var root = document.rootVisualElement;
                 var candidate = root?.Q<VisualElement>("game-hud");

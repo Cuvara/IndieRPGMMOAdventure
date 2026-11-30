@@ -92,6 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Unity 6000.6 client compatibility: reject Android x86_64 ABI requests with guidance to use an arm64 emulator image or an older Editor, and use the unsorted `FindObjectsByType<UIDocument>()` overload.
+
 - **`com.cuvara.netcode` v0.50.0 → v0.52.0:** v0.51.0 adds client diagnostics and fixes metric counter baselines across sessions, while v0.52.0 raises the Unity minimum to 6000.6 and updates dependencies.
 - **`com.cuvara.dots` v0.33.0 → v0.34.0:** moves to Unity 6000.6 and the Entities 6.6 package line.
 - **`com.cuvara.uitoolkit` v0.9.0 → v0.10.0:** moves to Unity 6000.6 and updates UniTask and VContainer pins.
