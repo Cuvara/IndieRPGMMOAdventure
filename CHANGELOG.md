@@ -92,18 +92,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Unity 6000.6.7f1 upgrade: third-party pins and the first compile report (plan `unity-6000-6`, in
+- **Unity 6000.6.7f1 upgrade: third-party pins and the compile report (plan `unity-6000-6`, in
   progress).** The client moves to the oldest upstream releases that build on 6000.6. These are UniTask
   2.5.11, R3 1.3.1 (now a direct dependency), MessagePipe and MessagePipe.VContainer 1.8.2, and VContainer
   `#1.18.0`. `Packages/manifest.json` and `packages-lock.json` are moved together. The `com.gdk.core`
-  submodule points at `ee2d449f`, a local fix on branch `chore/unity-6000.6.7f1` for the Odin Inspector and
-  OSA editor APIs that 6000.6 changed. The owner still needs to push it to the GameFoundation remote.
-  `docs/plans/unity-6000-6/compile-report.md` records the first 6000.6.7f1 batch compile:
-  - No Cuvara package assembly has an error.
-  - One error remains, `CS0619` `GetInstanceID` at `com.gdk.core`
-    `Scripts/Utilities/SoundManager/SoundManager.cs:461`.
-  - That error blocks 32 assemblies, 8 of them the client's own: `NDC.Scripts.DI`, `Assembly-CSharp` and
-    others. Those assemblies have not compiled yet.
+  submodule points at `1ecd3dcf`, two local fixes on branch `chore/unity-6000.6.7f1`: `ee2d449f` for the
+  Odin Inspector and OSA editor APIs that 6000.6 changed, and `1ecd3dcf` for `GetInstanceID` ->
+  `GetEntityId` in `SoundManager.cs` and OSA `ScrollbarFixer8.cs`. The owner still needs to push that
+  branch to the GameFoundation remote. `com.gdk.3rd` stays at `d00fc97`.
+  `docs/plans/unity-6000-6/compile-report.md` records the 6000.6.7f1 batch compile:
+  - Run 2 (current): **0 `error CS`**. All 251 assemblies compile (34 compiled, 217 up to date) and none
+    is blocked. This covers every third-party assembly, the three Cuvara packages and all 30 of the
+    client's own assemblies, so the error list is complete.
+  - Run 1 found one error, `CS0619` `GetInstanceID` at `com.gdk.core`
+    `Scripts/Utilities/SoundManager/SoundManager.cs:461`. It blocked 32 assemblies, 8 of them the
+    client's own. `1ecd3dcf` fixed it.
+  - 17 distinct `warning CS` remain, mostly 6000.6 deprecations (`FindObjectOfType`,
+    `FindObjectsSortMode`, `AssetDatabase.ImportPackage`, `AndroidArchitecture.X86_64`).
 
   `ProjectVersion.txt` is moved by a later task of the same plan.
 
