@@ -93,7 +93,7 @@ From WSL, Windows paths, per the CLAUDE.md build notes (`-buildOutput` because W
 do not cross into `Unity.exe`):
 
 ```bash
-"/mnt/c/Program Files/Unity/Hub/Editor/6000.3.9f1/Editor/Unity.exe" \
+"/mnt/c/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe" \
   -quit -batchmode -nographics \
   -projectPath 'E:\SecretProject\IndieRPGMMOAdventure' \
   -buildTarget Android \
@@ -208,9 +208,17 @@ plain `dotnet` compile of the same sources during development.
 `ProfilerRecorder` counter names fail silently (an invalid recorder, not an exception), so
 every name the recorder uses was verified present as a string in this editor version's own
 player binary (`Editor/Data/PlaybackEngines/windowsstandalonesupport/.../UnityPlayer.dll`,
-6000.3.9f1): `CPU Main Thread Frame Time` (with `Main Thread` as an in-recorder fallback,
+6000.6.7f1): `CPU Main Thread Frame Time` (with `Main Thread` as an in-recorder fallback,
 also verified), `GC Allocated In Frame`,
 `GC Allocation In Frame Count`, `System Used Memory`, `Total Reserved Memory`,
 `GC Used Memory`, `GC Reserved Memory`. A `GC Collect Count` counter does **not** exist in
 this version (it was considered and rejected); collection counts come from
 `System.GC.CollectionCount` instead, which needs no profiler at all.
+
+Re-verified on 2026-11-30 for 6000.6.7f1 (first verified on the previous 6000.3 editor), by scanning
+`Variations/win64_player_development_mono/UnityPlayer.dll` for each name as a NUL-terminated
+ASCII string: all eight names above are present exactly once, and `GC Collect Count` is
+still absent. The names are stored as ASCII, not UTF-16. The **non-development** player
+(`win64_player_nondevelopment_mono`) does not contain `GC Allocated In Frame` or
+`GC Allocation In Frame Count` at all. That is why `-development` is required (see
+"Building the Android APK"): in a release player those two recorders are invalid.

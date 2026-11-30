@@ -113,7 +113,7 @@ Full input reference: [EXPLICIT\_PLATFORM\_FLOW.md § 2](unity-build-workflows/d
 
 ### Unity version
 
-Current version: **6000.3.9f1** — defined in
+Current version: **6000.6.7f1** — defined in
 `ProjectSettings/ProjectVersion.txt` (single source of truth).
 
 To upgrade Unity, follow the checklist in

@@ -1,0 +1,265 @@
+{
+  "schema": "rpg-factory.pipeline-plan/1",
+  "id": "unity-6000-6",
+  "title": "chore(unity): upgrade the client and the Cuvara packages to Unity 6000.6.7f1",
+  "goal": "The Unity client IndieRPGMMOAdventure and the packages com.cuvara.dots, com.cuvara.netcode and com.cuvara.uitoolkit compile and pass their tests on Unity 6000.6.7f1 (Entities/Collections/Physics/Entities Graphics 6.6.0, Burst 2.0.0, URP 17.6.0), and the client CI can build on that editor once the owner updates the repo variables. Owner request 2026-11-30. Starting point: client branch chore/unity-6000.6.7f1 (local commit c7629a0 on develop a8cb202) holds Unity's batch upgrade of Packages/manifest.json and packages-lock.json; the batch log Builds/upgrade-6000.6.7f1.log (gitignored) shows 87 CS errors, all in third-party code (UniTask/R3/MessagePipe editor TreeView trackers CS0619, VContainer LifetimeScope.cs:139 GetInstanceID CS0619, Packages/com.gdk.core Odin Inspector and OSA PackedGridLayoutGroup). The Cuvara packages and client assemblies have not been compiled yet. Rules for every task: English only; CHANGELOG updated in every touched repo; no secrets; never hand-edit scene/prefab YAML (Unity MCP only); one Unity batchmode or Editor run at a time on this machine (resource unity-test), and the CartRougelike Unity 6000.6.7f1 Editor that is already running must never be stopped (kill only PIDs you started); implementers run no suites, the checks name them; Unity MCP for this client is not connected yet, so each Unity task states how it opens the project. Owner's uncommitted client edits are never staged, stashed, reverted or committed: Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset, Assets/UI/PenpotTest/Fonts/SourceSansPro-Regular SDF.asset, Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs, Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs. Unity: the Unity Hub install of 6000.6.7f1 (6000.3.9f1 is not installed). Upstream facts checked 2026-11-30: UniTask v2.5.11 (2026-05-19), R3 v1.3.1 (2026-05-19), MessagePipe v1.8.2 (2026-06-08), VContainer v1.19.0 (2026-07-01); master heads are newer (UniTask a77a1b4, R3 a8d5fb3, MessagePipe 47f036c, VContainer bff7456); CartRougelike on 6000.6.7f1 pins UniTask git #2.5.11 (hint only). Docker Hub unityci/editor has ubuntu-6000.6.7f1-{base,android,webgl,linux-il2cpp,windows-mono,ios,mac-mono}-4.0.0 and windows-6000.6.7f1-* tags, so CI images exist. OWNER STEPS (GitHub settings, never done by a session): (1) set client repo variable UNITY_VERSION to 6000.6.7f1 when the client PR is ready (the toolkit fails the build on a mismatch with ProjectVersion.txt); (2) license-rotation.yml compares UNITY_LICENSE_VERSION (6000.3.9f1) to UNITY_VERSION by exact string, so it will trigger generate-license: approve that run or regenerate the license and set UNITY_LICENSE_VERSION 6000.6.7f1; (3) tag com.cuvara.dots, com.cuvara.netcode and com.cuvara.uitoolkit after their PRs merge (task client-pins waits for the tags); (4) push/PR for any fix committed inside the client submodules Packages/com.gdk.core or Packages/com.gdk.3rd (their own remotes).",
+  "tier": "L",
+  "topic": "chore/unity-6000.6.7f1",
+  "deliver": "pr",
+  "tasks": [
+    {
+      "id": "client-thirdparty",
+      "repo": "client",
+      "kind": "fix",
+      "grade": "standard",
+      "grade_reason": "Ordinary fix inside one module: move third-party pins to upstream versions and adjust submodule pointers, then produce a compile report; needs some judgment, little design.",
+      "objective": "Make every third-party assembly of the client compile on Unity 6000.6.7f1 and produce the first full compile error list of the Cuvara packages and the client. Start from the existing branch chore/unity-6000.6.7f1 (commit c7629a0; keep its package upgrade). (1) Move com.cysharp.unitask, com.cysharp.r3, com.cysharp.messagepipe and com.cysharp.messagepipe.vcontainer, and jp.hadashikick.vcontainer, to the oldest upstream release or commit that compiles on 6000.6 (verify on GitHub: candidates UniTask 2.5.11 or master, R3 1.3.1, MessagePipe 1.8.2, VContainer 1.19.0; a git-commit pin is allowed when no release fixes the CS0619 TreeView/GetInstanceID errors), moving manifest.json and packages-lock.json together. (2) Packages/com.gdk.core and Packages/com.gdk.3rd (submodules with their own remotes): first look for an upstream commit that already supports 6000.6 and move the submodule pointer to it; only when none exists, fix the Odin Inspector editor scripts (FixBrokenUnityObjectWrapperDrawer.cs, Modules/Unity.Addressables/AddressablesInspectors.cs) and OSA PackedGridLayoutGroup.cs (LayoutGroup.SetLayoutInputForAxis signature) in the submodule on a local branch named after the topic, commit there, and record the submodule push/PR as an owner step. (3) Open the project once in batchmode (Unity.exe -batchmode -quit -projectPath <client> -logFile Builds/compile-6000.6.7f1.log, holding unity-test) and write docs/plans/unity-6000-6/compile-report.md: every remaining error CS grouped by assembly (Cuvara.Dots*, Cuvara.Netcode*, Cuvara.UIToolkit*, the client's own assemblies), with file:line, error code and a one-line cause, plus the chosen third-party versions and why. Do not fix Cuvara package or client code here; ProjectVersion.txt stays for client-6000-6 (Unity may rewrite it on open: revert that hunk before committing). Report the exact UniTask and VContainer versions chosen so the package tasks align their package.json dependencies.",
+      "paths": [
+        "Packages/manifest.json",
+        "Packages/packages-lock.json",
+        "Packages/com.gdk.core",
+        "Packages/com.gdk.3rd",
+        "docs/plans/unity-6000-6/compile-report.md",
+        "CHANGELOG.md"
+      ],
+      "exclusions": [
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset",
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Regular SDF.asset",
+        "Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs",
+        "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs",
+        "ProjectSettings/ProjectVersion.txt",
+        "Packages/com.cuvara.dots",
+        "Packages/com.cuvara.netcode",
+        "Packages/com.cuvara.uitoolkit"
+      ],
+      "resources": [
+        "unity-test"
+      ],
+      "checks": [
+        "Unity 6000.6.7f1 batchmode open of the client (-batchmode -quit -logFile Builds/compile-6000.6.7f1.log): zero `error CS` lines from com.cysharp.*, jp.hadashikick.vcontainer, com.gdk.core and com.gdk.3rd assemblies",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure",
+        "git diff --cached --name-only shows none of the owner's four uncommitted files and no file: pin"
+      ],
+      "acceptance": [
+        "Third-party assemblies compile on 6000.6.7f1 (batch log evidence, error count by assembly)",
+        "manifest.json and packages-lock.json agree for every moved pin; no file: pin committed",
+        "Submodule pointers point at commits reachable on their remotes, or a local submodule branch is named as an owner push step",
+        "docs/plans/unity-6000-6/compile-report.md lists every remaining compile error by assembly and the chosen third-party versions",
+        "CHANGELOG.md has an Unreleased entry"
+      ]
+    },
+    {
+      "id": "dots-6000-6",
+      "repo": "unitydots",
+      "kind": "code",
+      "grade": "heavy",
+      "grade_reason": "ECS internals: port of the whole ECS package and the netcode prediction adapter from Entities 1.4 to Entities 6.6 and Burst 2.0, a major API change where a wrong guess is costly to find.",
+      "deps": [
+        "client-thirdparty"
+      ],
+      "objective": "Port com.cuvara.dots (UnityDots, base main) to Unity 6000.6.7f1 with com.unity.entities, collections, physics and entities.graphics 6.6.0, Burst 2.0.0 and mathematics 1.4.0: Runtime, Runtime.DI, Runtime.GameFoundation, Runtime.GameLogic, Runtime.Netcode, Runtime.Netcode.Prediction, Runtime.Physics, Editor, all Tests assemblies and every Samples~ (HybridViews, AnimationAndEvents, NetworkedPrediction, PhaseBShowcase, StressBenchmark). Use the errors for Cuvara.Dots* in IndieRPGMMOAdventure/docs/plans/unity-6000-6/compile-report.md as the starting list. package.json: unity 6000.6, dependency versions as above, UniTask/VContainer aligned with the versions client-thirdparty chose; version bump is a minor (breaking editor floor) left at READY_TO_TAG. CI: .github/workflows/ci.yml unityVersion 6000.3.9f1 -> 6000.6.7f1 everywhere. Documentation~ (SUPPORT-MATRIX.md, OVERVIEW.md, RELEASE.md) and README name 6000.6.7f1 and the 6.6 package line. Keep behaviour: no gameplay change, measured Schedule vs ScheduleParallel thresholds kept unless an API forces a change (say which). Local loop: never edit the client; build a throwaway host project outside every repo (under the run's state dir) with Unity 6000.6.7f1 whose manifest has a file: dependency on this task's worktree plus the third-party pins of client-thirdparty, and run batchmode -runTests there holding unity-test. Stop at READY_TO_TAG; tagging is the owner's.",
+      "paths": [
+        "Runtime/",
+        "Runtime.DI/",
+        "Runtime.GameFoundation/",
+        "Runtime.GameLogic/",
+        "Runtime.Netcode/",
+        "Runtime.Netcode.Prediction/",
+        "Runtime.Physics/",
+        "Editor/",
+        "Tests/",
+        "Samples~/",
+        "Documentation~/",
+        "package.json",
+        "README.md",
+        "ROADMAP.md",
+        "CHANGELOG.md",
+        ".github/"
+      ],
+      "resources": [
+        "unity-test"
+      ],
+      "checks": [
+        "Host project (Unity 6000.6.7f1, file: dependency on the task worktree): batchmode compile with zero `error CS` in Cuvara.Dots* assemblies and every imported Samples~",
+        "Host project: Unity.exe -batchmode -runTests -testPlatform EditMode for all com.cuvara.dots test assemblies (Tests/Editor, Editor.DI, Editor.GameLogic, Editor.Netcode, Editor.Physics, Editor.Prediction)",
+        "Host project: Unity.exe -batchmode -runTests -testPlatform PlayMode for Tests/Runtime",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/package-ready.py ${RPG_FACTORY_WORKSPACE}/UnityDots",
+        "Package CI ci.yml on the PR (6000.6.7f1 matrix) after push"
+      ],
+      "acceptance": [
+        "Every Cuvara.Dots runtime, editor, test and sample assembly compiles on 6000.6.7f1 with Entities 6.6 and Burst 2.0",
+        "EditMode and PlayMode suites pass with the same test count as on main, or each removed or changed test is justified in the report",
+        "package.json, CI matrix, Documentation~ and README name 6000.6 / 6000.6.7f1; CHANGELOG has the release section prepared",
+        "package-ready.py reports READY_TO_TAG (no tag created)"
+      ]
+    },
+    {
+      "id": "netcode-6000-6",
+      "repo": "netcode",
+      "kind": "code",
+      "grade": "standard",
+      "grade_reason": "Port inside one package: runtime transport code is engine-light, the risk sits in the Entities 6.6 DOTSSample and the editor/sample compile, following the pattern dots-6000-6 sets.",
+      "deps": [
+        "client-thirdparty"
+      ],
+      "objective": "Port com.cuvara.netcode (Netcode, base develop, version 0.51.0) to Unity 6000.6.7f1: Runtime (including Bootstrap and DI with the VContainer version client-thirdparty chose), Tests, Tests~/Headless and every Samples~, with Samples~/DOTSSample moved to Entities, Collections, Entities Graphics 6.6.0 and Burst 2.0.0. Use the Cuvara.Netcode* errors in IndieRPGMMOAdventure/docs/plans/unity-6000-6/compile-report.md as the starting list. package.json: unity 6000.6, com.cysharp.unitask and the x-optionalDependencies VContainer note aligned with the client's versions. No wire change: Protocol/, Codec/ and the wire bytes stay identical (golden vectors and the headless suite prove it). CI: .github/workflows/ci.yml matrices 6000.3.9f1 -> 6000.6.7f1. README and Documentation~ name 6000.6.7f1. Local loop: never edit the client; a throwaway host project outside every repo with Unity 6000.6.7f1 and a file: dependency on this task's worktree, batchmode holding unity-test; the headless tests run through netcode-headless.sh. Stop at READY_TO_TAG.",
+      "paths": [
+        "Runtime/",
+        "Tests/",
+        "Tests~/",
+        "Samples~/",
+        "Documentation~/",
+        "package.json",
+        "README.md",
+        "CHANGELOG.md",
+        ".github/"
+      ],
+      "exclusions": [
+        "Runtime/Protocol/",
+        "Runtime/Codec/"
+      ],
+      "resources": [
+        "unity-test"
+      ],
+      "checks": [
+        "bash ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/netcode-headless.sh --netcode <task worktree>",
+        "Host project (Unity 6000.6.7f1, file: dependency on the task worktree): batchmode compile with zero `error CS` in Cuvara.Netcode* assemblies and every imported Samples~ (DOTSSample included)",
+        "Host project: Unity.exe -batchmode -runTests -testPlatform EditMode and PlayMode for the com.cuvara.netcode test assemblies",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/package-ready.py ${RPG_FACTORY_WORKSPACE}/Netcode",
+        "Package CI ci.yml on the PR (6000.6.7f1 matrix) after push"
+      ],
+      "acceptance": [
+        "All Netcode runtime, test and sample assemblies compile on 6000.6.7f1; DOTSSample compiles against Entities 6.6",
+        "Headless suite passes with executed > 0 and failed == 0; Unity EditMode/PlayMode suites pass",
+        "No byte change on the wire: Runtime/Protocol and Runtime/Codec untouched, golden vectors pass",
+        "package.json, CI matrix and docs name 6000.6 / 6000.6.7f1; CHANGELOG release section prepared; package-ready.py READY_TO_TAG (no tag)"
+      ]
+    },
+    {
+      "id": "uitoolkit-6000-6",
+      "repo": "uitoolkit",
+      "kind": "code",
+      "grade": "standard",
+      "grade_reason": "Port inside one package of UI Toolkit code that follows existing patterns; API drift is expected to be small and local.",
+      "deps": [
+        "client-thirdparty"
+      ],
+      "objective": "Port com.cuvara.uitoolkit (UIToolkit, base main, version 0.9.0) to Unity 6000.6.7f1: Runtime, Editor (including the Figma import integration and the UXML codegen), Tests and every Samples~ (ScreenFlow, EcsHud, FigmaImport, LoadingFlow, NotificationPopup; EcsHud against Entities 6.6). Use the Cuvara.UIToolkit* errors in IndieRPGMMOAdventure/docs/plans/unity-6000-6/compile-report.md as the starting list. package.json: unity 6000.6, com.cysharp.unitask and jp.hadashikick.vcontainer aligned with the client's versions. The UXML codegen output must not drift (same generated text for the same UXML). CI: .github/workflows/ci.yml matrices 6000.3.9f1 -> 6000.6.7f1; Documentation~/CI.md and README name 6000.6.7f1. CHANGELOG.md is not valid UTF-8: edit it without re-encoding the existing bytes. Local loop: never edit the client; a throwaway host project outside every repo with Unity 6000.6.7f1 and a file: dependency on this task's worktree, batchmode holding unity-test. Stop at READY_TO_TAG.",
+      "paths": [
+        "Runtime/",
+        "Editor/",
+        "Tests/",
+        "Samples~/",
+        "Tools~/",
+        "Documentation~/",
+        "package.json",
+        "README.md",
+        "CHANGELOG.md",
+        ".github/"
+      ],
+      "resources": [
+        "unity-test"
+      ],
+      "checks": [
+        "Host project (Unity 6000.6.7f1, file: dependency on the task worktree): batchmode compile with zero `error CS` in Cuvara.UIToolkit* assemblies and every imported Samples~",
+        "Host project: Unity.exe -batchmode -runTests -testPlatform EditMode and PlayMode for the com.cuvara.uitoolkit test assemblies",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/package-ready.py ${RPG_FACTORY_WORKSPACE}/UIToolkit",
+        "Package CI ci.yml on the PR (6000.6.7f1 matrix) after push"
+      ],
+      "acceptance": [
+        "All UIToolkit runtime, editor, test and sample assemblies compile on 6000.6.7f1",
+        "EditMode and PlayMode suites pass; UXML codegen output unchanged for the package's test UXML",
+        "package.json, CI matrix and docs name 6000.6 / 6000.6.7f1; CHANGELOG release section prepared without re-encoding; package-ready.py READY_TO_TAG (no tag)"
+      ]
+    },
+    {
+      "id": "client-pins",
+      "repo": "client",
+      "kind": "code",
+      "grade": "light",
+      "grade_reason": "Mechanical pin bump through the pin-bump skill: three git-URL tags in manifest and lock, and a byte-for-byte copy of the netcode DOTSSample.",
+      "deps": [
+        "client-thirdparty",
+        "dots-6000-6",
+        "netcode-6000-6",
+        "uitoolkit-6000-6"
+      ],
+      "objective": "Owner gate first: start only after the owner has tagged the three package releases from dots-6000-6, netcode-6000-6 and uitoolkit-6000-6 (escalate and wait otherwise; never create a tag). Then, through the rpg-factory:pin-bump skill, move com.cuvara.dots, com.cuvara.netcode (currently v0.50.0) and com.cuvara.uitoolkit to the new tags in Packages/manifest.json AND packages-lock.json, and re-copy Assets/Samples/Netcode/DOTS Sample byte-for-byte from the netcode tag's Samples~/DOTSSample with its .sample-source updated. No client code changes here (client-6000-6 owns them); only the copy and the pins.",
+      "paths": [
+        "Packages/manifest.json",
+        "Packages/packages-lock.json",
+        "Assets/Samples/Netcode/DOTS Sample/",
+        "CHANGELOG.md"
+      ],
+      "exclusions": [
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset",
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Regular SDF.asset",
+        "Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs",
+        "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs"
+      ],
+      "checks": [
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/pin-status.py --remote",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure"
+      ],
+      "acceptance": [
+        "The three com.cuvara.* pins name the new tags in manifest and lock; pin-status reports no lock mismatch and no sample-source mismatch",
+        "Assets/Samples/Netcode/DOTS Sample matches the netcode tag's Samples~/DOTSSample byte for byte",
+        "No file: pin committed; CHANGELOG.md entry added"
+      ]
+    },
+    {
+      "id": "client-6000-6",
+      "repo": "client",
+      "kind": "code",
+      "grade": "heavy",
+      "grade_reason": "Cross-module refactor of the client's own ECS views, DI scopes, UI and tests onto Entities 6.6 and the new editor, plus build settings; a wrong guess surfaces only in Play Mode or a device build.",
+      "deps": [
+        "client-pins"
+      ],
+      "objective": "Make the client itself compile and pass its tests on Unity 6000.6.7f1 with the new package tags. Fix the client's own assemblies (Assets/Scripts, Assets/DotsViews, Assets/Editor, Assets/BuildScripts, Assets/TestLab, Assets/Tests) using the client errors in docs/plans/unity-6000-6/compile-report.md and a fresh batchmode compile. Set ProjectSettings/ProjectVersion.txt to 6000.6.7f1 (with revision) by letting the Editor write it, and keep any ProjectSettings changes Unity makes on upgrade (PhysicsCoreProjectSettings2D.asset already added). Scenes and prefabs that need an upgrade are changed only through the Editor (Unity MCP once connected, or a batchmode -executeMethod upgrade step), never by hand. Update every Unity version mention: CLAUDE.md, README.md, docs/ (CONTENT-BUILD.md, DEVICE-BENCHMARK.md, UI-ARCHITECTURE.md and others found by grep), and the template-init.yml checklist value; write docs/plans/unity-6000-6/ci-notes.md naming the owner steps (UNITY_VERSION -> 6000.6.7f1, license rotation / UNITY_LICENSE_VERSION, unityci/editor ubuntu-6000.6.7f1-*-4.0.0 images exist, unity-build-workflows needs no submodule move unless a check proves otherwise). Opening the project: batchmode (-batchmode -quit for compile, -runTests -testPlatform EditMode/PlayMode for tests), or the Editor plus Unity MCP if the owner connects it; hold unity-test either way.",
+      "paths": [
+        "Assets/Scripts/",
+        "Assets/DotsViews/",
+        "Assets/Editor/",
+        "Assets/BuildScripts/",
+        "Assets/TestLab/",
+        "Assets/Tests/",
+        "Assets/Scenes/",
+        "Assets/Settings/",
+        "ProjectSettings/",
+        "CLAUDE.md",
+        "README.md",
+        "docs/",
+        ".github/workflows/template-init.yml",
+        "CHANGELOG.md"
+      ],
+      "exclusions": [
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset",
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Regular SDF.asset",
+        "Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs",
+        "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs",
+        "Assets/Samples/",
+        "Packages/",
+        "docs/plans/unity-6000-6/plan.json"
+      ],
+      "resources": [
+        "unity-test"
+      ],
+      "checks": [
+        "Unity 6000.6.7f1 batchmode open of the client: zero `error CS` lines in the log",
+        "Unity.exe -batchmode -runTests -testPlatform EditMode -projectPath <client>: all client EditMode tests",
+        "Unity.exe -batchmode -runTests -testPlatform PlayMode -projectPath <client>: all client PlayMode tests",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/english-only.py",
+        "Client CI 01-ci.yml on the PR after the owner sets UNITY_VERSION (NOT_RUN until then)"
+      ],
+      "acceptance": [
+        "The client compiles on 6000.6.7f1 with zero errors; ProjectVersion.txt says 6000.6.7f1",
+        "EditMode and PlayMode suites pass, or each failure is shown to fail at develop too",
+        "No scene or prefab YAML edited by hand; the owner's four uncommitted files untouched",
+        "No 6000.3.9f1 mention left outside CHANGELOG history and docs/plans; ci-notes.md lists the owner steps",
+        "CHANGELOG.md entry added"
+      ]
+    }
+  ]
+}

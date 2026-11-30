@@ -121,7 +121,7 @@ for each flag:
 The command-line value wins over the variable. A local build with nothing uploaded:
 
 ```bash
-U="/mnt/c/Program Files/Unity/Hub/Editor/6000.3.9f1/Editor/Unity.exe"
+U="/mnt/c/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe"
 "$U" -quit -batchmode -nographics -projectPath '<project>' -buildTarget Android \
   -executeMethod Cuvara.ContentBuild.ContentBuildRunner.Run \
   -contentGame cuvara -contentVersion local-1 \

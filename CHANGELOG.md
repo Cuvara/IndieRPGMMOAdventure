@@ -92,6 +92,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Unity 6000.6 client compatibility: reject Android x86_64 ABI requests with guidance to use an arm64 emulator image or an older Editor, and use the unsorted `FindObjectsByType<UIDocument>()` overload.
+
+- **`com.cuvara.netcode` v0.50.0 → v0.52.0:** v0.51.0 adds client diagnostics and fixes metric counter baselines across sessions, while v0.52.0 raises the Unity minimum to 6000.6 and updates dependencies.
+- **`com.cuvara.dots` v0.33.0 → v0.34.0:** moves to Unity 6000.6 and the Entities 6.6 package line.
+- **`com.cuvara.uitoolkit` v0.9.0 → v0.10.0:** moves to Unity 6000.6 and updates UniTask and VContainer pins.
+- `Assets/Samples/Netcode/DOTS Sample` is recopied byte for byte from Netcode v0.52.0's `Samples~/DOTSSample` (`.sample-source` updated). Plan `unity-6000-6`, task `client-pins`.
+- **Unity 6000.6.7f1 upgrade: third-party pins and the compile report (plan `unity-6000-6`, in
+  progress).** The client moves to the oldest upstream releases that build on 6000.6. These are UniTask
+  2.5.11, R3 1.3.1 (now a direct dependency), MessagePipe and MessagePipe.VContainer 1.8.2, and VContainer
+  `#1.18.0`. `Packages/manifest.json` and `packages-lock.json` are moved together. The `com.gdk.core`
+  submodule points at `1ecd3dcf`, two local fixes on branch `chore/unity-6000.6.7f1`: `ee2d449f` for the
+  Odin Inspector and OSA editor APIs that 6000.6 changed, and `1ecd3dcf` for `GetInstanceID` ->
+  `GetEntityId` in `SoundManager.cs` and OSA `ScrollbarFixer8.cs`. The owner still needs to push that
+  branch to the GameFoundation remote. `com.gdk.3rd` stays at `d00fc97`.
+  `docs/plans/unity-6000-6/compile-report.md` records the 6000.6.7f1 batch compile:
+  - Run 2 (current): **0 `error CS`**. All 251 assemblies compile (34 compiled, 217 up to date) and none
+    is blocked. This covers every third-party assembly, the three Cuvara packages and all 30 of the
+    client's own assemblies, so the error list is complete.
+  - Run 1 found one error, `CS0619` `GetInstanceID` at `com.gdk.core`
+    `Scripts/Utilities/SoundManager/SoundManager.cs:461`. It blocked 32 assemblies, 8 of them the
+    client's own. `1ecd3dcf` fixed it.
+  - 17 distinct `warning CS` remain, mostly 6000.6 deprecations (`FindObjectOfType`,
+    `FindObjectsSortMode`, `AssetDatabase.ImportPackage`, `AndroidArchitecture.X86_64`).
+
+  `ProjectVersion.txt` is moved by a later task of the same plan.
+
+- **Unity editor 6000.3.9f1 → 6000.6.7f1: docs and CI notes (plan `unity-6000-6`, task
+  `client-6000-6`).** Every Unity version mention of the client now says 6000.6.7f1: the Project
+  Overview, the two `Unity.exe` command lines and the Key Libraries table in `CLAUDE.md`
+  (Entities, Entities.Graphics, Unity.Physics and Collections 6.6.0, Burst 2.0.0, Mathematics 1.4.0,
+  URP 17.6.0, as `Packages/manifest.json` pins them), README "Unity version",
+  `docs/CONTENT-BUILD.md`, `docs/DEVICE-BENCHMARK.md` and the `template-init.yml` checklist. Two
+  facts first verified on 6000.3.9f1 were checked again on the installed 6000.6.7f1 binaries, and
+  each doc now says what was checked:
+  - `docs/DEVICE-BENCHMARK.md`: every profiler counter name is in the development
+    `UnityPlayer.dll`, and `GC Collect Count` is still absent. The release player has neither GC
+    allocation counter.
+  - `docs/UI-ARCHITECTURE.md`: `VisualElement` still does not derive from `UnityEngine.Object`.
+
+  `docs/plans/unity-6000-6/ci-notes.md` lists the owner's CI steps (the `UNITY_VERSION` variable,
+  licence rotation, Docker image tags, `game-ci` shared memory, the toolkit submodule) with the
+  evidence for each.
+
+  - `AssetCacheTests` (9 EditMode failures in the first full 6000.6 run) now run UniTask's
+    Update runners themselves through `PlayerLoop.GetCurrentPlayerLoop()`, so they no longer
+    wait on the editor tick. The tests were sound, and so was `AssetCache`. The editor tick is
+    UniTask's `EditorApplication.update` hook, and it does nothing while
+    `EditorApplication.isCompiling` is true. On 6000.6 the Unity MCP package re-imports the
+    `Assets/Plugins/NuGet` DLLs at every editor start, which requests a script compile. When
+    `-runTests` locks assembly reloads first, that compile cannot finish, so `isCompiling` stays
+    true for the whole run.
+  - `Assets/Settings/Mobile_RPAsset.asset` and `PC_RPAsset.asset` are re-serialized by the Editor
+    into the 6000.6 URP format (`k_AssetVersion` 13), through the new
+    `Cuvara.Maintenance.AssetReserializer.Reserialize` batchmode method
+    (`-reserializePaths "a;b"`, `Assets/Editor/Maintenance`).
+
 - **Vendor points come from the game server's `/content` (ADR-34, economy follow-up).**
   `GameContentCatalog` parses the document's `vendor_points` key (`{ map_id, id, vendor_id, position, interaction_radius }`,
   added server-side by gs-followups); a malformed entry is skipped with a warning.
