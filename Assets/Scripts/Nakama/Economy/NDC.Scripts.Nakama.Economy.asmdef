@@ -1,0 +1,22 @@
+{
+    "name": "NDC.Scripts.Nakama.Economy",
+    "rootNamespace": "Scripts.Nakama.Economy",
+    "references": [
+        "NDC.Scripts.Nakama",
+        "NDC.Scripts.Gameplay",
+        "Shared.GameLogic",
+        "NakamaRuntime",
+        "UniTask",
+        "VContainer",
+        "3rd.IAP"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

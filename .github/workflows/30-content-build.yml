@@ -1,0 +1,247 @@
+# 30-content-build.yml — Remote Addressables content
+#
+# A human dispatches each build and separately chooses whether to publish it.
+# Complete the HUMAN_REQUIRED Remote Addressables Editor steps in docs/ECONOMY.md
+# first. Published versions are immutable; updates reference earlier bundles.
+
+name: Content / Build and Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub Environment
+        type: choice
+        required: true
+        options: [development, staging, production]
+      game:
+        description: Game slug
+        type: string
+        required: true
+        default: cuvara
+      content-version:
+        description: New immutable content version
+        type: string
+        required: true
+      mode:
+        description: Build mode
+        type: choice
+        required: true
+        default: new
+        options: [new, update]
+      previous-content-version:
+        description: Previous content version (required for update)
+        type: string
+        required: false
+      build-target:
+        description: Unity build target
+        type: choice
+        required: true
+        default: Android
+        options: [Android, StandaloneWindows64, StandaloneLinux64, WebGL]
+      publish:
+        description: Publish to object storage after the build
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-${{ inputs.game }}-${{ inputs.content-version }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate inputs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate dispatch inputs
+        shell: bash
+        env:
+          GAME: ${{ inputs.game }}
+          VERSION: ${{ inputs.content-version }}
+          MODE: ${{ inputs.mode }}
+          PREVIOUS: ${{ inputs.previous-content-version }}
+          TARGET: ${{ inputs.build-target }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+          valid_version() {
+            [[ ${#1} -ge 1 && ${#1} -le 128 && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$1" != *..* ]]
+          }
+          if [[ ${#GAME} -lt 2 || ${#GAME} -gt 64 || ! "$GAME" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]]; then
+            echo '::error::Invalid game slug' ; exit 1
+          fi
+          if ! valid_version "$VERSION"; then echo '::error::Invalid content-version'; exit 1; fi
+          if [[ "$MODE" != new && "$MODE" != update ]]; then echo '::error::Invalid mode'; exit 1; fi
+          if [[ "$MODE" == update ]]; then
+            if ! valid_version "$PREVIOUS"; then echo '::error::update requires a valid previous-content-version'; exit 1; fi
+            if [[ "$PREVIOUS" == "$VERSION" ]]; then echo '::error::previous-content-version must differ from content-version'; exit 1; fi
+          elif [[ -n "$PREVIOUS" ]] && ! valid_version "$PREVIOUS"; then
+            echo '::error::Invalid previous-content-version'; exit 1
+          fi
+          case "$TARGET" in Android|StandaloneWindows64|StandaloneLinux64|WebGL) ;; *) echo '::error::Invalid build-target'; exit 1;; esac
+          case "$ENVIRONMENT" in development|staging|production) ;; *) echo '::error::Invalid environment'; exit 1;; esac
+
+  build:
+    name: Build content
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Check build configuration
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          ASSET_PUBLIC_BASE_URL: ${{ vars.ASSET_PUBLIC_BASE_URL }}
+        run: |
+          set -euo pipefail
+          for name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD ASSET_PUBLIC_BASE_URL; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing secret or variable: $name"; exit 1; fi
+          done
+          # The URL is passed as a Unity argument through GameCI; disallow shell
+          # metacharacters and whitespace, as well as query strings and fragments.
+          if [[ ! "$ASSET_PUBLIC_BASE_URL" =~ ^https?://[A-Za-z0-9._~%:/-]+$ ]]; then
+            echo '::error::Invalid ASSET_PUBLIC_BASE_URL (expected an HTTP(S) base URL without query or fragment)'; exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          submodules: recursive
+
+      - name: Download previous content state
+        if: ${{ inputs.mode == 'update' }}
+        shell: bash
+        env:
+          BASE_URL: ${{ vars.ASSET_PUBLIC_BASE_URL }}
+          GAME: ${{ inputs.game }}
+          PREVIOUS: ${{ inputs.previous-content-version }}
+          TARGET: ${{ inputs.build-target }}
+        run: |
+          set -euo pipefail
+          mkdir -p content-input
+          url="${BASE_URL%/}/content/${GAME}/${PREVIOUS}/${TARGET}/addressables_content_state.bin"
+          if ! curl --fail --silent --show-error --location "$url" --output content-input/addressables_content_state.bin; then
+            echo '::error::Could not download previous addressables_content_state.bin'; exit 1
+          fi
+          if [[ ! -s content-input/addressables_content_state.bin ]]; then echo '::error::Previous addressables_content_state.bin is empty'; exit 1; fi
+
+      - name: Prepare Unity arguments
+        id: args
+        shell: bash
+        env:
+          BASE_URL: ${{ vars.ASSET_PUBLIC_BASE_URL }}
+          GAME: ${{ inputs.game }}
+          VERSION: ${{ inputs.content-version }}
+          MODE: ${{ inputs.mode }}
+          TARGET: ${{ inputs.build-target }}
+        run: |
+          set -euo pipefail
+          args="-contentGame $GAME -contentVersion $VERSION -contentMode $MODE -contentLoadUrl ${BASE_URL%/}/content/$GAME/$VERSION/$TARGET -contentOutput content-output"
+          if [[ "$MODE" == update ]]; then args="$args -contentStatePath content-input/addressables_content_state.bin"; fi
+          echo "parameters=$args" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ runner.os }}-${{ inputs.build-target }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'Packages/packages-lock.json') }}
+          restore-keys: |
+            Library-${{ runner.os }}-${{ inputs.build-target }}-
+
+      - name: Build remote Addressables
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: ${{ inputs.build-target }}
+          unityVersion: ${{ vars.UNITY_VERSION || 'auto' }}
+          buildMethod: Cuvara.ContentBuild.ContentBuildRunner.Run
+          customParameters: ${{ steps.args.outputs.parameters }}
+          allowDirtyBuild: true
+
+      - name: Verify content output
+        shell: bash
+        env:
+          TARGET: ${{ inputs.build-target }}
+        run: |
+          set -euo pipefail
+          test -s content-output/manifest.json || { echo '::error::Missing manifest.json'; exit 1; }
+          test -s "content-output/$TARGET/addressables_content_state.bin" || { echo '::error::Missing addressables_content_state.bin'; exit 1; }
+
+      - name: Upload content artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-build
+          path: content-output/
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    name: Publish content
+    needs: build
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Check storage configuration
+        shell: bash
+        env:
+          CONTENT_STORAGE_ENDPOINT: ${{ vars.CONTENT_STORAGE_ENDPOINT }}
+          CONTENT_STORAGE_BUCKET: ${{ vars.CONTENT_STORAGE_BUCKET || 'rpg-assets' }}
+          CONTENT_STORAGE_ACCESS_KEY_ID: ${{ secrets.CONTENT_STORAGE_ACCESS_KEY_ID }}
+          CONTENT_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.CONTENT_STORAGE_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          for name in CONTENT_STORAGE_ENDPOINT CONTENT_STORAGE_BUCKET CONTENT_STORAGE_ACCESS_KEY_ID CONTENT_STORAGE_SECRET_ACCESS_KEY; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing secret or variable: $name"; exit 1; fi
+          done
+
+      - name: Download content artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: content-build
+          path: content-output
+
+      - name: Publish immutable content
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CONTENT_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CONTENT_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_EC2_METADATA_DISABLED: 'true'
+          ENDPOINT: ${{ vars.CONTENT_STORAGE_ENDPOINT }}
+          BUCKET: ${{ vars.CONTENT_STORAGE_BUCKET || 'rpg-assets' }}
+          GAME: ${{ inputs.game }}
+          VERSION: ${{ inputs.content-version }}
+          TARGET: ${{ inputs.build-target }}
+        run: |
+          set -euo pipefail
+          prefix="content/$GAME/$VERSION"
+          target_prefix="$prefix/$TARGET/"
+          manifest_key="$prefix/manifest.json"
+          count=$(aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 --bucket "$BUCKET" --prefix "$target_prefix" --max-keys 1 --query KeyCount --output text)
+          if [[ "$count" != 0 ]]; then echo "::error::Content target prefix already has objects: $target_prefix"; exit 1; fi
+          existing=$(aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 --bucket "$BUCKET" --prefix "$manifest_key" --output json)
+          if jq -e --arg key "$manifest_key" 'any(.Contents[]?; .Key == $key)' <<< "$existing" >/dev/null; then
+            aws --endpoint-url "$ENDPOINT" s3 cp "s3://$BUCKET/$manifest_key" "$RUNNER_TEMP/existing-manifest.json"
+            if ! cmp -s content-output/manifest.json "$RUNNER_TEMP/existing-manifest.json"; then
+              echo '::error::Existing manifest.json differs from this build'; exit 1
+            fi
+            manifest_exists=true
+          else
+            manifest_exists=false
+          fi
+          aws --endpoint-url "$ENDPOINT" s3 cp "content-output/$TARGET/" "s3://$BUCKET/$target_prefix" --recursive
+          # The manifest is the publication marker and is always uploaded last.
+          if [[ "$manifest_exists" == false ]]; then
+            aws --endpoint-url "$ENDPOINT" s3 cp content-output/manifest.json "s3://$BUCKET/$manifest_key" --content-type application/json
+          fi

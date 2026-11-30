@@ -9,6 +9,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Remote Addressables content build (ADR-34 decision 11).** `.github/workflows/30-content-build.yml`
+  is a dispatch-only workflow. It builds remote Addressables content for one target (`new`, or `update`
+  against the previous version's `addressables_content_state.bin`) through
+  `Cuvara.ContentBuild.ContentBuildRunner.Run` and keeps the output as a 90-day artifact. With
+  `publish: true` it uploads the output to object storage under `content/<game>/<version>/<BuildTarget>/`,
+  and uploads `manifest.json` last. Publishing refuses to overwrite, and versions are immutable with no
+  copy-forward. `ContentManifestWriter` emits every addressable key with its labels in the hub's
+  `cuvara.addressables-manifest/1` format: unique keys, ordinal order, byte-stable output, hub limits
+  enforced. Storage access uses the secrets `CONTENT_STORAGE_ACCESS_KEY_ID`/`CONTENT_STORAGE_SECRET_ACCESS_KEY`
+  (the MinIO uploader identity) and the variables `CONTENT_STORAGE_ENDPOINT`, `CONTENT_STORAGE_BUCKET`
+  and `ASSET_PUBLIC_BASE_URL`. The workflow references them by name only. EditMode tests:
+  `Cuvara.ContentBuild.Tests.Editor` (filter `ContentBuild`). Docs: `docs/CONTENT-BUILD.md` (new) and
+  the CLAUDE.md CI/CD section.
+
+  **Not done yet.** The build fails clearly until the HUMAN_REQUIRED Remote Addressables Editor steps
+  in `docs/ECONOMY.md` are done. An installed client cannot move to a new content version until a
+  runtime-evaluated catalog load path exists. AC10 (a new drop model visible in the hub and loading in
+  an installed client) is an owner review step, described in `docs/CONTENT-BUILD.md`. The workflow
+  calls `game-ci/unity-builder` directly, because the `unity-build-workflows` reusable workflows cannot
+  pass the runner's arguments without a submodule change (a pin-bump follow-up).
+
+- **Client economy (ADR-34).** The client reads the server-owned economy and sends intents only:
+  - **Catalog and resources.** `ResourceService` reads the live catalog from the game server's `/content`
+    (`GameServerCatalogSource`, `?hash=` with 304). `NakamaCatalogSource` (`catalog_get`) is also available.
+    The catalog is refetched when push 102 `CatalogVersionChanged` names another version or hash. Account
+    balances come from the Nakama wallet (`NakamaWalletSource`), and character balances and bag rows from
+    push 101 `ResourcesChanged`, de-duplicated by `operation_id`. `Changed` is raised only from the
+    main-thread `Pump()`.
+  - **Currency HUD.** A HUD built from the catalog's HUD-visible currencies, with no hard-coded gold. It
+    attaches to the existing `game-hud` element without changing `HudView.uxml`.
+  - **Shop.** `ShopService` sends opcodes 6/7/8 (`ShopList`/`Buy`/`Sell`) carrying ids only, beside
+    `InventoryService` on one shared command channel. A UI Toolkit modal shop (`Assets/UI/Shop/Shop.uxml`,
+    Addressables key `Shop`) opens within a vendor point's interaction radius. Vendor points come from the
+    game server's `/content` `vendor_points`; the repeatable `-cuvara-vendor-point map_id,point_id,vendor_id,x,y,z`
+    flag is a dev override (see Changed).
+  - **Localization.** Catalog text follows the device locale, falling back to the language prefix and then
+    the catalog's default locale.
+  - **Asset cache.** A hash-keyed on-device 2D cache under `persistentDataPath/asset-cache/<sha256>`: a
+    placeholder until loaded, sha256 checked before use and before writing, a corrupt file deleted and
+    re-downloaded, and failed downloads retried with backoff (and again later in the session, see Fixed).
+  - **Purchases.** `PurchaseService` runs purchases on `IIapServices` and calls `purchase_validate` once
+    per transaction id (in-flight calls share one attempt, and a retry reuses the exact receipt). It then
+    applies the returned balances and re-reads the wallet. Only `DummyIapServices` supplies a receipt, and
+    `com.unity.purchasing` stays absent. Purchase state lives for the MainScene scope.
+  - **Visuals.** `AddressableAssetLoader.LoadVisualAsync` loads catalog visuals by visual key and falls
+    back to the generic `visual-placeholder`.
+
+  The new `NDC.Scripts.Nakama.Economy` assembly holds the Nakama side. VContainer registrations are in
+  `ClientRootInstaller`/`MainSceneInstaller`. EditMode tests cover the parser, locale fallback, resource,
+  shop, shop screen, HUD, asset cache, Nakama sources, purchase, visual placeholder, vendor flag and
+  container resolution, using `FakeNakamaHttp`. Docs are `docs/ECONOMY.md` (new) and `docs/HUD-BRIDGE.md`
+  §"Currency HUD".
+
+  **Not done yet: Editor steps under the human gate `unity-asset-edit`.** Turn the remote catalog on, add a
+  `RemoteVisuals` group, add a `visual-placeholder` prefab and enroll `Shop.uxml` at key `Shop`. Until then
+  the shop screen cannot load and a missing visual loads nothing. Play Mode buy/sell against a local
+  backend is also still to be recorded as owner evidence.
+
 - **TestLab `frames.csv` per-frame GC, main-thread and memory columns (UCF F-21, step 1).** Four
   columns are appended after `scenario_t`: `gc_alloc_b` (Profiler "GC Allocated In Frame"),
   `gc_count` (cumulative `GC.CollectionCount(0)`; the analyzer takes deltas), `main_ms` (Profiler
@@ -34,6 +92,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Vendor points come from the game server's `/content` (ADR-34, economy follow-up).**
+  `GameContentCatalog` parses the document's `vendor_points` key (`{ map_id, id, vendor_id, position, interaction_radius }`,
+  added server-side by gs-followups); a malformed entry is skipped with a warning.
+  `ConfiguredVendorPointSource` serves the current map's content points, cached per catalog and map, and
+  `VendorProximity` uses each point's `interaction_radius` (`IVendorPointRadiusSource`).
+  `-cuvara-vendor-point` stays as a **dev override**: for each map it names, its points replace that map's
+  content points. A malformed flag value or a duplicate point is now logged as an error and ignored, and
+  the other flags still apply, instead of throwing a `FormatException` that stopped the player.
+  Limitation: the `/content` origin is fixed per process, so after a portal transfer to another game
+  server the vendor points (and the catalog) still come from the configured origin. Tests:
+  `ConfiguredVendorPointSourceTests`, `GameContentDocumentTests`. Docs: `docs/ECONOMY.md` §"Vendor points
+  from `/content`".
+
+- **`/content` is downloaded once and shared.** `GameServerCatalogSource` no longer issues its own request:
+  it reads the document through `GameContentService.GetDocumentAsync`, the one fetch seam (`IFetcher`), so
+  the first load fetches `/content` once for content definitions, the economy catalog and vendor points.
+  A refresh with the held hash sends `?hash=` and a 304 changes nothing; a 200 updates all three. A held
+  catalog hash no longer suppresses the session (join) refresh, so a catalog published while the client
+  was disconnected is picked up. Test: `GameContentDocumentTests`.
+
+- **`com.unity.nuget.newtonsoft-json` is pinned at 3.2.2 as a direct dependency** in `manifest.json`
+  and `packages-lock.json` (lock `depth` 1 -> 0). The economy's Nakama sources use Newtonsoft directly
+  and it previously arrived only transitively. 3.2.2 is the version the lock already resolved (its
+  dependents request 3.2.1), so resolution does not change.
+
+- **`com.rpgmmo.shared-gamelogic` sgl-v0.7.0 -> sgl-v0.8.0** in the manifest and lock, bringing the economy catalog types described in ADR-34 to the client.
+
 - **`com.cuvara.uitoolkit` v0.7.2 → v0.9.0.** Manifest and lock both move; the lock is what resolves
   (`hash` = tag commit `05a3ec3`). 0.8.0 adds the theme service (`RootUIDocument.applyTheme`, on by
   default; the built-in dialog, toast and scrim are styled by `cuvara-*` classes with the old values as
@@ -43,6 +128,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code change was needed.
 
 ### Fixed
+
+- **Economy CI failures found by the first Unity compile.** `using Nakama;` inside
+  `Scripts.Nakama.Economy` bound to `Scripts.Nakama` (now `global::Nakama`); the editor tests reference
+  `Newtonsoft.Json.dll` and use NUnit 3.5 constraints; `GameContentService` is registered through a factory
+  (VContainer picked the test-only `IFetcher` constructor), and concurrent callers share one pending
+  `/content` fetch through a `UniTaskCompletionSource` instead of a memoized `UniTask` that allowed one
+  pending awaiter.
+
+- **`AssetCache` retries a failed asset later in the session and accepts uppercase hashes.** A `Failed`
+  entry is reloaded on the same entry by the next `Get` after a cooldown (5 s, doubling per consecutive
+  failure, capped at 5 minutes; reset on success), so subscribers see the image arrive. It previously stayed
+  failed until the player restarted. Hashes are trimmed and lowercased; an invalid hash logs one warning and
+  returns a `Failed` placeholder entry instead of throwing an `ArgumentException` inside a HUD or shop
+  handler. Textures are destroyed with `DestroyImmediate` outside Play Mode, so the decode-failure path no
+  longer logs an error in EditMode. Limitation: the retry is lazy and needs a later `Get` (a HUD or shop
+  rebuild). Tests: `AssetCacheTests`.
+
+- **A definitive purchase refusal clears the pending bundle.** `fake_purchases_disabled`, `unknown_product`
+  and `purchase_owned_by_other_user` now end the transaction, so the next `BuyAsync` starts a new store
+  purchase instead of resending a receipt the server will refuse again. `invalid_receipt`,
+  `store_unavailable` and other refusals stay pending with the same receipt, because the server contract
+  says `invalid_receipt` also covers a store outage. Tests: `PurchaseServiceTests`.
 
 - **`Tools/run-clients.sh --kill` no longer kills every player on the host (Cuvara/rpg-factory#58, #60).**
   It ran `taskkill /F /IM IndieRPGMMOAdventure.exe`, which also stopped players the user or another

@@ -3,6 +3,8 @@ namespace Tests.Editor
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Threading;
+    using Cysharp.Threading.Tasks;
     using Cuvara.Netcode.Auth;
     using Cuvara.Netcode.Client;
     using Cuvara.Netcode.Transport;
@@ -12,6 +14,21 @@ namespace Tests.Editor
     using Scripts.Nakama;
     using Scripts.Nakama.Characters;
     using Scripts.Nakama.Social;
+    using Scripts.Nakama.Economy;
+    using Scripts.Gameplay.Economy;
+    using Scripts.Gameplay.Economy.AssetCache;
+    using Scripts.Gameplay.Economy.Shop;
+    using Scripts.Gameplay.Inventory;
+    using Scripts.UI;
+    using Scripts.UI.Hud.Currency;
+    using Scripts.UI.Shop;
+    using Cuvara.UIToolkit.Core;
+    using Cuvara.UIToolkit.Flow;
+    using Cuvara.UIToolkit.View;
+    using ServiceImplementation.IAPServices;
+    using Shared.GameLogic.Content;
+    using Shared.GameLogic.Gameplay;
+    using UnityEngine.UIElements;
     using Scripts.Session;
     using VContainer;
     using VContainer.Unity;
@@ -26,6 +43,7 @@ namespace Tests.Editor
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER && CUVARA_NETCODE && CUVARA_SHARED_GAMELOGIC
     using Cuvara.Netcode.Prediction;
 #endif
+    using ShopView = Scripts.UI.Shop.ShopView;
 
     /// <summary>
     /// Builds the production composition — <see cref="ClientRootInstaller"/> for the root scope and
@@ -52,7 +70,7 @@ namespace Tests.Editor
         private DotsViewLibraryAsset library;
 #endif
 
-        private static RootInstallerArgs TestArgs()
+        private static RootInstallerArgs TestArgs(string statusUrl = "http://127.0.0.1:9101/status")
         {
             var settings = BackendCommandLine.Resolve(
                 Array.Empty<string>(),
@@ -60,7 +78,7 @@ namespace Tests.Editor
                 "127.0.0.1",
                 8000,
                 "map_01",
-                "http://127.0.0.1:9101/status");
+                statusUrl);
             return new RootInstallerArgs
             {
                 Backend = new BackendSettings { Value = settings },
@@ -133,12 +151,130 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void EconomyRootServices_Resolve_WithTheirProductionImplementations()
+        {
+            Assert.That(this.root.Resolve<ICatalogSource>(), Is.SameAs(this.root.Resolve<GameServerCatalogSource>()));
+            Assert.That(this.root.Resolve<NakamaCatalogSource>(), Is.Not.Null);
+            Assert.That(this.root.Resolve<IAccountWalletSource>(), Is.SameAs(this.root.Resolve<NakamaWalletSource>()));
+            Assert.That(this.root.Resolve<ILocaleProvider>(), Is.SameAs(this.root.Resolve<DeviceLocaleProvider>()));
+            Assert.That(this.root.Resolve<IAssetDownloader>(), Is.SameAs(this.root.Resolve<UnityWebRequestAssetDownloader>()));
+            Assert.That(this.root.Resolve<IAssetCache>(), Is.SameAs(this.root.Resolve<AssetCache>()));
+            Assert.That(this.root.Resolve<IIapServices>(), Is.SameAs(this.root.Resolve<DummyIapServices>()));
+            Assert.That(this.root.Resolve<IVisualTreeAssetLoader>(), Is.SameAs(this.root.Resolve<AddressableAssetLoader>()));
+            Assert.That(this.root.Resolve<IVendorPointSource>(), Is.SameAs(this.root.Resolve<ConfiguredVendorPointSource>()));
+            Assert.That(this.root.Resolve<IVendorPointSource>().Points, Is.Empty);
+        }
+
+        [Test]
+        public void EconomySceneServices_Resolve_ThroughTheirProductionConstructors()
+        {
+            Assert.That(this.scene.Resolve<IGameplayCommandChannel>(), Is.SameAs(this.scene.Resolve<NetworkClientCommandChannel>()));
+            Assert.That(this.scene.Resolve<IInventoryService>(), Is.SameAs(this.scene.Resolve<InventoryService>()));
+            Assert.That(this.scene.Resolve<IResourceService>(), Is.SameAs(this.scene.Resolve<ResourceService>()));
+            Assert.That(this.scene.Resolve<IShopService>(), Is.SameAs(this.scene.Resolve<ShopService>()));
+            Assert.That(this.scene.Resolve<IPurchaseService>(), Is.SameAs(this.scene.Resolve<PurchaseService>()));
+            Assert.That(this.scene.Resolve<IPurchaseService>().ActiveStore, Is.EqualTo("fake"));
+            Assert.That(this.scene.Resolve<ICurrencyHudView>(), Is.SameAs(this.scene.Resolve<CurrencyHudView>()));
+            Assert.That(this.scene.Resolve<CurrencyHudPresenter>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<EconomyUiHost>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<VendorProximity>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<UIToolkitViewFactory>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<IScreenScopeFactory>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<IScreenNavigator>(), Is.SameAs(this.scene.Resolve<ScreenNavigator>()));
+            Assert.That(this.scene.Resolve<ShopPresenter>(), Is.Not.Null);
+        }
+
+        [Test]
+        public void NoContentOrigin_UsesNakamaCatalog_AndResolvesSceneResources()
+        {
+            var args = TestArgs(null);
+#if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER
+            args.World = this.world;
+            args.Library = this.library;
+            args.Loader = new FakeViewPrefabLoader();
+#endif
+            var builder = new ContainerBuilder();
+            ClientRootInstaller.Install(builder, args);
+            using var noUrlRoot = builder.Build();
+            using var noUrlScene = noUrlRoot.CreateScope(MainSceneInstaller.Install);
+
+            Assert.That(noUrlRoot.Resolve<ICatalogSource>(), Is.SameAs(noUrlRoot.Resolve<NakamaCatalogSource>()));
+            Assert.That(noUrlScene.Resolve<IResourceService>(), Is.SameAs(noUrlScene.Resolve<ResourceService>()));
+        }
+
+        [Test]
+        public void ShopScreenRegistration_UsesTheCatalogShopLayoutAndModalPresenter()
+        {
+            var registration = this.scene.Resolve<ScreenRegistry>().Get(typeof(ShopPresenter));
+            Assert.That(registration.ViewType, Is.EqualTo(typeof(ShopView)));
+            Assert.That(registration.AssetKey, Is.EqualTo(ShopView.AssetKey));
+            Assert.That(registration.Options.HasFlag(ScreenOptions.Modal), Is.True);
+        }
+
+        [Test]
+        public void ScreenScopes_ShareTheSceneServicesAndRootStore()
+        {
+            using var screen = this.scene.CreateScope();
+            foreach (var type in new[] { typeof(IGameplayCommandChannel), typeof(IInventoryService),
+                         typeof(IResourceService), typeof(IShopService), typeof(IPurchaseService),
+                         typeof(ICurrencyHudView), typeof(IScreenNavigator) })
+                Assert.That(screen.Resolve(type), Is.SameAs(this.scene.Resolve(type)), type.Name);
+            Assert.That(screen.Resolve<IIapServices>(), Is.SameAs(this.root.Resolve<IIapServices>()));
+            Assert.That(screen.Resolve<IAssetCache>(), Is.SameAs(this.root.Resolve<IAssetCache>()));
+            Assert.That(screen.Resolve<ShopPresenter>(), Is.Not.SameAs(this.scene.Resolve<ShopPresenter>()),
+                "presenters belong to each screen, while transaction and balance state belong to the scene");
+        }
+
+        [Test]
+        public void SceneFramePump_DeliversResourcePushesToTheHudAndShopErrorsOnTheCallingThread()
+        {
+            var channel = new EconomyChannel();
+            using var composed = this.root.CreateScope(builder =>
+            {
+                MainSceneInstaller.Install(builder);
+                // Substitute only the transport and HTTP input seams. Every service, view,
+                // presenter and frame driver still comes from the production installer.
+                builder.RegisterInstance<IGameplayCommandChannel>(channel);
+                builder.RegisterInstance<ICatalogSource>(new EconomyCatalogSource());
+            });
+            var resources = composed.Resolve<IResourceService>();
+            resources.RefreshCatalogAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var change = new ResourcesChanged { OperationId = "wiring", CatalogVersion = 1 };
+            change.Balances.Add(new Balance { ResourceId = "tokens", Amount = 25 });
+            channel.Push(GameplayOpcodes.ResourcesChanged, change.ToByteArray());
+            var inventory = new InventoryView();
+            inventory.Items.Add(new ItemStack { InstanceId = "stack", ItemId = "tea", Quantity = 1 });
+            channel.Push(GameplayOpcodes.InventoryChanged, new InventoryChanged { View = inventory }.ToByteArray());
+
+            var shop = composed.Resolve<IShopService>();
+            Assert.That(shop.BuyAsync("vendor", "offer", CancellationToken.None).GetAwaiter().GetResult(), Is.False);
+            Assert.That(channel.LastOpcode, Is.EqualTo(GameplayOpcodes.Buy));
+            Assert.That(composed.Resolve<IInventoryService>().Current.Items[0].InstanceId, Is.EqualTo("stack"));
+            var host = composed.Resolve<EconomyUiHost>();
+            Assert.That(host.CurrencyRoot.Q<Label>("balance"), Is.Null, "pushes must wait for the main-thread pump");
+            var resourceThread = -1;
+            var shopThread = -1;
+            resources.Changed += () => resourceThread = Thread.CurrentThread.ManagedThreadId;
+            shop.Changed += () => shopThread = Thread.CurrentThread.ManagedThreadId;
+
+            composed.Resolve<IEnumerable<ITickable>>().OfType<EconomySceneDriver>().Single().Tick();
+
+            Assert.That(host.CurrencyRoot.Q<Label>("balance").text, Is.EqualTo("25"));
+            Assert.That(shop.LastError, Is.EqualTo("out_of_range"));
+            Assert.That(resourceThread, Is.EqualTo(Thread.CurrentThread.ManagedThreadId));
+            Assert.That(shopThread, Is.EqualTo(Thread.CurrentThread.ManagedThreadId));
+        }
+
+        [Test]
         public void EverySceneEntryPoint_Resolves_ThroughTheChildScope()
         {
             var startables = this.scene.Resolve<IEnumerable<IStartable>>().Select(s => s.GetType()).ToList();
             Assert.That(startables, Does.Contain(typeof(MainSessionDriver)));
             Assert.That(startables, Does.Contain(typeof(GameplayPanelDriver)));
+            Assert.That(startables, Does.Contain(typeof(EconomySceneDriver)));
             Assert.That(this.scene.Resolve<IEnumerable<ITickable>>().Select(t => t.GetType()), Does.Contain(typeof(GameplayPanelDriver)));
+            Assert.That(this.scene.Resolve<IEnumerable<ITickable>>().Select(t => t.GetType()), Does.Contain(typeof(MainSessionDriver)));
+            Assert.That(this.scene.Resolve<IEnumerable<ITickable>>().Select(t => t.GetType()), Does.Contain(typeof(EconomySceneDriver)));
         }
 
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER
@@ -182,6 +318,13 @@ namespace Tests.Editor
                 typeof(CharacterService),
                 typeof(PartyService),
                 typeof(GameContentService),
+                typeof(ICatalogSource), typeof(GameServerCatalogSource), typeof(NakamaCatalogSource),
+                typeof(IAccountWalletSource), typeof(NakamaWalletSource),
+                typeof(ILocaleProvider), typeof(DeviceLocaleProvider),
+                typeof(IAssetDownloader), typeof(UnityWebRequestAssetDownloader),
+                typeof(IAssetCache), typeof(AssetCache), typeof(IIapServices), typeof(DummyIapServices),
+                typeof(IVisualTreeAssetLoader), typeof(AddressableAssetLoader),
+                typeof(IVendorPointSource), typeof(ConfiguredVendorPointSource),
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER
                 typeof(DotsViewLibraryReference),
                 typeof(IViewAssetProvider),
@@ -203,11 +346,42 @@ namespace Tests.Editor
             {
                 typeof(MainSessionDriver),
                 typeof(GameplayPanelDriver),
+                typeof(EconomySceneDriver),
+                typeof(IGameplayCommandChannel), typeof(NetworkClientCommandChannel),
+                typeof(IInventoryService), typeof(InventoryService),
+                typeof(IResourceService), typeof(ResourceService),
+                typeof(IShopService), typeof(ShopService), typeof(IPurchaseService), typeof(PurchaseService),
+                typeof(EconomyUiHost), typeof(ICurrencyHudView), typeof(CurrencyHudView),
+                typeof(CurrencyHudPresenter), typeof(VendorProximity),
+                typeof(UIToolkitViewFactory), typeof(ScreenRegistry), typeof(IScreenScopeFactory),
+                typeof(IScreenNavigator), typeof(ScreenNavigator), typeof(ShopPresenter),
                 typeof(IStartable),
                 typeof(ITickable),
             };
             var missingScene = expectedScene.Where(t => !sceneBuilder.Exists(t, true)).Select(t => t.Name).ToList();
             Assert.That(missingScene, Is.Empty, "MainSceneInstaller no longer registers: " + string.Join(", ", missingScene));
+        }
+
+        private sealed class EconomyCatalogSource : ICatalogSource
+        {
+            public UniTask<EconomyCatalogView> FetchAsync(string hash, CancellationToken ct) => UniTask.FromResult(
+                new EconomyCatalogView(new EconomyCatalog(EconomyCatalog.SchemaV1, "en", new[]
+                {
+                    new CurrencyDefinition("tokens", new LocalizedText(new Dictionary<string, string> { { "en", "Tokens" } }),
+                        CurrencyHolder.Account, CurrencyKind.Soft, hudVisible: true),
+                }), 1, "wiring"));
+        }
+
+        private sealed class EconomyChannel : IGameplayCommandChannel
+        {
+            public event Action<uint, byte[]> PushReceived;
+            public uint LastOpcode { get; private set; }
+            public UniTask<GameplayCommandResult> SendAsync(uint opcode, byte[] payload, CancellationToken ct)
+            {
+                this.LastOpcode = opcode;
+                return UniTask.FromResult(new GameplayCommandResult(false, "out_of_range", null));
+            }
+            public void Push(uint opcode, byte[] payload) => this.PushReceived?.Invoke(opcode, payload);
         }
     }
 

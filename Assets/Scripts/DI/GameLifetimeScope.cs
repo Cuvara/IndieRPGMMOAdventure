@@ -1,6 +1,7 @@
 namespace Scripts.DI
 {
     using Scripts.Session;
+    using System;
     using VContainer;
     using VContainer.Unity;
 
@@ -29,7 +30,14 @@ namespace Scripts.DI
                     GatewayPinnedCertificate = TransportSecurityReport.LoadPinOrNull(backend),
                     NakamaPinnedCertificate = TransportSecurityReport.LoadNakamaPinOrNull(backend),
                     ViewRoot = transform,
+                    VendorPoints = ConfiguredVendorPointSource.Parse(VendorArguments()),
                 });
+        }
+
+        private static string[] VendorArguments()
+        {
+            try { return Environment.GetCommandLineArgs(); }
+            catch (Exception) { return Array.Empty<string>(); }
         }
     }
 }

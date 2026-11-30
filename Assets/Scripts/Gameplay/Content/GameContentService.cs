@@ -33,7 +33,25 @@ namespace Scripts.Gameplay.Content
         /// <summary>Seconds before a content request is abandoned.</summary>
         public const int TimeoutSeconds = 10;
 
-        private UniTask<GameContentCatalog>? inFlight;
+        public sealed class Document
+        {
+            public Document(string text, string hash) { Text = text; Hash = hash ?? string.Empty; }
+            public string Text { get; }
+            public string Hash { get; }
+        }
+
+        public interface IFetcher
+        {
+            UniTask<Document> FetchAsync(string origin, string ifHash, CancellationToken cancellationToken);
+        }
+
+        private readonly IFetcher fetcher;
+        private UniTaskCompletionSource<Document> inFlight;
+        private string inFlightHash;
+        private Document document;
+
+        public GameContentService() : this(new WebFetcher()) { }
+        public GameContentService(IFetcher fetcher) { this.fetcher = fetcher ?? throw new ArgumentNullException(nameof(fetcher)); }
         private string inFlightOrigin;
 
         /// <summary>The content in use; <see cref="GameContentCatalog.Empty"/> until a fetch succeeds.</summary>
@@ -93,36 +111,15 @@ namespace Scripts.Gameplay.Content
                 return false;
             }
 
-            if (this.inFlight == null || this.inFlightOrigin != origin)
-            {
-                this.inFlightOrigin = origin;
-                this.inFlight = FetchAsync(origin, cancellationToken).Preserve();
-            }
-
-            GameContentCatalog catalog;
             try
             {
-                catalog = await this.inFlight.Value;
+                await this.GetDocumentAsync(origin, null, cancellationToken);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                this.inFlight = null;
-                throw;
-            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception exception)
             {
-                this.inFlight = null;
                 Debug.LogWarning($"[Content] {exception.Message}");
                 return false;
-            }
-
-            if (!this.IsLoaded)
-            {
-                this.Catalog = catalog;
-                Debug.Log(
-                    $"[Content] loaded from {origin}/content hash={catalog.Hash}: {catalog.Items.ItemCount} items, " +
-                    $"{catalog.StatCount} stats, {catalog.StatusCount} statuses, {catalog.Abilities.Count} abilities");
-                this.Loaded?.Invoke(catalog);
             }
 
             return true;
@@ -135,32 +132,66 @@ namespace Scripts.Gameplay.Content
             this.Loaded?.Invoke(catalog);
         }
 
-        private static async UniTask<GameContentCatalog> FetchAsync(string origin, CancellationToken cancellationToken)
+        /// <summary>Shares the loaded or in-flight document; a nonempty held hash requests an update.</summary>
+        public async UniTask<Document> GetDocumentAsync(string origin, string ifHash, CancellationToken cancellationToken)
         {
-            var url = origin + "/content";
-            using var request = UnityWebRequest.Get(url);
-            request.timeout = TimeoutSeconds;
-            try
+            cancellationToken.ThrowIfCancellationRequested();
+            if (this.document != null && (string.IsNullOrEmpty(ifHash) || this.document.Hash != ifHash)) return this.document;
+            if (string.IsNullOrEmpty(ifHash) && this.inFlight != null && this.inFlightOrigin == origin)
+                return await this.inFlight.Task;
+            var requestHash = string.IsNullOrEmpty(ifHash) ? null : ifHash;
+            if (this.inFlight == null || this.inFlightOrigin != origin || this.inFlightHash != requestHash)
             {
-                await request.SendWebRequest().WithCancellation(cancellationToken);
+                // A UniTaskCompletionSource (not Preserve) because several callers may await the
+                // same pending fetch at once; a memoized UniTask allows only one pending awaiter.
+                var source = new UniTaskCompletionSource<Document>();
+                this.inFlightOrigin = origin;
+                this.inFlightHash = requestHash;
+                this.inFlight = source;
+                this.RunFetchAsync(source, origin, requestHash, cancellationToken).Forget();
             }
-            catch (UnityWebRequestException ex)
+            var pending = this.inFlight;
+            try { return await pending.Task; }
+            finally
             {
-                throw new InvalidOperationException($"could not fetch {url}: {ex.Message}", ex);
+                if (ReferenceEquals(this.inFlight, pending)) this.inFlight = null;
             }
+        }
 
-            var hash = request.GetResponseHeader("X-Content-Hash");
-            if (string.IsNullOrEmpty(hash))
-            {
-                hash = (request.GetResponseHeader("ETag") ?? string.Empty).Trim('"');
-            }
+        private async UniTaskVoid RunFetchAsync(UniTaskCompletionSource<Document> source, string origin, string ifHash,
+            CancellationToken cancellationToken)
+        {
+            try { source.TrySetResult(await this.FetchAndAdoptAsync(origin, ifHash, cancellationToken)); }
+            catch (OperationCanceledException) { source.TrySetCanceled(); }
+            catch (Exception exception) { source.TrySetException(exception); }
+        }
 
-            if (!GameContentCatalog.TryParse(request.downloadHandler.text, hash, out var catalog, out var error))
-            {
-                throw new InvalidOperationException($"content from {url} is unusable: {error}");
-            }
+        private async UniTask<Document> FetchAndAdoptAsync(string origin, string ifHash, CancellationToken cancellationToken)
+        {
+            var next = await this.fetcher.FetchAsync(origin, ifHash, cancellationToken);
+            if (next == null) return null;
+            if (!GameContentCatalog.TryParse(next.Text, next.Hash, out var catalog, out var error))
+                throw new InvalidOperationException($"content from {origin}/content is unusable: {error}");
+            this.document = next;
+            this.Adopt(catalog);
+            return next;
+        }
 
-            return catalog;
+        private sealed class WebFetcher : IFetcher
+        {
+            public async UniTask<Document> FetchAsync(string origin, string ifHash, CancellationToken cancellationToken)
+            {
+                var url = origin + "/content" + (string.IsNullOrEmpty(ifHash) ? "" : "?hash=" + Uri.EscapeDataString(ifHash));
+                using var request = UnityWebRequest.Get(url);
+                request.timeout = TimeoutSeconds;
+                try { await request.SendWebRequest().WithCancellation(cancellationToken); }
+                catch (UnityWebRequestException) when (request.responseCode == 304) { return null; }
+                catch (UnityWebRequestException ex) { throw new InvalidOperationException($"could not fetch {url}: {ex.Message}", ex); }
+                if (request.responseCode == 304) return null;
+                var hash = request.GetResponseHeader("X-Content-Hash");
+                if (string.IsNullOrEmpty(hash)) hash = (request.GetResponseHeader("ETag") ?? string.Empty).Trim('"');
+                return new Document(request.downloadHandler.text, hash);
+            }
         }
     }
 }

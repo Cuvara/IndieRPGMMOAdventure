@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Shop.uss" />
+    <ui:VisualElement class="shop-screen">
+        <ui:VisualElement class="shop-header"><ui:Label text="Shop" /><ui:Button name="close" text="Close" /></ui:VisualElement>
+        <ui:Label name="error" class="shop-error" />
+        <ui:Label text="Offers" /><ui:ListView name="offers" fixed-item-height="100" class="shop-list" />
+        <ui:Label text="Your bag" /><ui:ListView name="bag" fixed-item-height="100" class="shop-list" />
+    </ui:VisualElement>
+</ui:UXML>

@@ -2,6 +2,17 @@ namespace Scripts.DI
 {
     using VContainer;
     using VContainer.Unity;
+    using System;
+    using Cuvara.UIToolkit.Flow;
+    using Cuvara.UIToolkit.Managers;
+    using Cuvara.UIToolkit.VContainer;
+    using Cuvara.UIToolkit.View;
+    using Scripts.Gameplay.Economy;
+    using Scripts.Gameplay.Economy.Shop;
+    using Scripts.Gameplay.Inventory;
+    using Scripts.Nakama.Economy;
+    using Scripts.UI.Hud.Currency;
+    using Scripts.UI.Shop;
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER && CUVARA_NETCODE && CUVARA_SHARED_GAMELOGIC
     using Scripts.DI.Dots;
     using UnityEngine;
@@ -15,6 +26,34 @@ namespace Scripts.DI
     {
         public static void Install(IContainerBuilder builder)
         {
+            // One adapter and one instance of each service for this scene, including child
+            // screen scopes. Subscribe before the session starts, so the join push is retained.
+            builder.Register<NetworkClientCommandChannel>(Lifetime.Singleton).As<IGameplayCommandChannel>().AsSelf();
+            builder.Register<InventoryService>(Lifetime.Singleton).As<IInventoryService>().AsSelf();
+            builder.Register<ResourceService>(Lifetime.Singleton).As<IResourceService>().AsSelf();
+            builder.Register<ShopService>(Lifetime.Singleton).As<IShopService>().AsSelf();
+            // PurchaseService writes to this scene's resources. A root singleton cannot
+            // depend on a child service; the store adapter and Nakama session stay root-owned.
+            // Transactions remain in memory for the MainScene scope's lifetime.
+            builder.Register<PurchaseService>(Lifetime.Singleton).As<IPurchaseService>().AsSelf();
+
+            builder.Register<EconomyUiHost>(Lifetime.Singleton);
+            builder.Register<CurrencyHudView>(resolver => new CurrencyHudView(
+                    resolver.Resolve<EconomyUiHost>().CurrencyRoot), Lifetime.Singleton)
+                .As<ICurrencyHudView>().AsSelf();
+            builder.Register<CurrencyHudPresenter>(Lifetime.Singleton);
+            builder.Register<VendorProximity>(Lifetime.Singleton);
+            builder.Register<UIToolkitViewFactory>(Lifetime.Singleton);
+            builder.Register<ScreenRegistry>(Lifetime.Singleton);
+            builder.Register<IScreenScopeFactory, VContainerScreenScopeFactory>(Lifetime.Singleton);
+            builder.Register<ScreenNavigator>(resolver => new ScreenNavigator(
+                    resolver.Resolve<ScreenRegistry>(), resolver.Resolve<IScreenScopeFactory>(),
+                    resolver.Resolve<UIToolkitViewFactory>(),
+                    (Func<ViewLayers>)(() => resolver.Resolve<EconomyUiHost>().Layers)), Lifetime.Singleton)
+                .As<IScreenNavigator>().AsSelf();
+            builder.RegisterScreen<ShopPresenter, ShopView>(ShopView.AssetKey, ScreenOptions.Modal);
+            builder.RegisterEntryPoint<EconomySceneDriver>();
+
             // The session: device auth, gateway connect, harness markers. An entry point so the
             // scene carries no object for it and the scope's disposal ends the session.
             builder.RegisterEntryPoint<MainSessionDriver>();
@@ -30,7 +69,7 @@ namespace Scripts.DI
             // without a DotsWorldBridge.
             builder.RegisterBuildCallback(container =>
             {
-                var bridge = Object.FindAnyObjectByType<DotsWorldBridge>();
+                var bridge = UnityEngine.Object.FindAnyObjectByType<DotsWorldBridge>();
                 if (bridge != null)
                 {
                     container.Inject(bridge);

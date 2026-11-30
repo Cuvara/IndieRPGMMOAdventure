@@ -1,0 +1,7 @@
+ .shop-screen { flex-grow: 1; padding: 16px; background-color: rgb(32, 35, 42); color: white; }
+.shop-header { flex-direction: row; justify-content: space-between; }
+.shop-list { flex-grow: 1; min-height: 100px; }
+.shop-row { flex-direction: row; justify-content: space-between; align-items: center; padding: 6px; }
+.shop-amount { flex-direction: row; align-items: center; }
+.shop-icon { width: 20px; height: 20px; }
+.shop-error { color: rgb(255, 140, 140); }

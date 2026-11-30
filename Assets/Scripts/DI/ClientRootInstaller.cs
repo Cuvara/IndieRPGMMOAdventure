@@ -7,6 +7,13 @@ namespace Scripts.DI
     using Cuvara.Netcode.Transport;
     using Scripts.Nakama;
     using Scripts.Nakama.DI;
+    using Scripts.Gameplay.Economy;
+    using Scripts.Gameplay.Economy.AssetCache;
+    using Scripts.Nakama.Economy;
+    using Scripts.UI;
+    using Scripts.UI.Shop;
+    using Cuvara.UIToolkit.Core;
+    using ServiceImplementation.IAPServices;
     using UnityEngine;
     using VContainer;
     using VContainer.Unity;
@@ -80,7 +87,37 @@ namespace Scripts.DI
             // Core v3 content (stats, statuses, abilities, items), downloaded from the game
             // server's /content once per process and shared by every scene: the HUD names stats
             // by key with it, the inventory names items, the cast key reads the projectile.
-            builder.Register<Scripts.Gameplay.Content.GameContentService>(Lifetime.Singleton);
+            // Factory registration: the service has a test-only IFetcher constructor, and VContainer
+            // would otherwise pick the constructor with the most parameters and fail to resolve it.
+            builder.Register(_ => new Scripts.Gameplay.Content.GameContentService(), Lifetime.Singleton);
+
+            // Prefer /content for its version-zero seed, but the RPC works without an origin.
+            if (Scripts.Gameplay.Content.GameContentService.ResolveOrigin(backend.ContentUrl, backend.StatusUrl) == null)
+            {
+                Debug.Log("[Economy] Using Nakama catalog source because no content origin is configured.");
+                builder.Register<NakamaCatalogSource>(Lifetime.Singleton).As<ICatalogSource>().AsSelf();
+            }
+            else
+            {
+                Debug.Log("[Economy] Using game server catalog source because a content origin is configured.");
+                builder.Register<GameServerCatalogSource>(
+                        resolver => new GameServerCatalogSource(backend.ContentUrl, backend.StatusUrl, resolver.Resolve<Scripts.Gameplay.Content.GameContentService>()), Lifetime.Singleton)
+                    .As<ICatalogSource>().AsSelf();
+                builder.Register<NakamaCatalogSource>(Lifetime.Singleton);
+            }
+            builder.Register<NakamaWalletSource>(Lifetime.Singleton).As<IAccountWalletSource>().AsSelf();
+            builder.Register<DeviceLocaleProvider>(Lifetime.Singleton).As<ILocaleProvider>().AsSelf();
+            builder.Register<UnityWebRequestAssetDownloader>(Lifetime.Singleton).As<IAssetDownloader>().AsSelf();
+            builder.Register<AssetCache>(resolver => new AssetCache(
+                    resolver.Resolve<IAssetDownloader>(), Texture2D.grayTexture), Lifetime.Singleton)
+                .As<IAssetCache>().AsSelf();
+            builder.Register<DummyIapServices>(Lifetime.Singleton).As<IIapServices>().AsSelf();
+            // Explicit factory selects the production constructor, rather than the visual test seam.
+            builder.Register<AddressableAssetLoader>(_ => new AddressableAssetLoader(), Lifetime.Singleton)
+                .As<IVisualTreeAssetLoader>().AsSelf();
+            builder.Register<ConfiguredVendorPointSource>(resolver => new ConfiguredVendorPointSource(
+                    args.VendorPoints, () => resolver.Resolve<NetworkClient>().CurrentMapId, resolver.Resolve<Scripts.Gameplay.Content.GameContentService>()), Lifetime.Singleton)
+                .As<IVendorPointSource>().AsSelf();
 
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER
             // The DOTS view layer, its MessagePipe brokers, the simulation-model seam and the
