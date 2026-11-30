@@ -46,7 +46,7 @@ namespace Scripts.Gameplay.Content
         }
 
         private readonly IFetcher fetcher;
-        private UniTask<Document>? inFlight;
+        private UniTaskCompletionSource<Document> inFlight;
         private string inFlightHash;
         private Document document;
 
@@ -138,20 +138,32 @@ namespace Scripts.Gameplay.Content
             cancellationToken.ThrowIfCancellationRequested();
             if (this.document != null && (string.IsNullOrEmpty(ifHash) || this.document.Hash != ifHash)) return this.document;
             if (string.IsNullOrEmpty(ifHash) && this.inFlight != null && this.inFlightOrigin == origin)
-                return await this.inFlight.Value;
+                return await this.inFlight.Task;
             var requestHash = string.IsNullOrEmpty(ifHash) ? null : ifHash;
             if (this.inFlight == null || this.inFlightOrigin != origin || this.inFlightHash != requestHash)
             {
+                // A UniTaskCompletionSource (not Preserve) because several callers may await the
+                // same pending fetch at once; a memoized UniTask allows only one pending awaiter.
+                var source = new UniTaskCompletionSource<Document>();
                 this.inFlightOrigin = origin;
                 this.inFlightHash = requestHash;
-                this.inFlight = this.FetchAndAdoptAsync(origin, requestHash, cancellationToken).Preserve();
+                this.inFlight = source;
+                this.RunFetchAsync(source, origin, requestHash, cancellationToken).Forget();
             }
-            var task = this.inFlight.Value;
-            try { return await task; }
+            var pending = this.inFlight;
+            try { return await pending.Task; }
             finally
             {
-                if (this.inFlightOrigin == origin && this.inFlightHash == requestHash) this.inFlight = null;
+                if (ReferenceEquals(this.inFlight, pending)) this.inFlight = null;
             }
+        }
+
+        private async UniTaskVoid RunFetchAsync(UniTaskCompletionSource<Document> source, string origin, string ifHash,
+            CancellationToken cancellationToken)
+        {
+            try { source.TrySetResult(await this.FetchAndAdoptAsync(origin, ifHash, cancellationToken)); }
+            catch (OperationCanceledException) { source.TrySetCanceled(); }
+            catch (Exception exception) { source.TrySetException(exception); }
         }
 
         private async UniTask<Document> FetchAndAdoptAsync(string origin, string ifHash, CancellationToken cancellationToken)

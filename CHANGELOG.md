@@ -129,6 +129,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Economy CI failures found by the first Unity compile.** `using Nakama;` inside
+  `Scripts.Nakama.Economy` bound to `Scripts.Nakama` (now `global::Nakama`); the editor tests reference
+  `Newtonsoft.Json.dll` and use NUnit 3.5 constraints; `GameContentService` is registered through a factory
+  (VContainer picked the test-only `IFetcher` constructor), and concurrent callers share one pending
+  `/content` fetch through a `UniTaskCompletionSource` instead of a memoized `UniTask` that allowed one
+  pending awaiter.
+
 - **`AssetCache` retries a failed asset later in the session and accepts uppercase hashes.** A `Failed`
   entry is reloaded on the same entry by the next `Get` after a cooldown (5 s, doubling per consecutive
   failure, capped at 5 minutes; reset on success), so subscribers see the image arrive. It previously stayed

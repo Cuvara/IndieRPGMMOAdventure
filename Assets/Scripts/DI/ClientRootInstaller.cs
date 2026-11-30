@@ -87,7 +87,9 @@ namespace Scripts.DI
             // Core v3 content (stats, statuses, abilities, items), downloaded from the game
             // server's /content once per process and shared by every scene: the HUD names stats
             // by key with it, the inventory names items, the cast key reads the projectile.
-            builder.Register<Scripts.Gameplay.Content.GameContentService>(Lifetime.Singleton);
+            // Factory registration: the service has a test-only IFetcher constructor, and VContainer
+            // would otherwise pick the constructor with the most parameters and fail to resolve it.
+            builder.Register(_ => new Scripts.Gameplay.Content.GameContentService(), Lifetime.Singleton);
 
             // Prefer /content for its version-zero seed, but the RPC works without an origin.
             if (Scripts.Gameplay.Content.GameContentService.ResolveOrigin(backend.ContentUrl, backend.StatusUrl) == null)
