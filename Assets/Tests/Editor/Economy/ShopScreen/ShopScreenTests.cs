@@ -29,7 +29,7 @@ namespace Tests.Editor.Economy.ShopScreen
             inventory.Current.Items.Add(new ItemStack { InstanceId = "stack", ItemId = "potion", Container = ItemContainers.Bag, Quantity = 3 });
             var shop = new Shop(); var wireOffer = new ShopOffer { OfferId = "offer" };
             wireOffer.Cost.Add(new ResourceDelta { ResourceId = "coin", Delta = 5 }); wireOffer.Give.Add(new ResourceDelta { ResourceId = "potion", Delta = 1 }); shop.Result.Offers.Add(wireOffer);
-            var view = new View(); using var controller = new ShopController(view, shop, inventory, resources, new Locale(), new NoAssets(), "vendor", CancellationToken.None);
+            var view = new View(); using var controller = new ShopController(view, shop, inventory, resources, new FixedLocale(), new NoAssets(), "vendor", CancellationToken.None);
             controller.LoadAsync().GetAwaiter().GetResult();
             Assert.That(view.Offers.Count, Is.EqualTo(1)); Assert.That(view.Offers[0].Name, Is.EqualTo("Thuoc")); Assert.That(view.Offers[0].Cost[0].Amount, Is.EqualTo(5));
             Assert.That(view.Bag.Count, Is.EqualTo(1)); Assert.That(view.Bag[0].Give[0].Amount, Is.EqualTo(2));
@@ -47,7 +47,7 @@ namespace Tests.Editor.Economy.ShopScreen
             Assert.That(proximity.VendorAt(new Vector3(0, 3.01f, 0)), Is.Null);
         }
         private sealed class TestPoints : IVendorPointSource { public IReadOnlyList<VendorPoint> Points => new[] { new VendorPoint("a", "near", 0, 0, 0), new VendorPoint("b", "far", 2, 0, 0) }; }
-        private sealed class Locale : ILocaleProvider { public string Locale => "vi-vn"; }
+        private sealed class FixedLocale : ILocaleProvider { public string Locale => "vi-vn"; }
         private sealed class NoAssets : IAssetCache { public AssetCacheEntry Get(AssetRef asset) => throw new InvalidOperationException(); }
         private sealed class Resources : IResourceService
         {
