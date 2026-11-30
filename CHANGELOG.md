@@ -92,6 +92,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Unity 6000.6.7f1 upgrade: third-party pins and the first compile report (plan `unity-6000-6`, in
+  progress).** The client moves to the oldest upstream releases that build on 6000.6. These are UniTask
+  2.5.11, R3 1.3.1 (now a direct dependency), MessagePipe and MessagePipe.VContainer 1.8.2, and VContainer
+  `#1.18.0`. `Packages/manifest.json` and `packages-lock.json` are moved together. The `com.gdk.core`
+  submodule points at `ee2d449f`, a local fix on branch `chore/unity-6000.6.7f1` for the Odin Inspector and
+  OSA editor APIs that 6000.6 changed. The owner still needs to push it to the GameFoundation remote.
+  `docs/plans/unity-6000-6/compile-report.md` records the first 6000.6.7f1 batch compile:
+  - No Cuvara package assembly has an error.
+  - One error remains, `CS0619` `GetInstanceID` at `com.gdk.core`
+    `Scripts/Utilities/SoundManager/SoundManager.cs:461`.
+  - That error blocks 32 assemblies, 8 of them the client's own: `NDC.Scripts.DI`, `Assembly-CSharp` and
+    others. Those assemblies have not compiled yet.
+
+  `ProjectVersion.txt` is moved by a later task of the same plan.
+
 - **Vendor points come from the game server's `/content` (ADR-34, economy follow-up).**
   `GameContentCatalog` parses the document's `vendor_points` key (`{ map_id, id, vendor_id, position, interaction_radius }`,
   added server-side by gs-followups); a malformed entry is skipped with a warning.
