@@ -1,0 +1,134 @@
+{
+  "schema": "rpg-factory.pipeline-plan/1",
+  "id": "unity-6000-6-followups",
+  "title": "chore(unity): close the open items of the Unity 6000.6.7f1 migration",
+  "goal": "Close the open items the Unity 6000.6.7f1 migration (plan docs/plans/unity-6000-6, client PR #181, merged at f61348a) left, at the owner's request on 2026-12-01: (1) the client commits the asset .meta files Unity 6000.6 rewrites on every open (Assets/Plugins/NuGet/*.dll.meta, flipped by the Unity MCP package's NuGetPluginConfigurator, whose recompile races -runTests; Assets/UI/PenpotTest/Art/*.png.meta importer rewrites); (2) the CI toolkit unity-build-workflows passes --shm-size=1025m (Unity 6.6+ needs 1 GiB of shared memory; Docker's default is 64 MB and the failure is reported as a license activation error) on every docker run that starts a Linux Unity container, prepared as release v7.1.2; (3) com.cuvara.dots migrates the 67 CS0618 managed-component deprecations of Entities 6.6 (50 call sites: Runtime Modules/DotsModules.cs and Views, Runtime.Netcode, Runtime.Netcode.Prediction, Runtime.Physics, Editor/EntityViewDebugWindow.cs, two Tests/Editor files, HybridViews and PhaseBShowcase samples) to the supported replacements, prepared as 0.35.0; (4) the client moves to dots v0.35.0 and the toolkit v7.1.2. The owner authorized merges with green CI, the dots v0.35.0 tag, the toolkit v7.1.2 release with the move of the floating major tag v7, and the client pin moves; the run lead does every push, tag, merge and GitHub change, never a task. Rules for every task: English only; CHANGELOG updated; no secrets; never hand-edit scene/prefab YAML; one Unity batchmode run at a time on this machine (resource unity-test); Unity batchmode hangs at shutdown after 'Batchmode quit successfully invoked', stop only the PID you started; never touch the CartRougelike Editor (PID 14348) or its AssetImportWorker processes; implementers run no suites, the checks name them. Owner's uncommitted client files are never staged, stashed, reverted or committed: Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset, Assets/UI/PenpotTest/Fonts/SourceSansPro-Regular SDF.asset, Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs, Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs. Known orca issue: a Codex worker can be left with its prompt as an unsubmitted draft; if its terminal shows draft: \"[Pasted Content ...]\" send a lone carriage return. Run lead Orca Run: run_76e854e6f4f7.",
+  "tier": "M",
+  "topic": "chore/unity-6000-6-followups",
+  "deliver": "pr",
+  "repos": {
+    "toolkit": {
+      "path": "../../../unity-build-workflows",
+      "base": "develop"
+    }
+  },
+  "tasks": [
+    {
+      "id": "client-unity-metas",
+      "repo": "client",
+      "kind": "code",
+      "grade": "light",
+      "grade_reason": "Commits files the Unity 6000.6.7f1 Editor writes itself; no hand-written code.",
+      "objective": "Open the client once in Unity 6000.6.7f1 batchmode, and let the Editor write the asset .meta files it rewrites on every open: Assets/Plugins/NuGet/*.dll.meta (flipped by the Unity MCP package's NuGetPluginConfigurator) and Assets/UI/PenpotTest/Art/*.png.meta (6000.6 texture importer). Commit exactly those Editor-written files, by explicit path. The goal: a second batchmode open leaves the working tree clean for these paths, so the MCP recompile no longer races -runTests. If the NuGet metas flip back and forth between two opens, do not commit a value; report why, with the two values and the code in the MCP package that writes them. Write a CHANGELOG entry.",
+      "paths": [
+        "Assets/Plugins/NuGet/",
+        "Assets/UI/PenpotTest/Art/",
+        "CHANGELOG.md"
+      ],
+      "exclusions": [
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset",
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Regular SDF.asset",
+        "Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs",
+        "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs"
+      ],
+      "resources": ["unity-test"],
+      "checks": [
+        "Unity 6000.6.7f1 batchmode open of the client twice: after the second open, git status shows no change under Assets/Plugins/NuGet/ or Assets/UI/PenpotTest/Art/",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/english-only.py"
+      ],
+      "acceptance": [
+        "The committed .meta files are exactly what the 6000.6.7f1 Editor writes; a second open leaves them unchanged",
+        "None of the owner's 4 files is staged or committed; CHANGELOG entry added"
+      ]
+    },
+    {
+      "id": "toolkit-shm",
+      "repo": "toolkit",
+      "kind": "code",
+      "grade": "standard",
+      "grade_reason": "Workflow and script change in a toolkit with a guard-rail test suite; several call sites, no Unity run.",
+      "objective": "In unity-build-workflows (read its CLAUDE.md first), find every place that starts a Linux Unity editor container through a plain `docker run` (not through game-ci actions that already pass shm: unity-test-runner v4.3.2 does; check game-ci/unity-builder's pinned version too), for example the Windows-runner docker lane scripts/build/docker_windows_container.sh, unity-generate-license.yml, scripts/docker/run_unity_container.py and docker/unity entry points. Make each pass --shm-size=1025m, which Unity 6.6+ needs (it requests 1 GiB; Docker's default is 64 MB, and the failure surfaces as a license activation error). Use one shared constant or default, not copies. Keep the container security rules (no --privileged, --cap-drop=ALL, no-new-privileges, non-root). Add or extend tests so a docker command line without the shm flag fails the suite; update docs that list the docker flags and the CHANGELOG [Unreleased]; prepare the release v7.1.2 the way the repo's docs/VERSIONING.md and release notes describe (version files and CHANGELOG section), without creating a tag. Also say in the report whether game-ci/unity-builder as pinned in the reusable workflows passes shm for 6000.6.",
+      "paths": [
+        ".github/",
+        "scripts/",
+        "docker/",
+        "tests/",
+        "docs/",
+        "config/",
+        "CHANGELOG.md"
+      ],
+      "checks": [
+        "cd tests && python -m pytest -q",
+        "find scripts docker -name '*.sh' -type f -exec bash -n {} \\;"
+      ],
+      "acceptance": [
+        "Every docker run of a Linux Unity editor container passes --shm-size=1025m from one shared default; a test fails when it is missing",
+        "Security flags unchanged; pytest and bash -n pass; CHANGELOG and docs updated; release prepared as v7.1.2 without a tag"
+      ]
+    },
+    {
+      "id": "dots-managed",
+      "repo": "unitydots",
+      "kind": "code",
+      "grade": "heavy",
+      "grade_reason": "API migration across runtime, netcode prediction, physics, editor, tests and samples of an ECS package; behaviour must stay identical.",
+      "objective": "In com.cuvara.dots (UnityDots, base main, now v0.34.0 on Unity 6000.6.7f1 with Entities 6.6.0), remove the 67 distinct CS0618 warnings Entities 6.6 raises for managed components (50 call sites; locations in CHANGELOG 0.34.0 'Known follow-up' and ROADMAP 'Known debts'). Use the replacements Entities 6.6 documents, for example UnityObjectRef<T> and unmanaged singletons instead of class IComponentData and managed component access. Behaviour stays identical: the same tests pass with no test removed or weakened, and the measured Schedule vs ScheduleParallel thresholds stay unchanged. Where a call site has no non-deprecated equivalent in 6.6, keep it, document why at the call site, and list it in the report. Update the samples (HybridViews, PhaseBShowcase), the docs and the ROADMAP; bump the version to 0.35.0 with a CHANGELOG section; stop at READY_TO_TAG. Compile and test in a throwaway host project outside the repos (no file: pin committed anywhere), on Unity 6000.6.7f1, with the client's third-party pins (UniTask 2.5.11, VContainer 1.18.0, R3 1.3.1, MessagePipe 1.8.2) and netcode v0.52.0.",
+      "paths": [
+        "Runtime/",
+        "Runtime.Netcode/",
+        "Runtime.Netcode.Prediction/",
+        "Runtime.Physics/",
+        "Editor/",
+        "Tests/",
+        "Samples~/",
+        "Documentation~/",
+        "README.md",
+        "ROADMAP.md",
+        "CHANGELOG.md",
+        "package.json"
+      ],
+      "resources": ["unity-test"],
+      "checks": [
+        "Host project batchmode compile on Unity 6000.6.7f1: 0 error CS and 0 CS0618 from Cuvara.DOTS* assemblies, except call sites listed in the report as having no 6.6 replacement",
+        "EditMode and PlayMode of every com.cuvara.dots test assembly in the host project: the same test fullnames as v0.34.0, all passing",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/package-ready.py ${RPG_FACTORY_WORKSPACE}/UnityDots"
+      ],
+      "acceptance": [
+        "CS0618 managed-component warnings removed from Cuvara.DOTS* assemblies, or each remaining one justified at its call site",
+        "Same tests, all passing; scheduling thresholds unchanged; version 0.35.0 with CHANGELOG; READY_TO_TAG"
+      ]
+    },
+    {
+      "id": "client-followup-pins",
+      "repo": "client",
+      "kind": "code",
+      "grade": "light",
+      "grade_reason": "Mechanical pin bump through the pin-bump skill once the run lead has released both upstreams.",
+      "deps": ["client-unity-metas", "toolkit-shm", "dots-managed"],
+      "objective": "Run-lead gate first: start only after the run lead has tagged com.cuvara.dots v0.35.0 and released unity-build-workflows v7.1.2 with the major tag v7 moved to it (escalate and wait otherwise; never create or move a tag). Then, through the rpg-factory:pin-bump skill, move com.cuvara.dots to v0.35.0 in Packages/manifest.json AND packages-lock.json, and the unity-build-workflows submodule pointer to the v7.1.2 commit (the client's reusable-workflow refs stay @v7). Compile the client once in Unity 6000.6.7f1 batchmode and run its EditMode tests. CHANGELOG entry.",
+      "paths": [
+        "Packages/manifest.json",
+        "Packages/packages-lock.json",
+        "unity-build-workflows",
+        "CHANGELOG.md"
+      ],
+      "exclusions": [
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset",
+        "Assets/UI/PenpotTest/Fonts/SourceSansPro-Regular SDF.asset",
+        "Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs",
+        "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs"
+      ],
+      "resources": ["unity-test"],
+      "checks": [
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/pin-status.py --remote",
+        "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure",
+        "Unity 6000.6.7f1 batchmode compile of the client: 0 error CS",
+        "Unity.exe -batchmode -runTests -testPlatform EditMode -projectPath <client>: all client EditMode tests"
+      ],
+      "acceptance": [
+        "com.cuvara.dots v0.35.0 in manifest and lock; toolkit submodule at v7.1.2; no file: pin",
+        "Client compiles with 0 errors and EditMode passes; CHANGELOG entry added"
+      ]
+    }
+  ]
+}
