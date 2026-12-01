@@ -31,7 +31,9 @@
         "Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs",
         "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs"
       ],
-      "resources": ["unity-test"],
+      "resources": [
+        "unity-test"
+      ],
       "checks": [
         "Unity 6000.6.7f1 batchmode open of the client twice: after the second open, git status shows no change under Assets/Plugins/NuGet/ or Assets/UI/PenpotTest/Art/",
         "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/english-only.py"
@@ -87,7 +89,9 @@
         "CHANGELOG.md",
         "package.json"
       ],
-      "resources": ["unity-test"],
+      "resources": [
+        "unity-test"
+      ],
       "checks": [
         "Host project batchmode compile on Unity 6000.6.7f1: 0 error CS and 0 CS0618 from Cuvara.DOTS* assemblies, except call sites listed in the report as having no 6.6 replacement",
         "EditMode and PlayMode of every com.cuvara.dots test assembly in the host project: the same test fullnames as v0.34.0, all passing",
@@ -104,13 +108,18 @@
       "kind": "code",
       "grade": "light",
       "grade_reason": "Mechanical pin bump through the pin-bump skill once the run lead has released both upstreams.",
-      "deps": ["client-unity-metas", "toolkit-shm", "dots-managed"],
+      "deps": [
+        "client-unity-metas",
+        "toolkit-shm",
+        "dots-managed"
+      ],
       "objective": "Run-lead gate first: start only after the run lead has tagged com.cuvara.dots v0.35.0 and released unity-build-workflows v7.1.2 with the major tag v7 moved to it (escalate and wait otherwise; never create or move a tag). Then, through the rpg-factory:pin-bump skill, move com.cuvara.dots to v0.35.0 in Packages/manifest.json AND packages-lock.json, and the unity-build-workflows submodule pointer to the v7.1.2 commit (the client's reusable-workflow refs stay @v7). Compile the client once in Unity 6000.6.7f1 batchmode and run its EditMode tests. CHANGELOG entry.",
       "paths": [
         "Packages/manifest.json",
         "Packages/packages-lock.json",
         "unity-build-workflows",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "Assets/Samples/Cuvara DOTS"
       ],
       "exclusions": [
         "Assets/UI/PenpotTest/Fonts/SourceSansPro-Bold SDF.asset",
@@ -118,12 +127,15 @@
         "Assets/Scripts/UI/Gameplay/Resources/Generated/GameplayPanelView.uxml.g.cs",
         "Assets/Scripts/UI/Hud/Generated/HudView.uxml.g.cs"
       ],
-      "resources": ["unity-test"],
+      "resources": [
+        "unity-test"
+      ],
       "checks": [
         "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/pin-status.py --remote",
         "python3 -B ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/unity-package-pins.py ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure",
         "Unity 6000.6.7f1 batchmode compile of the client: 0 error CS",
-        "Unity.exe -batchmode -runTests -testPlatform EditMode -projectPath <client>: all client EditMode tests"
+        "Unity.exe -batchmode -runTests -testPlatform EditMode -projectPath <client>: all client EditMode tests",
+        "Unity.exe -batchmode -runTests -testPlatform PlayMode -projectPath <client>: all client PlayMode tests"
       ],
       "acceptance": [
         "com.cuvara.dots v0.35.0 in manifest and lock; toolkit submodule at v7.1.2; no file: pin",
