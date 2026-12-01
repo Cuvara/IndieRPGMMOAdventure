@@ -10,7 +10,7 @@
       "hash": "9dbe0f559943dfaac5e6b452072fe1e7195e0a39"
     },
     "com.cuvara.dots": {
-      "version": "https://github.com/Cuvara/UnityDots.git#v0.34.0",
+      "version": "https://github.com/Cuvara/UnityDots.git#v0.35.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -19,7 +19,7 @@
         "com.unity.collections": "6.6.0",
         "com.unity.mathematics": "1.4.0"
       },
-      "hash": "8849a1223c2bbb4629cc7c13867e85a2d8328882"
+      "hash": "1807fae6746dae131d3ec075378f224e1f494024"
     },
     "com.cuvara.netcode": {
       "version": "https://github.com/Cuvara/Netcode.git#v0.52.0",

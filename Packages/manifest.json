@@ -20,7 +20,7 @@
   ],
   "dependencies": {
     "com.company.build-pipeline": "https://github.com/Cuvara/unity-build-workflows.git?path=/unity-package/Packages/com.company.build-pipeline#v5.2.0",
-    "com.cuvara.dots": "https://github.com/Cuvara/UnityDots.git#v0.34.0",
+    "com.cuvara.dots": "https://github.com/Cuvara/UnityDots.git#v0.35.0",
     "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.52.0",
     "com.cuvara.uitoolkit": "https://github.com/Cuvara/UIToolkit.git#v0.10.0",
     "com.cysharp.messagepipe": "1.8.2",

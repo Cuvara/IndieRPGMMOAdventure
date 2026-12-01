@@ -92,6 +92,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.dots` v0.34.0 → v0.35.0**. Manifest and lock both move; the lock is what resolves.
+  v0.35.0 removes the package's managed components and makes the `*Reference` types structs. The
+  Cuvara DOTS Phase B Showcase sample is re-imported at 0.35.0, replacing the 0.29.0 import, because
+  `GetComponentObject<ViewOverlayBuffer>` no longer finds the buffer there. Client code needs no change:
+  it only queries the `*Reference` types.
+
+- **`unity-build-workflows` submodule `734f4fa` → `2e535fa`** (tag v7.1.2 on `main`). The reusable-workflow
+  refs in `.github/workflows/` stay on `@v7`, which now points at the same commit.
+
 - Unity 6000.6 client compatibility: reject Android x86_64 ABI requests with guidance to use an arm64 emulator image or an older Editor, and use the unsorted `FindObjectsByType<UIDocument>()` overload.
 
 - **`com.cuvara.netcode` v0.50.0 → v0.52.0:** v0.51.0 adds client diagnostics and fixes metric counter baselines across sessions, while v0.52.0 raises the Unity minimum to 6000.6 and updates dependencies.
@@ -184,6 +193,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code change was needed.
 
 ### Fixed
+
+- **A batchmode open no longer leaves Editor-written `.meta` files behind.** The seven
+  `Assets/UI/PenpotTest/Art/*.png.meta` files are committed as the Unity 6000.6.7f1 texture importer writes
+  them, so opening the project leaves the working tree clean for them and the Unity MCP package's recompile
+  no longer races `-runTests`. Two consecutive batchmode opens produced byte-identical files. The
+  `Assets/Plugins/NuGet/*.dll.meta` files needed no change: in both opens they already matched what the MCP
+  package's `NuGetPluginConfigurator` expects, it reconfigured no DLL, and they did not flip between opens.
 
 - **Economy CI failures found by the first Unity compile.** `using Nakama;` inside
   `Scripts.Nakama.Economy` bound to `Scripts.Nakama` (now `global::Nakama`); the editor tests reference
