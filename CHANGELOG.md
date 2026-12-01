@@ -185,6 +185,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A batchmode open no longer leaves Editor-written `.meta` files behind.** The seven
+  `Assets/UI/PenpotTest/Art/*.png.meta` files are committed as the Unity 6000.6.7f1 texture importer writes
+  them, so opening the project leaves the working tree clean for them and the Unity MCP package's recompile
+  no longer races `-runTests`. Two consecutive batchmode opens produced byte-identical files. The
+  `Assets/Plugins/NuGet/*.dll.meta` files needed no change: in both opens they already matched what the MCP
+  package's `NuGetPluginConfigurator` expects, it reconfigured no DLL, and they did not flip between opens.
+
 - **Economy CI failures found by the first Unity compile.** `using Nakama;` inside
   `Scripts.Nakama.Economy` bound to `Scripts.Nakama` (now `global::Nakama`); the editor tests reference
   `Newtonsoft.Json.dll` and use NUnit 3.5 constraints; `GameContentService` is registered through a factory
