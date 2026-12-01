@@ -1,0 +1,24 @@
+{
+  "schema": "rpg-factory.pipeline-subplan/1",
+  "plan": "C:/Workspaces/UnityIndie/IndieRPGMMOAdventure/docs/plans/unity-6000-6-followups/plan.json",
+  "task": "client-followup-pins",
+  "subtasks": [
+    {
+      "id": "sample-reimport",
+      "objective": "com.cuvara.dots 0.35.0 makes ViewOverlayBuffer a plain class, so the client's stale 'Assets/Samples/Cuvara DOTS/0.29.0/Phase B Showcase' (LifecycleEventsAndMinimapShowcase.cs:535 GetComponentObject<ViewOverlayBuffer>) no longer works. Re-import it: replace the folder with a byte-for-byte copy of the UnityDots v0.35.0 tag's 'Samples~/PhaseBShowcase' (including .meta files; `git -C C:/Workspaces/UnityIndie/UnityDots archive v0.35.0 Samples~/PhaseBShowcase | tar -x`) at 'Assets/Samples/Cuvara DOTS/0.35.0/Phase B Showcase', create the '0.35.0.meta' folder meta (copy 0.29.0.meta with a fresh guid), and git rm the whole 0.29.0 folder and its 0.29.0.meta. Verify with diff -r against the archive (empty diff). Never use the Package Manager. Do not commit; do not touch any other path.",
+      "paths": ["Assets/Samples/Cuvara DOTS"],
+      "implementer": "claude",
+      "grade": "light",
+      "grade_reason": "Mechanical byte-for-byte copy of a released sample from a tag plus removal of the stale version folder."
+    },
+    {
+      "id": "pins-and-changelog",
+      "deps": ["sample-reimport"],
+      "objective": "Through the rpg-factory:pin-bump skill: (1) move com.cuvara.dots v0.34.0 -> v0.35.0 in BOTH Packages/manifest.json and Packages/packages-lock.json exactly as `pin-plan.py com.cuvara.dots v0.35.0` prints (lock hash 1807fae6746dae131d3ec075378f224e1f494024; dependency_changes is empty); keep every other pin. (2) Move the unity-build-workflows submodule gitlink to 2e535fa1ed33e9026327419d9278d1a485fc07c6 (tag v7.1.2 on origin/main): check that commit out inside the submodule (submodule must be clean) and leave the moved gitlink unstaged (the task lead stages and commits it). The .github/workflows refs stay @v7. (3) CHANGELOG.md [Unreleased] -> ### Changed: the dots v0.34.0 -> v0.35.0 line (managed components removed; *Reference types are structs; the Phase B Showcase sample re-imported at 0.35.0 replacing 0.29.0 because GetComponentObject<ViewOverlayBuffer> no longer finds the buffer; no client code change needed since the client only queries the *Reference types), and the toolkit gitlink 734f4fa -> 2e535fa (v7.1.2, workflows stay @v7). Run pin-status.py --remote and unity-package-pins.py and report output. Do not commit.",
+      "paths": ["Packages/manifest.json", "Packages/packages-lock.json", "unity-build-workflows", "CHANGELOG.md"],
+      "implementer": "claude",
+      "grade": "light",
+      "grade_reason": "Mechanical pin bump with values printed by pin-plan.py, a gitlink move to a released tag, and a CHANGELOG entry."
+    }
+  ]
+}
