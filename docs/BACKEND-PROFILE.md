@@ -2,8 +2,10 @@
 
 A build can ship default backend addresses and TLS settings, so a player (for example an Android
 APK, which has no command line and no settable environment) starts already aimed at a cloud test
-backend. The profile is a lower layer under the existing overrides. When no profile is present,
-nothing changes.
+backend. A cloud-test player with pins enabled needs its PEM files in `Application.persistentDataPath`
+before it can connect. The DOTS Sample and Reconnect Policy Demo players carry their own
+`BackendCommandLine` copies and ignore the baked profile. The profile is a lower layer under the
+existing overrides. When no profile is present, nothing changes.
 
 ## Selection order
 

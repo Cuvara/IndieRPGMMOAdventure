@@ -11,6 +11,120 @@ namespace Tests.Editor
 
     public sealed class BackendProfileTests
     {
+        [TestCase("base", "backend.nakamaServerKey")]
+        [TestCase("base", "backend.transportKey")]
+        [TestCase("overlay", "backend.nakamaServerKey")]
+        [TestCase("overlay", "backend.transportKey")]
+        public void Compose_RejectsSecretKeysInJson(string source, string key)
+        {
+            string baseJson = source == "base"
+                ? "{\"metadata\":{\"" + key + "\":\"json-secret\"}}"
+                : "{\"metadata\":{}}";
+            string overlayJson = source == "overlay"
+                ? "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\",\"" + key + "\":\"json-secret\"}}"
+                : "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\"}}";
+
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                baseJson, overlayJson, name => null));
+            StringAssert.Contains(key, error.Message);
+            StringAssert.Contains("forbidden in JSON", error.Message);
+        }
+
+        [Test]
+        public void Compose_TakesSecretsOnlyFromInjectedEnvironment()
+        {
+            const string baseJson = "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\"}}";
+            const string overlayJson = "{\"metadata\":{\"backend.nakamaHost\":\"nakama.example.com\"}}";
+            var requested = new System.Collections.Generic.List<string>();
+            var profile = BackendProfileBaker.Compose(baseJson, overlayJson, name =>
+            {
+                requested.Add(name);
+                if (name == "CUVARA_BUILD_NAKAMA_KEY") return "injected-nakama";
+                if (name == "CUVARA_BUILD_TRANSPORT_KEY") return "injected-transport";
+                return null;
+            });
+
+            Assert.That(profile.nakamaServerKey, Is.EqualTo("injected-nakama"));
+            Assert.That(profile.transportKey, Is.EqualTo("injected-transport"));
+            CollectionAssert.AreEqual(new[] { "CUVARA_BUILD_NAKAMA_KEY", "CUVARA_BUILD_TRANSPORT_KEY" }, requested);
+        }
+
+        [TestCase("backend.gatewayHost", "gateway.example.invalid")]
+        [TestCase("backend.nakamaHost", "nakama.example.invalid.")]
+        public void Compose_RejectsInvalidPlaceholderHosts(string key, string value)
+        {
+            string overlayJson = "{\"metadata\":{\"" + key + "\":\"" + value + "\"}}";
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", overlayJson, name => null));
+            StringAssert.Contains(".invalid placeholder", error.Message);
+        }
+
+        [Test]
+        public void Compose_RejectsUnknownBackendMetadata()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}",
+                "{\"metadata\":{\"backend.gateWayHost\":\"gateway.example.com\"}}",
+                name => null));
+            StringAssert.Contains("Unknown backend metadata key", error.Message);
+        }
+
+        [Test]
+        public void Compose_RequiresBackendMetadataInOverlay()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\"}}",
+                "{\"metadata\":{\"description\":\"test\"}}",
+                name => null));
+            StringAssert.Contains("overlay must contain backend.*", error.Message);
+        }
+
+        [TestCase("backend.gatewayPort", "0", "1..65535")]
+        [TestCase("backend.nakamaPort", "65536", "1..65535")]
+        [TestCase("backend.gatewayPort", "70000", "1..65535")]
+        public void Compose_ValidatesPorts(string key, string value, string message)
+        {
+            string overlayJson = "{\"metadata\":{\"" + key + "\":\"" + value + "\"}}";
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", overlayJson, name => null));
+            StringAssert.Contains(key, error.Message);
+            StringAssert.Contains(message, error.Message);
+        }
+
+        [TestCase("backend.gatewayTls", "perhaps")]
+        [TestCase("backend.sealed", "2")]
+        public void Compose_ValidatesBooleans(string key, string value)
+        {
+            string overlayJson = "{\"metadata\":{\"" + key + "\":\"" + value + "\"}}";
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", overlayJson, name => null));
+            StringAssert.Contains(key, error.Message);
+            StringAssert.Contains("must be", error.Message);
+        }
+
+        [TestCase("ftp")]
+        [TestCase("HTTPS")]
+        public void Compose_ValidatesNakamaScheme(string scheme)
+        {
+            string overlayJson = "{\"metadata\":{\"backend.nakamaScheme\":\"" + scheme + "\"}}";
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", overlayJson, name => null));
+            StringAssert.Contains("backend.nakamaScheme must be http or https", error.Message);
+        }
+
+        [Test]
+        public void Compose_OverlayValuesWinOverBase()
+        {
+            const string baseJson = "{\"metadata\":{\"backend.gatewayHost\":\"base.example.com\",\"backend.gatewayPort\":\"7000\",\"backend.mapId\":\"base-map\"}}";
+            const string overlayJson = "{\"metadata\":{\"backend.gatewayHost\":\"overlay.example.com\",\"backend.gatewayPort\":\"7777\",\"backend.mapId\":\"overlay-map\"}}";
+
+            var profile = BackendProfileBaker.Compose(baseJson, overlayJson, name => null);
+
+            Assert.That(profile.gatewayHost, Is.EqualTo("overlay.example.com"));
+            Assert.That(profile.gatewayPort, Is.EqualTo(7777));
+            Assert.That(profile.mapId, Is.EqualTo("overlay-map"));
+        }
+
         [Test]
         public void Parses_AllProfileFields_AndMapsToRuntimeNames()
         {
