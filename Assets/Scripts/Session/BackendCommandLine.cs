@@ -7,7 +7,7 @@ namespace Scripts.Session
 
     /// <summary>
     /// Backend addresses for a player, resolved once at startup: command line first, then the
-    /// <c>CUVARA_*</c> environment, then the defaults the caller passes. The same flags
+    /// <c>CUVARA_*</c> environment, backend.env, baked profile, then caller defaults. The same flags
     /// <c>Tools/run-clients.sh</c> passes and the netcode DOTS sample reads, so one harness drives
     /// both the sample player and the real MainScene player.
     /// </summary>
@@ -27,6 +27,7 @@ namespace Scripts.Session
 
         public struct Settings
         {
+            public string ProfileName;
             public string GatewayHost;
             public int GatewayPort;
             public string MapId;
@@ -208,7 +209,13 @@ namespace Scripts.Session
         /// <summary>Resolves from the process command line and environment.</summary>
         public static Settings Resolve(string defaultGatewayHost, int defaultGatewayPort, string defaultMapId, string defaultStatusUrl)
         {
-            return Resolve(SafeArgs(), EnvThenFile(), defaultGatewayHost, defaultGatewayPort, defaultMapId, defaultStatusUrl);
+            var profile = LoadProfile(Resources.Load<TextAsset>(BackendProfile.ResourceName)?.text,
+                "Resources/" + BackendProfile.ResourceName);
+            var file = LoadConfigFile();
+            return Resolve(SafeArgs(), Layer(SafeEnv,
+                name => file.TryGetValue(name, out var value) ? value : null,
+                profile, Application.persistentDataPath), defaultGatewayHost, defaultGatewayPort,
+                defaultMapId, defaultStatusUrl, profile?.profileName);
         }
 
         /// <summary>Resolves from explicit arguments and an environment lookup — the testable core.</summary>
@@ -220,11 +227,19 @@ namespace Scripts.Session
             string defaultMapId,
             string defaultStatusUrl)
         {
+            return Resolve(args, env, defaultGatewayHost, defaultGatewayPort, defaultMapId, defaultStatusUrl, null);
+        }
+
+        /// <summary>Explicit-input resolution with the selected baked profile's diagnostic name.</summary>
+        public static Settings Resolve(string[] args, Func<string, string> env, string defaultGatewayHost,
+            int defaultGatewayPort, string defaultMapId, string defaultStatusUrl, string profileName)
+        {
             args ??= Array.Empty<string>();
             env ??= _ => null;
 
             var s = new Settings
             {
+                ProfileName = profileName,
                 GatewayHost = Str(args, env, "-cuvara-gateway-host", "CUVARA_GATEWAY_HOST", defaultGatewayHost),
                 GatewayPort = Int(args, env, "-cuvara-gateway-port", "CUVARA_GATEWAY_PORT", defaultGatewayPort),
                 NakamaScheme = Str(args, env, "-cuvara-nakama-scheme", "CUVARA_NAKAMA_SCHEME", "http"),
@@ -393,7 +408,7 @@ namespace Scripts.Session
         private static Dictionary<string, string> _fileValues;
 
         /// <summary>
-        /// Environment lookup that falls back to a <c>KEY=VALUE</c> file on disk.
+        /// Composes environment, <c>KEY=VALUE</c> file and baked profile lookups; empty values fall through.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -406,9 +421,9 @@ namespace Scripts.Session
         /// installed; it could not be aimed.
         /// </para>
         /// <para>
-        /// <b>Same names, lowest precedence.</b> The file uses the <c>CUVARA_*</c> names rather
+        /// <b>Same names, below the environment.</b> The file uses the <c>CUVARA_*</c> names rather
         /// than inventing a second vocabulary, and it is consulted only when the real environment
-        /// has nothing — so command line beats environment beats file beats default, and a
+        /// has nothing — command line beats environment beats file beats baked profile beats default, and a
         /// desktop run is unaffected by a file someone forgot to delete.
         /// </para>
         /// <para>
@@ -422,17 +437,45 @@ namespace Scripts.Session
         /// </code>
         /// </example>
         /// </remarks>
-        private static Func<string, string> EnvThenFile()
+        public static Func<string, string> Layer(Func<string, string> env, Func<string, string> file,
+            BackendProfile profile, string certDirectory)
         {
-            Dictionary<string, string> file = LoadConfigFile();
-            if (file == null || file.Count == 0) return SafeEnv;
-
             return name =>
             {
-                string fromEnv = SafeEnv(name);
+                string fromEnv = env?.Invoke(name);
                 if (!string.IsNullOrEmpty(fromEnv)) return fromEnv;
-                return file.TryGetValue(name, out string v) ? v : null;
+                string fromFile = file?.Invoke(name);
+                return !string.IsNullOrEmpty(fromFile) ? fromFile : profile?.Lookup(name, certDirectory);
             };
+        }
+
+        /// <summary>Loads optional build defaults, reporting invalid profiles without logging secrets.</summary>
+        public static BackendProfile LoadProfile(string json, string source)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            if (!BackendProfile.TryParse(json, out var profile, out var error))
+            {
+                Debug.LogError($"[Backend] baked profile from {source} ignored: {error}");
+                return null;
+            }
+
+            // Log field names only. Values (including credentials) never enter this diagnostic.
+            var fields = new List<string>();
+            if (!string.IsNullOrEmpty(profile.gatewayHost)) fields.Add("gatewayHost");
+            if (profile.gatewayPort != 0) fields.Add("gatewayPort");
+            if (!string.IsNullOrEmpty(profile.nakamaScheme)) fields.Add("nakamaScheme");
+            if (!string.IsNullOrEmpty(profile.nakamaHost)) fields.Add("nakamaHost");
+            if (profile.nakamaPort != 0) fields.Add("nakamaPort");
+            if (!string.IsNullOrEmpty(profile.nakamaServerKey)) fields.Add("nakamaServerKey");
+            if (!string.IsNullOrEmpty(profile.mapId)) fields.Add("mapId");
+            if (!string.IsNullOrEmpty(profile.statusUrl)) fields.Add("statusUrl");
+            if (profile.gatewayTls) fields.Add("gatewayTls");
+            if (!string.IsNullOrEmpty(profile.gatewayTlsCertFile)) fields.Add("gatewayTlsCertFile");
+            if (!string.IsNullOrEmpty(profile.nakamaTlsCertFile)) fields.Add("nakamaTlsCertFile");
+            if (profile.@sealed) fields.Add("sealed");
+            if (!string.IsNullOrEmpty(profile.transportKey)) fields.Add("transportKey");
+            Debug.Log($"[Backend] baked profile '{profile.profileName}' from {source}; fields set: {string.Join(", ", fields)}");
+            return profile;
         }
 
         private static Dictionary<string, string> LoadConfigFile()

@@ -8,10 +8,67 @@ namespace Tests.Editor
 
     /// <summary>
     /// Precedence and parsing of the backend flags <c>Tools/run-clients.sh</c> passes: command
-    /// line over environment over defaults, ports validated, device identity resolved per process.
+    /// line over environment over backend.env over baked profile over defaults; ports and device identity.
     /// </summary>
     public sealed class BackendCommandLineTests
     {
+        private static BackendCommandLine.Settings Layered(string[] args, string envHost, string fileHost, BackendProfile profile)
+        {
+            return BackendCommandLine.Resolve(args,
+                BackendCommandLine.Layer(name => name == "CUVARA_GATEWAY_HOST" ? envHost : null,
+                    name => name == "CUVARA_GATEWAY_HOST" ? fileHost : null, profile, "certs"),
+                "gw.default", 8000, "map_01", "http://status.default", profile?.profileName);
+        }
+
+        [Test]
+        public void ProfilePrecedence_FlagBeatsEnvironment()
+        {
+            var settings = Layered(new[] { "-cuvara-gateway-host", "flag" }, "env", "file", new BackendProfile { gatewayHost = "profile" });
+            Assert.That(settings.GatewayHost, Is.EqualTo("flag"));
+        }
+
+        [Test]
+        public void ProfilePrecedence_EnvironmentBeatsFile()
+        {
+            Assert.That(Layered(null, "env", "file", new BackendProfile { gatewayHost = "profile" }).GatewayHost, Is.EqualTo("env"));
+        }
+
+        [Test]
+        public void ProfilePrecedence_FileBeatsProfile()
+        {
+            Assert.That(Layered(null, "", "file", new BackendProfile { gatewayHost = "profile" }).GatewayHost, Is.EqualTo("file"));
+        }
+
+        [Test]
+        public void ProfilePrecedence_ProfileBeatsDefaults()
+        {
+            var settings = Layered(null, null, "", new BackendProfile { profileName = "cloud", gatewayHost = "profile" });
+            Assert.That(settings.GatewayHost, Is.EqualTo("profile"));
+            Assert.That(settings.ProfileName, Is.EqualTo("cloud"));
+        }
+
+        [Test]
+        public void MissingProfile_PreservesEverySettingsField()
+        {
+            var previous = Resolve();
+            var missing = Layered(null, null, null, BackendCommandLine.LoadProfile(null, "test"));
+            foreach (var field in typeof(BackendCommandLine.Settings).GetFields())
+                Assert.That(field.GetValue(missing), Is.EqualTo(field.GetValue(previous)), field.Name);
+            Assert.That(missing.ProfileName, Is.Null);
+            Assert.That(BackendCommandLine.Layer(null, null, null, null)("CUVARA_GATEWAY_HOST"), Is.Null);
+        }
+
+        [Test]
+        public void RuntimeFalse_OverridesProfileTlsAndSealing()
+        {
+            var profile = new BackendProfile { gatewayTls = true, @sealed = true };
+            var settings = BackendCommandLine.Resolve(new[] { "-cuvara-gateway-tls", "0" },
+                BackendCommandLine.Layer(name => name == "CUVARA_SEALED" ? "0" : null, null, profile, null),
+                "localhost", 8000, "map_01", null);
+            Assert.That(settings.GatewayTls, Is.False);
+            Assert.That(settings.Sealed, Is.False);
+        }
+
         private static BackendCommandLine.Settings Resolve(string[] args = null, Dictionary<string, string> env = null)
         {
             env ??= new Dictionary<string, string>();

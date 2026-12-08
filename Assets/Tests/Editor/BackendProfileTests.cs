@@ -1,0 +1,169 @@
+namespace Tests.Editor
+{
+    using System;
+    using System.IO;
+    using System.Reflection;
+    using System.Text.RegularExpressions;
+    using NUnit.Framework;
+    using Scripts.Session;
+    using UnityEngine;
+    using UnityEngine.TestTools;
+
+    public sealed class BackendProfileTests
+    {
+        [Test]
+        public void Parses_AllProfileFields_AndMapsToRuntimeNames()
+        {
+            const string json = "{\"profileName\":\"cloud\",\"gatewayHost\":\"gw\",\"gatewayPort\":443," +
+                "\"nakamaScheme\":\"https\",\"nakamaHost\":\"nk\",\"nakamaPort\":7443," +
+                "\"nakamaServerKey\":\"build-key\",\"mapId\":\"map_cloud\",\"statusUrl\":\"https://status\"," +
+                "\"gatewayTls\":true,\"gatewayTlsCertFile\":\"gw.pem\",\"nakamaTlsCertFile\":\"nk.pem\"," +
+                "\"sealed\":true,\"transportKey\":\"runtime-key\"}";
+            Assert.That(BackendProfile.TryParse(json, out var profile, out var error), Is.True, error);
+            Assert.That(profile.profileName, Is.EqualTo("cloud"));
+            var names = new[] { "GATEWAY_HOST", "GATEWAY_PORT", "NAKAMA_SCHEME", "NAKAMA_HOST", "NAKAMA_PORT",
+                "NAKAMA_SERVER_KEY", "MAP_ID", "STATUS_URL", "GATEWAY_TLS", "GATEWAY_TLS_CERT", "NAKAMA_TLS_CERT", "SEALED", "TRANSPORT_KEY" };
+            var expected = new[] { "gw", "443", "https", "nk", "7443", "build-key", "map_cloud", "https://status",
+                "1", Path.Combine("certs", "gw.pem"), Path.Combine("certs", "nk.pem"), "1", "runtime-key" };
+            for (int i = 0; i < names.Length; i++)
+                Assert.That(profile.Lookup("CUVARA_" + names[i], "certs"), Is.EqualTo(expected[i]), names[i]);
+        }
+
+        [Test]
+        public void UnsetFields_AndUnknownNames_ReturnNull()
+        {
+            var profile = new BackendProfile();
+            foreach (string name in new[] { "GATEWAY_HOST", "GATEWAY_PORT", "NAKAMA_SCHEME", "NAKAMA_HOST", "NAKAMA_PORT",
+                "NAKAMA_SERVER_KEY", "MAP_ID", "STATUS_URL", "GATEWAY_TLS", "GATEWAY_TLS_CERT", "NAKAMA_TLS_CERT", "SEALED", "TRANSPORT_KEY", "UNKNOWN" })
+                Assert.That(profile.Lookup("CUVARA_" + name, null), Is.Null, name);
+        }
+
+        [Test]
+        public void CertificatePaths_RelativeUsesDirectory_AbsoluteIsPreserved()
+        {
+            string absolute = Path.Combine(Path.GetTempPath(), "nakama.pem");
+            var profile = new BackendProfile { gatewayTlsCertFile = "gateway.pem", nakamaTlsCertFile = absolute };
+            Assert.That(profile.Lookup("CUVARA_GATEWAY_TLS_CERT", "certs"), Is.EqualTo(Path.Combine("certs", "gateway.pem")));
+            Assert.That(profile.Lookup("CUVARA_NAKAMA_TLS_CERT", "certs"), Is.EqualTo(absolute));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("  \r\n")]
+        public void EmptyProfile_IsRejectedWithEmptyError(string json)
+        {
+            Assert.That(BackendProfile.TryParse(json, out var profile, out var error), Is.False);
+            Assert.That(profile, Is.Null);
+            Assert.That(error, Is.EqualTo("empty"));
+            Assert.That(BackendCommandLine.LoadProfile(json, "test"), Is.Null);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [TestCase("[]")]
+        [TestCase("null")]
+        [TestCase("not-json")]
+        [TestCase("{\"gatewayHost\":")]
+        [TestCase("{} trailing")]
+        public void MalformedProfile_IsIgnoredWithAnError(string json)
+        {
+            LogAssert.Expect(LogType.Error, new Regex(@"\[Backend\] baked profile from test ignored: .+"));
+            Assert.That(BackendCommandLine.LoadProfile(json, "test"), Is.Null);
+        }
+
+        [TestCase("gatewayPort", -1)]
+        [TestCase("gatewayPort", 65536)]
+        [TestCase("nakamaPort", -1)]
+        [TestCase("nakamaPort", 65536)]
+        public void InvalidPorts_NameTheField(string field, int port)
+        {
+            Assert.That(BackendProfile.TryParse("{\"" + field + "\":" + port + "}", out var profile, out var error), Is.False);
+            Assert.That(profile, Is.Null);
+            StringAssert.Contains(field, error);
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(65535)]
+        public void PortBoundaries_AreValid(int port)
+        {
+            Assert.That(BackendProfile.TryParse("{\"gatewayPort\":" + port + ",\"nakamaPort\":" + port + "}", out _, out var error), Is.True, error);
+        }
+
+        [TestCase("")]
+        [TestCase("http")]
+        [TestCase("https")]
+        public void SupportedScheme_IsValid(string scheme)
+        {
+            Assert.That(BackendProfile.TryParse("{\"nakamaScheme\":\"" + scheme + "\"}", out _, out var error), Is.True, error);
+        }
+
+        [TestCase("ftp")]
+        [TestCase("HTTPS")]
+        public void UnsupportedScheme_NamesTheField(string scheme)
+        {
+            Assert.That(BackendProfile.TryParse("{\"nakamaScheme\":\"" + scheme + "\"}", out _, out var error), Is.False);
+            StringAssert.Contains("nakamaScheme", error);
+        }
+
+        [Test]
+        public void ValidProfile_LogsOnlySetFieldNamesAndProfileName()
+        {
+            const string json = "{\"profileName\":\"cloud-test\",\"nakamaServerKey\":\"private-nakama-value\",\"transportKey\":\"private-transport-value\"}";
+            LogAssert.Expect(LogType.Log, "[Backend] baked profile 'cloud-test' from test; fields set: nakamaServerKey, transportKey");
+            var profile = BackendCommandLine.LoadProfile(json, "test");
+            Assert.That(profile.nakamaServerKey, Is.EqualTo("private-nakama-value"));
+            Assert.That(profile.transportKey, Is.EqualTo("private-transport-value"));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void FlatObject_HandlesWhitespaceEscapesAndNestedSiblings()
+        {
+            const string json = " { \"before\": [1, {\"metadata\": {\"wrong\":\"value\"}}, false, null], " +
+                "\"metadata\": {\"escaped\\\"key\":\"quote\\\" slash\\\\ newline\\n unicode\\u0041\",\"empty\":\"\",\"nonString\":42}, " +
+                "\"after\": {\"nested\":[true, -2.3e+2]} } ";
+            var values = BackendProfile.ReadFlatObject(json, "metadata");
+            Assert.That(values.Count, Is.EqualTo(2));
+            Assert.That(values["escaped\"key"], Is.EqualTo("quote\" slash\\ newline\n unicodeA"));
+            Assert.That(values["empty"], Is.Empty);
+        }
+
+        [Test]
+        public void FlatObject_AbsentIsNull_EmptyIsEmpty()
+        {
+            Assert.That(BackendProfile.ReadFlatObject("{\"nested\":{\"metadata\":{}}}", "metadata"), Is.Null);
+            Assert.That(BackendProfile.ReadFlatObject("{\"metadata\":{}}", "metadata"), Is.Empty);
+        }
+
+        [TestCase("{\"metadata\":{\"key\":\"unterminated}}")]
+        [TestCase("{\"metadata\":{},}")]
+        [TestCase("{\"metadata\":{}} trailing")]
+        [TestCase("{\"metadata\":[]}")]
+        [TestCase("{\"other\":[1,]}")]
+        [TestCase("{\"other\":01}")]
+        [TestCase("{\"other\":1.}")]
+        [TestCase("{\"other\":truefalse}")]
+        [TestCase("{\"other\":\"\\q\"}")]
+        [TestCase("[]")]
+        [TestCase(null)]
+        public void FlatObject_MalformedInput_Throws(string json)
+        {
+            Assert.Throws<FormatException>(() => BackendProfile.ReadFlatObject(json, "metadata"));
+        }
+
+        [Test]
+        public void NoAcceptAnyTlsOption_InSettingsOrProfile_OrUnknownJson()
+        {
+            foreach (Type type in new[] { typeof(BackendCommandLine.Settings), typeof(BackendProfile) })
+                foreach (MemberInfo member in type.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static))
+                    if (member is FieldInfo || member is PropertyInfo)
+                        Assert.That(Regex.IsMatch(member.Name, "Insecure|AcceptAny|SkipVerify|Bypass", RegexOptions.IgnoreCase), Is.False, member.Name);
+
+            Assert.That(BackendProfile.TryParse("{\"acceptAnyCertificate\":true}", out var profile, out var error), Is.True, error);
+            var settings = BackendCommandLine.Resolve(null, BackendCommandLine.Layer(null, null, profile, "certs"), "localhost", 8000, "map_01", null);
+            Assert.That(settings.GatewayTlsCertPath, Is.Null);
+            Assert.That(settings.NakamaTlsCertPath, Is.Null);
+            Assert.That(settings.GatewayTls, Is.False);
+        }
+    }
+}
