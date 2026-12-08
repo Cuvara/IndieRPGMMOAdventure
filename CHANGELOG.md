@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Baked backend profile.** A build can ship default backend settings (gateway and Nakama
+  address, map id, gateway TLS, certificate pin file names, sealing) so a cloud test player starts
+  aimed at its backend. Selection order is now flags > `CUVARA_*` environment > `backend.env` >
+  baked profile > loopback defaults; nothing changes when no profile is present. The profile can
+  only turn TLS and sealing on, and there is no accept-any-certificate mode. `PlayerBuilder` bakes
+  one with `-backendProfile <environment>` (fallback `BUILD_BACKEND_PROFILE`) from the `backend.*`
+  metadata of a `BuildConfig` overlay, and deletes the generated resource after the build. The
+  Nakama server key and transport key come only from the build-time variables
+  `CUVARA_BUILD_NAKAMA_KEY` and `CUVARA_BUILD_TRANSPORT_KEY`, never from git. New overlay
+  `BuildConfig/cloud-test.json` uses `.invalid` placeholder hosts that the baker refuses until
+  they are replaced. EditMode tests: `BackendCommandLineTests`, `BackendProfileTests`. Docs:
+  `docs/BACKEND-PROFILE.md`.
+
 - **Remote Addressables content build (ADR-34 decision 11).** `.github/workflows/30-content-build.yml`
   is a dispatch-only workflow. It builds remote Addressables content for one target (`new`, or `update`
   against the previous version's `addressables_content_state.bin`) through
