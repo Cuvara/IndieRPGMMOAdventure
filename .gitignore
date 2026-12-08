@@ -140,3 +140,7 @@ UnityEntitlementLicense.xml
 Packages/com.cuvara.dots/
 Packages/com.cuvara.netcode/
 Packages/com.cuvara.uitoolkit/
+
+# Backend profile baked during a player build (holds build-time keys; deleted after the build)
+/Assets/BuildScripts/BakedProfile/
+/Assets/BuildScripts/BakedProfile.meta
