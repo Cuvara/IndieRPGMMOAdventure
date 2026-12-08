@@ -6,6 +6,7 @@
         "Unity.Addressables",
         "Unity.ResourceManager",
         "NDC.Scripts.DI",
+        "NDC.Scripts.Session",
         "NDC.Scripts.Integration.Dots",
         "NDC.Scripts.Input",
         "Cuvara.DOTS.Runtime",

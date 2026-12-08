@@ -1,0 +1,88 @@
+{
+  "$schema": "../unity-build-workflows/schemas/unity-build-config.schema.json",
+  "projectName": "IndieRPGMMOAdventure",
+  "companyName": "Cuvara",
+  "bundleVersion": "0.5.0",
+  "productName": "IndieRPGMMOAdventure [CLOUD TEST]",
+  "buildNumberStrategy": "github_run_number",
+
+  "outputDirectory": "Builds/CloudTest",
+
+  "scenes": [
+    "Assets/Scenes/MainScene.unity"
+  ],
+
+  "scriptingBackend": "Mono",
+  "apiCompatibilityLevel": "NET_Standard_2_1",
+
+  "developmentBuild": true,
+  "allowDebugging": true,
+  "connectProfiler": true,
+  "deepProfiling": false,
+  "cleanBuildCache": false,
+
+  "runTests": true,
+
+  "addressables": {
+    "enabled": true,
+    "profile": "Default",
+    "buildRemoteCatalog": false
+  },
+
+  "android": {
+    "applicationId": "com.cuvara.indierpgmmo.cloudtest",
+    "buildAppBundle": false,
+    "minSdkVersion": 22,
+    "targetSdkVersion": 34,
+    "architecture": "ARM64",
+    "keystoreMode": "debug",
+    "symbolExport": "debugging"
+  },
+
+  "webgl": {
+    "compressionFormat": "Disabled",
+    "decompressionFallback": false,
+    "dataCaching": false,
+    "memorySize": 512,
+    "template": "Default",
+    "outputName": "WebGL_CloudTest"
+  },
+
+  "windows": {
+    "architecture": "x86_64",
+    "outputName": "IndieRPGMMOAdventure_CloudTest",
+    "compressOutput": false
+  },
+
+  "gates": {
+    "maxBuildSizeMB": 1000,
+    "warnBuildSizeIncreasePct": 20,
+    "failBuildSizeIncreasePct": 50,
+    "failOnWarnings": false,
+    "requiredValidationRules": [
+      "no_missing_scripts"
+    ]
+  },
+
+  "metadata": {
+    "repository": "https://github.com/Cuvara/IndieRPGMMOAdventure",
+    "team": "mobile",
+    "environment": "cloud-test",
+    "backend.profileName": "cloud-test",
+    "backend.gatewayHost": "gateway.cloud-test.invalid",
+    "backend.gatewayPort": "7777",
+    "backend.nakamaScheme": "https",
+    "backend.nakamaHost": "nakama.cloud-test.invalid",
+    "backend.nakamaPort": "443",
+    "backend.mapId": "map_01",
+    "backend.gatewayTls": "true",
+    "backend.gatewayTlsCertFile": "gateway.pem",
+    "backend.nakamaTlsCertFile": "nakama.pem",
+    "backend.sealed": "true"
+  },
+
+  "hooks": {
+    "preBuild": [],
+    "postBuild": []
+  }
+}
