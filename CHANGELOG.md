@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`cloud-test` overlay targets the cloud test VM.** `BuildConfig/cloud-test.json` now points at
+  `16.178.84.194` (gateway `8000/tcp` with TLS, Nakama `https` `7350`, sealed gameplay) instead of
+  `.invalid` placeholders. The pins `gateway.pem` and `nakama.pem` stay uncommitted.
+  `BackendProfileTests` now assert the overlay has no `.invalid` host and the expected scheme, TLS
+  and sealed values. `docs/BACKEND-PROFILE.md` explains where the pins come from (the VM's public
+  `tls.crt`, never `tls.key`), that the Nakama server key is injected through
+  `CUVARA_BUILD_NAKAMA_KEY`, and that a certificate rotation means re-injecting both pins.
+
 - **Baked backend profile.** A build can ship default backend settings (gateway and Nakama
   address, map id, gateway TLS, certificate pin file names, sealing) so a cloud test player starts
   aimed at its backend. Selection order is now flags > `CUVARA_*` environment > `backend.env` >

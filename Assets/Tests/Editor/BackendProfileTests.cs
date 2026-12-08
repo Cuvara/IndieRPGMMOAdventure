@@ -126,6 +126,30 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void CloudTestOverlay_TargetsTheRealHostWithTlsAndSealing()
+        {
+            string configRoot = Path.Combine(Application.dataPath, "../BuildConfig");
+            string baseJson = File.ReadAllText(Path.Combine(configRoot, "base.json"));
+            string overlayJson = File.ReadAllText(Path.Combine(configRoot, "cloud-test.json"));
+
+            var profile = BackendProfileBaker.Compose(baseJson, overlayJson, name => null);
+
+            Assert.That(profile.gatewayHost.TrimEnd('.'), Does.Not.EndWith(".invalid").IgnoreCase);
+            Assert.That(profile.nakamaHost.TrimEnd('.'), Does.Not.EndWith(".invalid").IgnoreCase);
+            Assert.That(profile.gatewayHost, Is.EqualTo("16.178.84.194"));
+            Assert.That(profile.nakamaHost, Is.EqualTo("16.178.84.194"));
+            Assert.That(profile.nakamaScheme, Is.EqualTo("https"));
+            Assert.That(profile.nakamaPort, Is.EqualTo(7350));
+            Assert.That(profile.gatewayPort, Is.EqualTo(8000));
+            Assert.That(profile.gatewayTls, Is.True);
+            Assert.That(profile.@sealed, Is.True);
+            Assert.That(profile.gatewayTlsCertFile, Is.EqualTo("gateway.pem"));
+            Assert.That(profile.nakamaTlsCertFile, Is.EqualTo("nakama.pem"));
+            Assert.That(profile.nakamaServerKey, Is.Null.Or.Empty, "server key must come from the environment, never the overlay");
+            Assert.That(profile.transportKey, Is.Null.Or.Empty, "transport key must come from the environment, never the overlay");
+        }
+
+        [Test]
         public void Parses_AllProfileFields_AndMapsToRuntimeNames()
         {
             const string json = "{\"profileName\":\"cloud\",\"gatewayHost\":\"gw\",\"gatewayPort\":443," +
