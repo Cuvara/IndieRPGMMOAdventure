@@ -16,6 +16,8 @@ using UnityEngine;
 /// Output goes to <c>&lt;BUILD_OUTPUT_DIR&gt;/&lt;target&gt;/</c> (default
 /// <c>build/&lt;target&gt;/</c>, relative to the working directory) so the
 /// toolkit's <c>Upload build artifact</c> step (path <c>build/</c>) collects it.
+/// Optional <c>-backendProfile &lt;environment&gt;</c> (fallback <c>BUILD_BACKEND_PROFILE</c>)
+/// bakes BuildConfig backend metadata for this player and removes it after building.
 /// </summary>
 public static class PlayerBuilder
 {
@@ -123,7 +125,22 @@ public static class PlayerBuilder
             extraScriptingDefines = extraDefines,
         };
 
-        BuildReport report = BuildPipeline.BuildPlayer(options);
+        // -backendProfile environment: bake backend defaults from BuildConfig for THIS build.
+        // The flag takes precedence over BUILD_BACKEND_PROFILE. Absent, nothing is baked.
+        string backendEnvironment = ReadArg("-backendProfile")
+            ?? Environment.GetEnvironmentVariable("BUILD_BACKEND_PROFILE");
+        bool bakeBackend = !string.IsNullOrEmpty(backendEnvironment);
+        BuildReport report;
+        try
+        {
+            if (bakeBackend) BackendProfileBaker.Bake(backendEnvironment);
+            report = BuildPipeline.BuildPlayer(options);
+        }
+        finally
+        {
+            // Also runs when baking/importing or BuildPlayer throws, so secrets do not linger.
+            if (bakeBackend) BackendProfileBaker.Cleanup();
+        }
         BuildSummary summary = report.summary;
 
         if (summary.result != BuildResult.Succeeded)
