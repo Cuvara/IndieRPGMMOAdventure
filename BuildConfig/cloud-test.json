@@ -78,7 +78,8 @@
     "backend.gatewayTls": "true",
     "backend.gatewayTlsCertFile": "gateway.pem",
     "backend.nakamaTlsCertFile": "nakama.pem",
-    "backend.sealed": "true"
+    "backend.sealed": "true",
+    "backend.expectedSglId": "sgl1-sha256:76940bea4dde2f61688823d5b1fa0333d298b3364f786f425eb87de757f896b5"
   },
 
   "hooks": {

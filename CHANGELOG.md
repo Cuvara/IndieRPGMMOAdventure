@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`cloud-test` profile pins the stack's SGL id.** `BuildConfig/cloud-test.json` sets `backend.expectedSglId`
+  to `sgl1-sha256:76940bea4dde2f61688823d5b1fa0333d298b3364f786f425eb87de757f896b5` (Shared.GameLogic
+  sgl-v0.10.0, which the cloud test VM now runs), so a cloud-test build fails early when the client pin
+  and the stack drift apart.
 - **`docs/SGL-PIN.md`, the customer guide to pinning the Shared.GameLogic of a release.** It explains
   why client and stack must compile the same SGL, where the package lives and how `SglIdentity.cs`
   is regenerated (`SglTools/sgl-identity.py --sgl-dir <package dir> --write`; the offline build refuses
