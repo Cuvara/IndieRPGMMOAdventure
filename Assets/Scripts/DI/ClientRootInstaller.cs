@@ -50,6 +50,12 @@ namespace Scripts.DI
                 GatewayUseTls = backend.GatewayTls,
                 GatewayTlsPinnedCertificate = args.GatewayPinnedCertificate,
                 RequireSealedSession = backend.Sealed,
+                // The Shared.GameLogic this player was compiled with, constant-folded from the
+                // pinned package. Advertising it in every join lets the game server refuse a
+                // build whose simulation differs (sgl_version_mismatch) instead of letting
+                // prediction drift. It is read here, never configured: a flag or an environment
+                // variable for it would let a client claim a version it was not built with.
+                SglId = global::Shared.GameLogic.SglIdentity.Id,
             };
 
             // Realtime gameplay is KCP/UDP only. The transport factory is passed explicitly so the

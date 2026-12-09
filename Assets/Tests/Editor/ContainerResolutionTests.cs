@@ -151,6 +151,17 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void NetworkSettings_AdvertiseTheSharedGameLogicTheClientWasCompiledWith()
+        {
+            // Resolved from the container ClientRootInstaller built, i.e. the settings the shipped
+            // NetworkClient reads, not a copy the test assembled.
+            var settings = this.root.Resolve<NetworkSettings>();
+
+            Assert.That(global::Shared.GameLogic.SglIdentity.Id, Is.Not.Empty, "the control: the pinned package has an id");
+            Assert.That(settings.SglId, Is.EqualTo(global::Shared.GameLogic.SglIdentity.Id));
+        }
+
+        [Test]
         public void EconomyRootServices_Resolve_WithTheirProductionImplementations()
         {
             Assert.That(this.root.Resolve<ICatalogSource>(), Is.SameAs(this.root.Resolve<GameServerCatalogSource>()));

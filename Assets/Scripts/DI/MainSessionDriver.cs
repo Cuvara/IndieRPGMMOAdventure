@@ -133,7 +133,7 @@ namespace Scripts.DI
                 $"{MainSessionFlow.Tag} session driver #{this.instanceId} start: disposed={this.disposed} " +
                 $"tokenCancelled={this.lifetime.IsCancellationRequested} clientState={this.client.State}");
 
-            this.Recovery = new SessionRecovery(this.RunFlowAsync);
+            this.Recovery = new SessionRecovery(this.RunFlowAsync, SessionFailureMapper.Describe);
             var view = this.statusView ?? SessionStatusOverlay.TryCreate();
             if (view != null)
             {
@@ -191,6 +191,11 @@ namespace Scripts.DI
                 Debug.Log,
                 Debug.LogError,
                 cancellationToken);
+
+            // Once per failed attempt, here rather than where the overlay is fed, because both the
+            // first run and every Retry end in this method. Names both ids; the overlay only says
+            // to update.
+            SessionFailureMapper.LogSglMismatch(flow.Error, Debug.LogError);
             return flow;
         }
 
@@ -238,8 +243,11 @@ namespace Scripts.DI
         {
             Debug.LogWarning($"{MainSessionFlow.Tag} Reconnect gave up: {exception?.Message}");
 
+            SessionFailureMapper.LogSglMismatch(exception, Debug.LogError);
+
             // After the Ended transition, so the cause shown is the exception's, not "reconnect exhausted".
-            this.Recovery.Ended(exception?.Message);
+            // Failed, not Ended(message): a refusal of this build is worded as "update" and offers no Retry.
+            this.Recovery.Failed(exception);
         }
 
         public void Dispose()
