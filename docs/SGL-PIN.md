@@ -20,8 +20,10 @@ hex characters). It is the `Id` constant in the package's `SglIdentity.cs`, a ha
 **In a customer project.** The SGL is an embedded Unity package inside your own client project,
 by default `Packages/com.rpgmmo.shared-gamelogic/`. The exporter `tools/sgl-template/export.sh` in
 rpg-mmo-server writes it, with `SglTools/` next to it (`SglTools/sgl-identity.py` is the id tool).
-You name the package folder (the SGL path) in the repository connection in StudioHub, and the
-platform builds that folder.
+You set the package folder (the SGL path) when the repository is connected, with the
+`sgl_path` field of the hosting-platform `connectRepository` request (default
+`Packages/com.rpgmmo.shared-gamelogic`). The platform builds that folder. StudioHub only displays the path on
+the **Deploy game logic** page.
 
 **In this reference client.** This client does not embed the package. It pins `com.rpgmmo.shared-gamelogic`
 by git URL in `Packages/manifest.json` and `Packages/packages-lock.json`, from the engine repository
@@ -80,8 +82,9 @@ SHA pin (contract example build `bld_03`):
 the package has no `name` in its `package.json` (contract example `bld_05`). A `null` pin means: no pin
 line for this build yet.
 
-**Where StudioHub shows it.** The Hub's **Deploy game logic** page lists the builds and the release
-history and shows the deployed release. As of StudioHub `origin/main` those pages show the game logic
+**Where StudioHub shows it.** The Hub's **Deploy game logic** page lists the builds. The **Game logic**
+section of the stack page shows the deployed release and its **Release history**. As of StudioHub
+`origin/main` these views show the game logic
 version, engine version, commit and content hash, but **not yet** the pin line or the SGL id. The Hub
 change that adds them is in progress and not merged. Until then read `client_pin.line` and `sgl_id` from
 the API: `GET /v0/tenants/<tenant>/builds/<build_id>` (for a release, read the build named by its `build_id`).
@@ -138,7 +141,7 @@ Messages (all start with `[SglIdentityBuildCheck] `):
 - Malformed id: `<key> is not a valid SGL id: '<value>'. Expected sgl1-sha256:<64 lowercase hex characters> (the value of Shared.GameLogic SglIdentity.Id, shown in StudioHub and in the game server /status sgl.id).`
 
 `BackendProfileBaker` validates the key but never bakes it into the player: the player compiles its own id
-in, and the gateway and game server compare it at join.
+in, and the game server compares it at join.
 
 ### 4.2 Join time: `sgl_id` and `sgl_version_mismatch`
 

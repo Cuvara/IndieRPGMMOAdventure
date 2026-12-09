@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pin, SHA pin, never a branch) and how to apply it to `manifest.json` and `packages-lock.json`, and
   the three id checks: build time (`backend.expectedSglId` / `-expectedSglId`), join time
   (`sgl_version_mismatch`, `GAMESERVER_REQUIRE_SGL_ID`, `GAMESERVER_SGL_MISMATCH`) and stack side
-  (`io.cuvara.sgl.id`, `/status` `sgl.*`), with a troubleshooting table. Linked from `README.md`.
+  (`io.cuvara.sgl.id`, `/status` `sgl.*`), with a troubleshooting table. Linked from `README.md` and `docs/BACKEND-PROFILE.md`.
 
 - **Build-time Shared.GameLogic id gate.** `SglIdentityBuildCheck` fails a build whose compiled-in
   `SglIdentity.Id` differs from the id the target stack runs, instead of shipping a player that
