@@ -159,6 +159,8 @@ through `PlayerBuilder.ResolveBackendEnvironment`.
 **and** `Packages/packages-lock.json` to the pin line of the stack release shown in StudioHub (see
 "Package pins" in `CLAUDE.md`: only the lock resolves). If the build targets a different stack on
 purpose, update `backend.expectedSglId` in the profile, or pass the right `-expectedSglId`.
+Where the pin line comes from, its tag and SHA forms, and the join-time and stack-side checks
+behind the same id: [SGL-PIN.md](SGL-PIN.md).
 
 **`cloud-test` leaves the key out on purpose.** `BuildConfig/cloud-test.json` has no
 `backend.expectedSglId` until the cloud VM's game server reports `sgl.id` in `/status` and that
