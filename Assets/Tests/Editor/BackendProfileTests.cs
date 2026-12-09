@@ -112,6 +112,59 @@ namespace Tests.Editor
             StringAssert.Contains("backend.nakamaScheme must be http or https", error.Message);
         }
 
+        private static readonly string SomeSglId = "sgl1-sha256:" + new string('c', 64);
+
+        [Test]
+        public void Compose_AcceptsExpectedSglId_WithoutBakingItIntoTheProfile()
+        {
+            string overlayJson = "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\",\"backend.expectedSglId\":\"" + SomeSglId + "\"}}";
+
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", overlayJson, name => null);
+
+            Assert.That(profile.gatewayHost, Is.EqualTo("gateway.example.com"));
+            Assert.That(JsonUtility.ToJson(profile), Does.Not.Contain("sgl").IgnoreCase,
+                "the expected id is a build input; the runtime profile must not carry it");
+            Assert.That(BackendProfileBaker.ExpectedSglId("{\"metadata\":{}}", overlayJson), Is.EqualTo(SomeSglId));
+        }
+
+        [Test]
+        public void Compose_ExpectedSglIdInBase_IsAccepted_AndEmptyMeansAbsent()
+        {
+            string baseJson = "{\"metadata\":{\"backend.expectedSglId\":\"" + SomeSglId + "\"}}";
+            const string overlayJson = "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\",\"backend.expectedSglId\":\"\"}}";
+
+            Assert.DoesNotThrow(() => BackendProfileBaker.Compose(baseJson, overlayJson, name => null));
+            Assert.That(BackendProfileBaker.ExpectedSglId(baseJson, overlayJson), Is.Null);
+        }
+
+        [TestCase("sgl1-sha256:abc")]
+        [TestCase("SGL1-SHA256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
+        [TestCase("sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
+        public void Compose_RejectsMalformedExpectedSglId(string value)
+        {
+            string overlayJson = "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\",\"backend.expectedSglId\":\"" + value + "\"}}";
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", overlayJson, name => null));
+            StringAssert.Contains("backend.expectedSglId", error.Message);
+        }
+
+        [Test]
+        public void ShippedProfiles_StillCompose_AndTheExpectedSglIdKeyIsReadable()
+        {
+            string configRoot = Path.Combine(Application.dataPath, "../BuildConfig");
+            string baseJson = File.ReadAllText(Path.Combine(configRoot, "base.json"));
+            foreach (string environment in new[] { "cloud-test", "development", "staging", "production" })
+            {
+                string path = Path.Combine(configRoot, environment + ".json");
+                if (!File.Exists(path)) continue;
+                string overlayJson = File.ReadAllText(path);
+                // Only cloud-test carries backend.* today; the others are not bakeable profiles.
+                if (environment == "cloud-test")
+                    Assert.DoesNotThrow(() => BackendProfileBaker.Compose(baseJson, overlayJson, name => null), environment);
+                Assert.DoesNotThrow(() => BackendProfileBaker.ExpectedSglId(baseJson, overlayJson), environment);
+            }
+        }
+
         [Test]
         public void Compose_OverlayValuesWinOverBase()
         {

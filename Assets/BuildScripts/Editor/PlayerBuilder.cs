@@ -70,6 +70,10 @@ public static class PlayerBuilder
 
         scenes = ApplyBootSceneOverride(scenes, ReadArg("-bootScene"));
 
+        // Same reason, and not behind CUVARA_DOTS: a player compiled against a Shared.GameLogic
+        // the target stack does not run fails every join with a version mismatch.
+        SglIdentityBuildCheck.Run(ResolveBackendEnvironment());
+
 #if CUVARA_DOTS
         // Before the expensive part: a view library with a missing or mismatched key is a
         // player whose entities never appear, and the message should not wait for a full build.
@@ -127,8 +131,7 @@ public static class PlayerBuilder
 
         // -backendProfile environment: bake backend defaults from BuildConfig for THIS build.
         // The flag takes precedence over BUILD_BACKEND_PROFILE. Absent, nothing is baked.
-        string backendEnvironment = ReadArg("-backendProfile")
-            ?? Environment.GetEnvironmentVariable("BUILD_BACKEND_PROFILE");
+        string backendEnvironment = ResolveBackendEnvironment();
         bool bakeBackend = !string.IsNullOrEmpty(backendEnvironment);
         BuildReport report;
         try
@@ -274,6 +277,11 @@ public static class PlayerBuilder
                   $"(was index {index}).");
         return reordered;
     }
+
+    /// <summary>The BuildConfig environment to bake and gate on: <c>-backendProfile</c>, else
+    /// <c>BUILD_BACKEND_PROFILE</c>, else <c>null</c>.</summary>
+    internal static string ResolveBackendEnvironment() =>
+        ReadArg("-backendProfile") ?? Environment.GetEnvironmentVariable("BUILD_BACKEND_PROFILE");
 
     /// <summary>Reads <c>&lt;flag&gt; &lt;value&gt;</c> off the Editor's command line; null when absent.</summary>
     /// <remarks>
