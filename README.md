@@ -186,3 +186,4 @@ gh run download <RUN_ID> --repo Cuvara/IndieRPGMMOAdventure
 | [unity-build-workflows/docs/GITHUB\_ACTIONS\_BUILD\_RUNBOOK.md](unity-build-workflows/docs/GITHUB_ACTIONS_BUILD_RUNBOOK.md) | Operational runbook — triggering builds, reading logs, artifacts, common errors |
 | [unity-build-workflows/docs/SELF\_HOSTED\_MACOS\_RUNNER.md](unity-build-workflows/docs/SELF_HOSTED_MACOS_RUNNER.md) | Provisioning a `macos-unity-xcode` self-hosted runner for iOS builds (Xcode, Unity iOS module, activation) |
 | [unity-build-workflows/README.md](unity-build-workflows/README.md) | CI toolkit — architecture, workflows, image variants |
+| [docs/SGL-PIN.md](docs/SGL-PIN.md) | Shared.GameLogic pin per release — `client_pin` line (tag or SHA), `SglIdentity.cs`, and the build-time, join-time and stack-side id checks |

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`docs/SGL-PIN.md`, the customer guide to pinning the Shared.GameLogic of a release.** It explains
+  why client and stack must compile the same SGL, where the package lives and how `SglIdentity.cs`
+  is regenerated (`SglTools/sgl-identity.py --sgl-dir <package dir> --write`; the offline build refuses
+  a stale one with `SGL_ID_STALE`), the `Build.client_pin` pin line of hosting-platform API 0.4.0 (tag
+  pin, SHA pin, never a branch) and how to apply it to `manifest.json` and `packages-lock.json`, and
+  the three id checks: build time (`backend.expectedSglId` / `-expectedSglId`), join time
+  (`sgl_version_mismatch`, `GAMESERVER_REQUIRE_SGL_ID`, `GAMESERVER_SGL_MISMATCH`) and stack side
+  (`io.cuvara.sgl.id`, `/status` `sgl.*`), with a troubleshooting table. Linked from `README.md`.
+
 - **Build-time Shared.GameLogic id gate.** `SglIdentityBuildCheck` fails a build whose compiled-in
   `SglIdentity.Id` differs from the id the target stack runs, instead of shipping a player that
   every join refuses with `sgl_version_mismatch`. The expected id comes from
