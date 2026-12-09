@@ -149,6 +149,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.rpgmmo.shared-gamelogic` sgl-v0.9.0 → sgl-v0.10.0**. Manifest and lock both move; the lock is what resolves. sgl-v0.10.0 is additive (a new `EngineHooks` namespace only) and changes nothing the client calls.
 - **`com.cuvara.netcode` v0.52.0 → v0.53.0**. Manifest and lock both move; the lock is what resolves.
   v0.53.0 puts `sgl_id` in the join handshake (`NetworkSettings.SglId`) and names the server's
   `sgl_version_mismatch` refusal (`NetworkException.IsSglVersionMismatch`, `ClientSglId`,
