@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The client advertises the Shared.GameLogic it was built with, and tells the player to update
+  when the server refuses it.** `ClientRootInstaller` sets `NetworkSettings.SglId` to
+  `Shared.GameLogic.SglIdentity.Id`, so every join carries the id of the simulation code this player
+  was compiled with and cannot claim another. A game server that checks it refuses a different build
+  with `sgl_version_mismatch`; the overlay then reads "Your game version is out of date. Please
+  update your client." and offers no Retry (asking again can never succeed, and Netcode does not
+  retry it either). The mapping lives in `SessionFailureMapper` (`NDC.Scripts.DI`), which
+  `SessionRecovery` takes as a delegate, so `NDC.Scripts.Session` keeps zero references. It also
+  unwraps a reconnect that ended on the refusal. Both ids are logged once, at error level, as
+  `[DOTSNet] SGL version mismatch: client=<id> server=<id>`; no existing `[DOTSNet]` marker line
+  changes. EditMode tests: `SessionFailureMapperTests`, and
+  `ContainerResolutionTests.NetworkSettings_AdvertiseTheSharedGameLogicTheClientWasCompiledWith`.
+  `docs/SESSION-RECOVERY.md` does not describe the mapping yet.
+
 - **`cloud-test` overlay targets the cloud test VM.** `BuildConfig/cloud-test.json` now points at
   `16.178.84.194` (gateway `8000/tcp` with TLS, Nakama `https` `7350`, sealed gameplay) instead of
   `.invalid` placeholders. The pins `gateway.pem` and `nakama.pem` stay uncommitted.
@@ -112,6 +126,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The scene is not in the build settings.
 
 ### Changed
+
+- **`com.cuvara.netcode` v0.52.0 → v0.53.0**. Manifest and lock both move; the lock is what resolves.
+  v0.53.0 puts `sgl_id` in the join handshake (`NetworkSettings.SglId`) and names the server's
+  `sgl_version_mismatch` refusal (`NetworkException.IsSglVersionMismatch`, `ClientSglId`,
+  `ServerSglId`; never retried). The wire protocol version is unchanged, and an empty `SglId` sends
+  the same bytes as v0.52.0. The DOTS Sample copy is re-synced to the new tag.
+
+- **`com.rpgmmo.shared-gamelogic` sgl-v0.8.0 → sgl-v0.9.0**. Manifest and lock both move. sgl-v0.9.0
+  adds `SglIdentity` (`Id`, `Version`), the content id of the Shared.GameLogic sources; golden
+  vectors are unchanged.
 
 - **`com.cuvara.dots` v0.34.0 → v0.35.0**. Manifest and lock both move; the lock is what resolves.
   v0.35.0 removes the package's managed components and makes the `*Reference` types structs. The

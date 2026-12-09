@@ -22,13 +22,22 @@ namespace Scripts.Session
     public sealed class SessionRecovery
     {
         private readonly Func<CancellationToken, Task<MainSessionFlow>> startFlow;
+        private readonly Func<Exception, SessionFailure> describeFailure;
         private bool retrying;
         private bool wasInWorld;
 
         /// <param name="startFlow">Runs a new <see cref="MainSessionFlow"/> to completion and returns it.</param>
-        public SessionRecovery(Func<CancellationToken, Task<MainSessionFlow>> startFlow)
+        /// <param name="describeFailure">
+        /// Turns a failure into the text the player sees and whether Retry may be offered; null
+        /// shows the exception's own message and always allows Retry. The owner supplies it
+        /// because only it knows the networking types this assembly deliberately does not.
+        /// </param>
+        public SessionRecovery(
+            Func<CancellationToken, Task<MainSessionFlow>> startFlow,
+            Func<Exception, SessionFailure> describeFailure = null)
         {
             this.startFlow = startFlow ?? throw new ArgumentNullException(nameof(startFlow));
+            this.describeFailure = describeFailure;
         }
 
         public SessionStatus Status { get; private set; } = SessionStatus.Active;
@@ -70,8 +79,28 @@ namespace Scripts.Session
         /// The session ended with nothing trying to bring it back: a kick, a protocol mismatch,
         /// or an exhausted reconnect. <paramref name="cause"/> is shown to the player as is.
         /// </summary>
-        public void Ended(string cause) =>
-            this.Set(new SessionStatus(SessionStatusKind.Ended, cause, canRetry: !this.retrying));
+        public void Ended(string cause) => this.Ended(cause, retryable: true);
+
+        /// <summary>
+        /// Ends the session with a cause and says whether Retry may be offered. A failure that
+        /// asking again cannot fix (a client build the server refuses) passes
+        /// <paramref name="retryable"/> false, so the overlay does not offer a button that only
+        /// repeats the refusal. Retry is also never offered while a retry is already running.
+        /// </summary>
+        public void Ended(string cause, bool retryable) =>
+            this.Set(new SessionStatus(SessionStatusKind.Ended, cause, canRetry: retryable && !this.retrying));
+
+        /// <summary>
+        /// Ends the session because of <paramref name="exception"/>, worded and gated for Retry
+        /// by the mapping given at construction (the exception's own message when there is none).
+        /// </summary>
+        public void Failed(Exception exception)
+        {
+            var failure = this.describeFailure != null && exception != null
+                ? this.describeFailure(exception)
+                : new SessionFailure(exception?.Message, true);
+            this.Ended(failure.Message, failure.CanRetry);
+        }
 
         /// <summary>
         /// Folds the outcome of a <see cref="MainSessionFlow"/> in: a failure ends the session
@@ -84,7 +113,7 @@ namespace Scripts.Session
             switch (flow.CurrentPhase)
             {
                 case MainSessionFlow.Phase.Failed:
-                    this.Ended(flow.Error?.Message);
+                    this.Failed(flow.Error);
                     break;
                 case MainSessionFlow.Phase.InWorld:
                     this.InWorld();
@@ -117,7 +146,7 @@ namespace Scripts.Session
             catch (Exception exception)
             {
                 this.retrying = false;
-                this.Ended(exception.Message);
+                this.Failed(exception);
             }
             finally
             {
