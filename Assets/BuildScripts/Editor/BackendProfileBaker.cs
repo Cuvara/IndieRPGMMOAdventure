@@ -78,12 +78,51 @@ public static class BackendProfileBaker
                 case "backend.sealed":
                     target[pair.Key] = pair.Value;
                     break;
+                case SglIdentityBuildCheck.ExpectedIdKey:
+                    // A build input, not a player setting: validated here so a malformed id fails
+                    // Compose and Bake as well as the build gate, and never reaches BackendProfile.
+                    // Empty is allowed and means "no check"; it still overrides a base value.
+                    SglIdentityBuildCheck.ValidateExpectedId(pair.Key, pair.Value);
+                    target[pair.Key] = pair.Value;
+                    break;
                 default:
                     if (pair.Key.StartsWith("backend.", StringComparison.Ordinal))
                         throw new InvalidOperationException("Unknown backend metadata key: " + pair.Key);
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The <c>backend.expectedSglId</c> of the merged metadata (overlay wins over base), or
+    /// <c>null</c> when the key is absent or empty. Throws <see cref="InvalidOperationException"/>
+    /// naming the key when a non-empty value is not a well-formed SGL id. Pure: no file or
+    /// environment access.
+    /// </summary>
+    /// <remarks>
+    /// The id is deliberately not part of <see cref="BackendProfile"/>. The player already
+    /// compiles <c>SglIdentity.Id</c> in and the gateway and game server compare it at join; the
+    /// expected id is only an input to the build-time gate (<see cref="SglIdentityBuildCheck"/>),
+    /// so baking it would ship a value no runtime code reads.
+    /// </remarks>
+    public static string ExpectedSglId(string baseJson, string overlayJson)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(baseJson)) Merge(values, BackendProfile.ReadFlatObject(baseJson, "metadata"));
+        if (!string.IsNullOrWhiteSpace(overlayJson)) Merge(values, BackendProfile.ReadFlatObject(overlayJson, "metadata"));
+        return values.TryGetValue(SglIdentityBuildCheck.ExpectedIdKey, out string id) && !string.IsNullOrEmpty(id)
+            ? id
+            : null;
+    }
+
+    /// <summary>Rejects an environment selector that is not a plain name; it is never a path.</summary>
+    internal static void ValidateEnvironmentName(string environment)
+    {
+        // Keep the selector inside BuildConfig; it is a name, never a filesystem path.
+        if (string.IsNullOrWhiteSpace(environment) ||
+            environment.Any(c => !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
+                                 !(c >= '0' && c <= '9') && c != '-' && c != '_'))
+            throw new InvalidOperationException("Backend profile environment must contain only letters, digits, '-' or '_'.");
     }
 
     private static string Host(string key, string value)
@@ -114,11 +153,7 @@ public static class BackendProfileBaker
     /// <summary>Imports the selected BuildConfig environment as a temporary player resource.</summary>
     public static void Bake(string environment)
     {
-        // Keep the selector inside BuildConfig; it is a name, never a filesystem path.
-        if (string.IsNullOrWhiteSpace(environment) ||
-            environment.Any(c => !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
-                                 !(c >= '0' && c <= '9') && c != '-' && c != '_'))
-            throw new InvalidOperationException("Backend profile environment must contain only letters, digits, '-' or '_'.");
+        ValidateEnvironmentName(environment);
 
         string configRoot = Path.Combine(Application.dataPath, "../BuildConfig");
         string baseJson = File.ReadAllText(Path.Combine(configRoot, "base.json"));

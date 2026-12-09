@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`docs/SGL-PIN.md`, the customer guide to pinning the Shared.GameLogic of a release.** It explains
+  why client and stack must compile the same SGL, where the package lives and how `SglIdentity.cs`
+  is regenerated (`SglTools/sgl-identity.py --sgl-dir <package dir> --write`; the offline build refuses
+  a stale one with `SGL_ID_STALE`), the `Build.client_pin` pin line of hosting-platform API 0.4.0 (tag
+  pin, SHA pin, never a branch) and how to apply it to `manifest.json` and `packages-lock.json`, and
+  the three id checks: build time (`backend.expectedSglId` / `-expectedSglId`), join time
+  (`sgl_version_mismatch`, `GAMESERVER_REQUIRE_SGL_ID`, `GAMESERVER_SGL_MISMATCH`) and stack side
+  (`io.cuvara.sgl.id`, `/status` `sgl.*`), with a troubleshooting table. Linked from `README.md` and `docs/BACKEND-PROFILE.md`.
+
+- **Build-time Shared.GameLogic id gate.** `SglIdentityBuildCheck` fails a build whose compiled-in
+  `SglIdentity.Id` differs from the id the target stack runs, instead of shipping a player that
+  every join refuses with `sgl_version_mismatch`. The expected id comes from
+  `backend.expectedSglId` in the selected `BuildConfig` profile (`sgl1-sha256:` + 64 lowercase hex;
+  empty or absent skips with one log line) or from `-expectedSglId <id>`, which wins and lets CI
+  pass the stack's id without editing JSON. `PlayerBuilder` runs it before `BuildPlayer`, and
+  `IPreprocessBuildWithReport` covers other build paths. A mismatch or malformed id throws
+  `BuildFailedException` naming both ids, the profile file, `SglIdentity.Version` and the fix
+  (move the `com.rpgmmo.shared-gamelogic` pin in manifest and lock to the stack release's pin
+  line). `BackendProfileBaker` accepts and validates the key but does not bake it. `cloud-test`
+  leaves the key out until the VM's game server reports `sgl.id` in `/status`. EditMode tests:
+  `SglIdentityBuildCheckTests`, `BackendProfileTests`. See `docs/BACKEND-PROFILE.md`.
+
 - **The client advertises the Shared.GameLogic it was built with, and tells the player to update
   when the server refuses it.** `ClientRootInstaller` sets `NetworkSettings.SglId` to
   `Shared.GameLogic.SglIdentity.Id`, so every join carries the id of the simulation code this player

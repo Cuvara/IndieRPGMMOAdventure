@@ -60,7 +60,8 @@ folder afterwards, in a `finally` block, so it is removed even when the build fa
 file is never committed.
 
 The baker logs the names of the fields it set and whether each key was supplied, never values.
-It rejects unknown `backend.*` keys, a non-`http`/`https` scheme, ports outside 1..65535 and
+It accepts `backend.expectedSglId` as a build input only (see "Build-time SGL id gate"). It
+rejects other unknown `backend.*` keys, a non-`http`/`https` scheme, ports outside 1..65535 and
 unparseable booleans.
 
 ### Secrets
@@ -115,6 +116,56 @@ CUVARA_BUILD_NAKAMA_KEY=<from secret> Unity.exe -quit -batchmode -nographics \
 When the VM certificate rotates (`RUNBOOK-CLOUD-VM.md` section 13, step 6), re-inject **both**
 pins: replace `gateway.pem` and `nakama.pem` on every device. A player holding the old pin
 refuses the new certificate, by design.
+
+## Build-time SGL id gate (`backend.expectedSglId`)
+
+A player compiled against a Shared.GameLogic (SGL) that the target stack does not run builds fine
+and then fails every join with `sgl_version_mismatch`. `SglIdentityBuildCheck` moves that failure
+to build time: it compares the id this build compiles in (`Shared.GameLogic.SglIdentity.Id`) with
+the id the stack runs.
+
+| Input | Where | Notes |
+|---|---|---|
+| `backend.expectedSglId` | `metadata` of a `BuildConfig` overlay (merged over `base.json`) | Optional. Format `sgl1-sha256:` plus 64 lowercase hex characters. Empty or absent means no check. |
+| `-expectedSglId <id>` | Unity command line | Overrides the profile key, so CI can pass the target stack's id without editing JSON. Same format. |
+
+The flag wins over the profile key. The profile is selected the same way as for baking:
+`-backendProfile <environment>`, else `BUILD_BACKEND_PROFILE`.
+
+**Not baked into the runtime profile.** `BackendProfileBaker` accepts and validates the key (so an
+unknown-key error does not fire and a malformed id fails `Compose` and `Bake` too), but it never
+reaches `BackendProfile`. The player already compiles its own `SglIdentity.Id` in and the gateway
+and game server compare it at join. The expected id is only an input to the build gate, so baking
+it would ship a value no runtime code reads.
+
+**When it runs.** `PlayerBuilder.Build` calls `SglIdentityBuildCheck.Run` before
+`BuildPipeline.BuildPlayer`, so the message precedes the expensive part. The same class implements
+`IPreprocessBuildWithReport`, which covers builds started any other way. Both resolve the profile
+through `PlayerBuilder.ResolveBackendEnvironment`.
+
+**Outcomes.**
+
+- **Skip.** No `-expectedSglId`, and either no profile is selected or the key is empty or absent.
+  One log line, for example `[SglIdentityBuildCheck] skipped: backend.expectedSglId is not set for
+  build profile 'cloud-test' (BuildConfig/cloud-test.json merged over BuildConfig/base.json).`
+  The build goes on.
+- **Match.** One log line naming `SglIdentity.Id` and the `Shared.GameLogic` version.
+- **Malformed id** (flag or profile key): `BuildFailedException` naming the key and the expected
+  shape.
+- **Mismatch:** `BuildFailedException` that names the expected id and where it came from (the
+  flag, or the key and the profile file), the actual id with `SglIdentity.Version`, and the fix.
+
+**Fix for a mismatch.** Move the `com.rpgmmo.shared-gamelogic` pin in `Packages/manifest.json`
+**and** `Packages/packages-lock.json` to the pin line of the stack release shown in StudioHub (see
+"Package pins" in `CLAUDE.md`: only the lock resolves). If the build targets a different stack on
+purpose, update `backend.expectedSglId` in the profile, or pass the right `-expectedSglId`.
+Where the pin line comes from, its tag and SHA forms, and the join-time and stack-side checks
+behind the same id: [SGL-PIN.md](SGL-PIN.md).
+
+**`cloud-test` leaves the key out on purpose.** `BuildConfig/cloud-test.json` has no
+`backend.expectedSglId` until the cloud VM's game server reports `sgl.id` in `/status` and that
+value equals the pinned `SglIdentity.Id`. Until then a gate would compare against a value nobody
+verified. CI can still pass `-expectedSglId` for a known stack.
 
 ## Certificate pins
 
