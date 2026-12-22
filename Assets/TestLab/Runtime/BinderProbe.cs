@@ -85,6 +85,13 @@ namespace TestLab
 
         private WorldViewBinder Resolve(double now)
         {
+            // A missing field is permanent: never reach the scene lookup or GetValue with it.
+            if (this.bridgeType != null && this.binderField == null)
+            {
+                this.SetUnavailable("DotsWorldBridge has no WorldViewBinder field", true);
+                return null;
+            }
+
             if (this.bridge == null)
             {
                 // A scene without the bridge, or one not installed yet: look again once a second.
