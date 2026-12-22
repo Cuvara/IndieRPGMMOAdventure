@@ -961,6 +961,7 @@ namespace TestLab
                 .Append(",\"client_index\":").Append(this.plan.client_index)
                 .Append(",\"outcome\":").Append(Quote(outcome))
                 .Append(",\"error\":").Append(Quote(this.error))
+                .Append(",\"render_clock_unavailable\":").Append(Quote(this.binderProbe.RenderClockUnavailable))
                 .Append(",\"user_id\":").Append(Quote(this.userId.Resolve(this.client?.UserId)))
                 .Append(",\"in_world_at\":").Append(Num(this.inWorldAt))
                 .Append(",\"start_realtime\":").Append(Num(this.startRealtime))

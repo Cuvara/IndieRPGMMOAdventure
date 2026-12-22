@@ -266,6 +266,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **TestLab BinderProbe now resolves `DotsWorldBridge` from its compiled type.** The old
+  `NDC.Scripts.DI` assembly-qualified lookup stopped finding the bridge after it moved to
+  `NDC.Scripts.Integration.Dots`, so the render tick fell back to the ECS clock. The probe now
+  emits one unavailable warning, records `render_clock_unavailable` in `summary.json`, and has an
+  EditMode guard for the private `WorldViewBinder` field.
+
 - **A batchmode open no longer leaves Editor-written `.meta` files behind.** The seven
   `Assets/UI/PenpotTest/Art/*.png.meta` files are committed as the Unity 6000.6.7f1 texture importer writes
   them, so opening the project leaves the working tree clean for them and the Unity MCP package's recompile
