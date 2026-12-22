@@ -22,7 +22,7 @@
       "hash": "1807fae6746dae131d3ec075378f224e1f494024"
     },
     "com.cuvara.netcode": {
-      "version": "https://github.com/Cuvara/Netcode.git#v0.53.0",
+      "version": "https://github.com/Cuvara/Netcode.git#v0.54.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -31,7 +31,7 @@
         "com.unity.modules.unitywebrequest": "1.0.0",
         "com.unity.modules.physics": "1.0.0"
       },
-      "hash": "07b50e313b7b9f5855176bfa7f2b0e73ba014e74"
+      "hash": "483e626b36a7bbe9195faaa23e3531c762015d3a"
     },
     "com.cuvara.uitoolkit": {
       "version": "https://github.com/Cuvara/UIToolkit.git#v0.10.0",
@@ -168,11 +168,11 @@
       "url": "https://package.openupm.com"
     },
     "com.rpgmmo.shared-gamelogic": {
-      "version": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.10.0",
+      "version": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.11.0",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "eea53a7bde6d8b1fbe11f740ed1de73c9c645d92"
+      "hash": "0ea3ddfa03ed09a55b69524fb26c521f7c2d013e"
     },
     "com.unity.addressables": {
       "version": "2.11.2",
