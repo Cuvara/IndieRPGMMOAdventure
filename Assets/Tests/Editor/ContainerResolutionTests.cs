@@ -162,6 +162,15 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void NetworkSettings_AdvertiseTheEngineContractTheClientWasCompiledWith()
+        {
+            var settings = this.root.Resolve<NetworkSettings>();
+
+            Assert.That(global::Shared.GameLogic.SglIdentity.EngineContract, Is.Not.Empty, "the control: the pinned package has an engine contract");
+            Assert.That(settings.EngineContract, Is.EqualTo(global::Shared.GameLogic.SglIdentity.EngineContract));
+        }
+
+        [Test]
         public void EconomyRootServices_Resolve_WithTheirProductionImplementations()
         {
             Assert.That(this.root.Resolve<ICatalogSource>(), Is.SameAs(this.root.Resolve<GameServerCatalogSource>()));
