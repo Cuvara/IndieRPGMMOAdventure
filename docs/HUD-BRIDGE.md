@@ -21,7 +21,7 @@ LocalTransform     ─┘   (SimulationGroup)  (singleton)  (PresentationGroup) 
 
 Every arrow is one-way and each layer knows only the one below it. ECS code never touches a
 `VisualElement` (the contract in `docs/UI-ARCHITECTURE.md`); the View binds the ViewModel
-with the uitoolkit package's MVVM bindings (`Documentation~/MVVM.md`, 0.12), and the whole shape is the
+with the uitoolkit package's MVVM bindings (`Documentation~/MVVM.md`), and the whole shape is the
 package's `Samples~/EcsHud` productionized against the real netcode world.
 
 ## What is actually bridged

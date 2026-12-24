@@ -45,7 +45,7 @@ network calls, no ECS queries, no state mutation, no domain rules.
 backgrounds, states, shared component and theme styles. Prefer reusable classes over
 duplicated blocks. No logic of any kind.
 
-**View** — the adapter between UI Toolkit and the ViewModel (MVVM, com.cuvara.uitoolkit 0.12,
+**View** — the adapter between UI Toolkit and the ViewModel (MVVM, com.cuvara.uitoolkit,
 `Documentation~/MVVM.md`). It derives `BaseBindableView<TViewModel>`, knows `VisualElement`,
 `Button`, `Label`, `ListView`, the UXML structure and the USS classes, and declares its
 bindings once in `OnBind(vm, b)`: `b.Text`, `b.Visible`, `b.OneWay` (with converters for UI
@@ -62,6 +62,10 @@ hosted outside the navigator derives `BindableViewModel` and its host calls `vie
 It must **not** depend on `UIDocument`, `VisualElement`, `Button`, `Label`, UXML or USS, and it
 has no reference to its view. Never inject a `UIDocument` into a ViewModel; that type belongs
 to the View boundary.
+
+The client pins `com.cuvara.uitoolkit` v0.14.0, which adds the opt-in `[ObservableProperty]` /
+`[UICommand]` source generator. The client's ViewModels do not use it: their properties and
+commands are hand-written.
 
 **Service** — application and gameplay logic. Knows nothing about UI Toolkit. May talk to
 ECS, repositories, the network layer and persistence.

@@ -125,7 +125,7 @@ list), and `Changed` announces it on the next `Pump()`.
 
 The screen is a UI Toolkit modal:
 
-- `ShopViewModel` (`BaseScreenViewModel<string>`, model = vendor id; MVVM, com.cuvara.uitoolkit 0.12) lists
+- `ShopViewModel` (`BaseScreenViewModel<string>`, model = vendor id; MVVM, com.cuvara.uitoolkit) lists
   the vendor once in `OnInitializeAsync`, fills `Offers` with their localized cost and give amounts and `Bag`
   with bag items that have a catalog `sell_value` (both `BindableList<ShopRow>`), and shows the last refusal
   in `Error`. Its `Buy` / `Sell` commands send intents by id only; it re-renders on inventory and resource

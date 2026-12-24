@@ -8,7 +8,7 @@ namespace Scripts.UI.Shop
     /// close button to <see cref="ShopViewModel"/>. The ONLY shop layer that knows UI Toolkit.
     /// </summary>
     /// <remarks>
-    /// MVVM (com.cuvara.uitoolkit 0.12, <c>Documentation~/MVVM.md</c>): the navigator binds
+    /// MVVM (com.cuvara.uitoolkit, <c>Documentation~/MVVM.md</c>): the navigator binds
     /// this view before the ViewModel loads, and unbinds it when the screen closes, which also
     /// disposes every row view (and with it the icon listeners each row holds).
     /// </remarks>

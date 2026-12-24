@@ -161,6 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.uitoolkit` v0.13.0 -> v0.14.0.** Manifest and lock both move; the lock is what resolves. v0.14.0 adds the opt-in `[ObservableProperty]` / `[UICommand]` source generator (shipped as an analyzer DLL; the LoadingFlow sample uses it); its dependencies are unchanged. The client does not adopt the generator, so no client code change. The `0.12` version mentions in UI doc comments and docs are dropped.
 - **`com.cuvara.uitoolkit` v0.12.0 -> v0.13.0.** Manifest and lock both move; the lock is what resolves. v0.13.0 removes the MVP presenter bases (`BaseUIToolkit*Presenter*`, the presenter item adapters) and renames `IUIToolkitScreenPresenter` to `IUIToolkitScreen`; the client already uses MVVM, so no client code change was needed. Docs: MVP guidance is removed from `docs/UI-ARCHITECTURE.md` and `docs/SESSION-RECOVERY.md`, and two test comments name the ViewModel.
 
 - **`com.cuvara.netcode` v0.53.0 -> v0.54.0**, DOTS Sample recopied from the tag (`.sample-source` updated; no sample
