@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="SecureAccount.uss" />
+    <ui:VisualElement class="secure-account-scrim">
+        <ui:VisualElement class="secure-account-panel">
+            <ui:Label text="Secure your account" class="secure-account-title" />
+            <ui:Label text="Link an email and password so you can recover this character on another device or after reinstalling." class="secure-account-caption" />
+            <ui:Label name="status" class="secure-account-status" />
+            <ui:TextField name="email" label="Email" class="secure-account-field" />
+            <ui:TextField name="password" label="Password" password="true" class="secure-account-field" />
+            <ui:Button name="link" text="Link email" class="secure-account-button secure-account-button--primary" />
+            <ui:Label name="busy" text="Please wait..." class="secure-account-busy" />
+            <ui:Label name="error" class="secure-account-error" />
+            <ui:Button name="close" text="Close" class="secure-account-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

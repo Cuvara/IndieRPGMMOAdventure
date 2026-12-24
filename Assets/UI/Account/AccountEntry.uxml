@@ -1,0 +1,6 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="AccountEntry.uss" />
+    <ui:VisualElement picking-mode="Ignore" class="account-entry-layer">
+        <ui:Button name="open" text="Secure account" class="account-entry-button" />
+    </ui:VisualElement>
+</ui:UXML>
