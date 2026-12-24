@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Social client wiring (chat, friends, guild, matchmaking).** The root scope registers
+  `SocialService` (owns the Netcode `NakamaSocialClient` per login generation, reconnects on a new
+  login), `SharedChatFilter` and `MatchEnterWorldBridge`; `MainSceneScope` registers the chat,
+  friends and guild screens, transient `IChatService`/`IFriendsService`/`IGuildService` facades and
+  `SocialSceneDriver` (keys `C`, `F`, `G`). The chat filter binds `IChatFilter` to Shared.GameLogic
+  `ChatHooks.Filter` and is advisory: the server hook filters again (ADR-37). A `MatchFound` is
+  bridged to the existing `NetworkClient.ConnectToDungeonAsync` with `party_id` `m:<match id>`.
+  The screens are `com.cuvara.uitoolkit` 0.12 MVVM (`NDC.Scripts.UI.Social`). EditMode tests in
+  `NDC.Tests.Editor.Social`. Limitation: the `Social/Social*` UXML keys have no Addressable entry
+  yet. See `docs/SOCIAL.md`.
+
 - **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets
   `NetworkSettings.EngineContract` to `Shared.GameLogic.SglIdentity.EngineContract` next to `SglId`, so the
   `enter_world` request carries it and the gateway can refuse a server that does not serve it
