@@ -1,0 +1,17 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="SocialScreens.uss" />
+    <ui:VisualElement class="social-screen">
+        <ui:VisualElement class="social-header">
+            <ui:Label text="Guild" />
+            <ui:Button name="close" text="Close" />
+        </ui:VisualElement>
+        <ui:Label name="guild" class="social-guild-name" />
+        <ui:Label name="error" class="social-error" />
+        <ui:ListView name="members" class="social-list" />
+        <ui:VisualElement class="social-input-row">
+            <ui:TextField name="user" class="social-input" />
+            <ui:Button name="invite" text="Invite" />
+            <ui:Button name="leave" text="Leave" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

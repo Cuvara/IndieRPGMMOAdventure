@@ -1,0 +1,43 @@
+.social-screen {
+    flex-grow: 1;
+    padding: 16px;
+    background-color: rgb(32, 35, 42);
+    color: white;
+}
+
+.social-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.social-list {
+    flex-grow: 1;
+    min-height: 100px;
+}
+
+.social-input-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.social-input {
+    flex-grow: 1;
+}
+
+.social-chat-row,
+.social-friend-row,
+.social-guild-member-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px;
+    gap: 8px;
+}
+
+.social-error {
+    color: rgb(255, 140, 140);
+}
+
+.social-guild-name {
+    font-size: 18px;
+}

@@ -7,6 +7,8 @@
         "NDC.Scripts.Nakama",
         "Cuvara.Netcode.Social",
         "Cuvara.Netcode.Social.Nakama.Core",
+        "NDC.Scripts.UI.Social",
+        "Cuvara.UIToolkit",
         "Shared.GameLogic",
         "UniTask"
     ],
