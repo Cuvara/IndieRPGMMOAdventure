@@ -192,7 +192,7 @@ namespace Tests.Editor
             Assert.That(this.scene.Resolve<UIToolkitViewFactory>(), Is.Not.Null);
             Assert.That(this.scene.Resolve<IScreenScopeFactory>(), Is.Not.Null);
             Assert.That(this.scene.Resolve<IScreenNavigator>(), Is.SameAs(this.scene.Resolve<ScreenNavigator>()));
-            Assert.That(this.scene.Resolve<ShopPresenter>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<ShopViewModel>(), Is.Not.Null);
         }
 
         [Test]
@@ -214,9 +214,9 @@ namespace Tests.Editor
         }
 
         [Test]
-        public void ShopScreenRegistration_UsesTheCatalogShopLayoutAndModalPresenter()
+        public void ShopScreenRegistration_UsesTheCatalogShopLayoutAndModalViewModel()
         {
-            var registration = this.scene.Resolve<ScreenRegistry>().Get(typeof(ShopPresenter));
+            var registration = this.scene.Resolve<ScreenRegistry>().Get(typeof(ShopViewModel));
             Assert.That(registration.ViewType, Is.EqualTo(typeof(ShopView)));
             Assert.That(registration.AssetKey, Is.EqualTo(ShopView.AssetKey));
             Assert.That(registration.Options.HasFlag(ScreenOptions.Modal), Is.True);
@@ -232,8 +232,8 @@ namespace Tests.Editor
                 Assert.That(screen.Resolve(type), Is.SameAs(this.scene.Resolve(type)), type.Name);
             Assert.That(screen.Resolve<IIapServices>(), Is.SameAs(this.root.Resolve<IIapServices>()));
             Assert.That(screen.Resolve<IAssetCache>(), Is.SameAs(this.root.Resolve<IAssetCache>()));
-            Assert.That(screen.Resolve<ShopPresenter>(), Is.Not.SameAs(this.scene.Resolve<ShopPresenter>()),
-                "presenters belong to each screen, while transaction and balance state belong to the scene");
+            Assert.That(screen.Resolve<ShopViewModel>(), Is.Not.SameAs(this.scene.Resolve<ShopViewModel>()),
+                "screen ViewModels belong to each screen, while transaction and balance state belong to the scene");
         }
 
         [Test]
@@ -365,7 +365,7 @@ namespace Tests.Editor
                 typeof(EconomyUiHost), typeof(ICurrencyHudView), typeof(CurrencyHudView),
                 typeof(CurrencyHudPresenter), typeof(VendorProximity),
                 typeof(UIToolkitViewFactory), typeof(ScreenRegistry), typeof(IScreenScopeFactory),
-                typeof(IScreenNavigator), typeof(ScreenNavigator), typeof(ShopPresenter),
+                typeof(IScreenNavigator), typeof(ScreenNavigator), typeof(ShopViewModel),
                 typeof(IStartable),
                 typeof(ITickable),
             };

@@ -4,7 +4,7 @@ namespace Tests.Editor.Economy.ShopScreen
     using System.Collections.Generic;
     using System.Threading;
     using Cysharp.Threading.Tasks;
-    using Cuvara.UIToolkit.Core;
+    using Cuvara.UIToolkit.Flow;
     using NUnit.Framework;
     using Scripts.Gameplay.Economy;
     using Scripts.Gameplay.Economy.AssetCache;
@@ -29,14 +29,20 @@ namespace Tests.Editor.Economy.ShopScreen
             inventory.Current.Items.Add(new ItemStack { InstanceId = "stack", ItemId = "potion", Container = ItemContainers.Bag, Quantity = 3 });
             var shop = new Shop(); var wireOffer = new ShopOffer { OfferId = "offer" };
             wireOffer.Cost.Add(new ResourceDelta { ResourceId = "coin", Delta = 5 }); wireOffer.Give.Add(new ResourceDelta { ResourceId = "potion", Delta = 1 }); shop.Result.Offers.Add(wireOffer);
-            var view = new View(); using var controller = new ShopController(view, shop, inventory, resources, new FixedLocale(), new NoAssets(), "vendor", CancellationToken.None);
-            controller.LoadAsync().GetAwaiter().GetResult();
-            Assert.That(view.Offers.Count, Is.EqualTo(1)); Assert.That(view.Offers[0].Name, Is.EqualTo("Thuoc")); Assert.That(view.Offers[0].Cost[0].Amount, Is.EqualTo(5));
-            Assert.That(view.Bag.Count, Is.EqualTo(1)); Assert.That(view.Bag[0].Give[0].Amount, Is.EqualTo(2));
-            view.Buy("offer"); view.Sell("stack");
+            var viewModel = new ShopViewModel(shop, inventory, resources, new FixedLocale(), new NoAssets());
+            var subscriptions = new ScreenSubscriptions();
+            viewModel.OpenAsync("vendor", subscriptions, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.That(viewModel.Offers.Count, Is.EqualTo(1)); Assert.That(viewModel.Offers[0].Name, Is.EqualTo("Thuoc")); Assert.That(viewModel.Offers[0].Cost[0].Amount, Is.EqualTo(5));
+            Assert.That(viewModel.Bag.Count, Is.EqualTo(1)); Assert.That(viewModel.Bag[0].Give[0].Amount, Is.EqualTo(2));
+            viewModel.Buy.Execute("offer"); viewModel.Sell.Execute("stack");
             Assert.That(shop.Bought, Is.EqualTo("vendor/offer")); Assert.That(shop.Sold, Is.EqualTo("vendor/stack"));
             Assert.That(inventory.Current.Items[0].Quantity, Is.EqualTo(3)); Assert.That(shop.Result.Offers.Count, Is.EqualTo(1));
-            shop.LastError = "out_of_range"; shop.Notify(); Assert.That(view.Error, Is.EqualTo("out_of_range"));
+            shop.LastError = "out_of_range"; shop.Notify(); Assert.That(viewModel.Error, Is.EqualTo("out_of_range"));
+
+            // Closing the screen releases the service subscriptions: later pushes reach nothing.
+            subscriptions.Dispose();
+            Assert.That(subscriptions.LiveCount, Is.Zero);
+            shop.LastError = "later"; shop.Notify(); Assert.That(viewModel.Error, Is.EqualTo("out_of_range"));
         }
         [Test]
         public void Proximity_OpensNearestAndClosesOutsideThreeDimensionalRange()
@@ -69,16 +75,6 @@ namespace Tests.Editor.Economy.ShopScreen
             public UniTask<bool> BuyAsync(string vendor, string id, CancellationToken ct) { this.Bought = vendor + "/" + id; return UniTask.FromResult(true); }
             public UniTask<bool> SellAsync(string vendor, string id, CancellationToken ct) { this.Sold = vendor + "/" + id; return UniTask.FromResult(true); }
             public void Pump() { } public void Notify() => this.Changed?.Invoke();
-        }
-        private sealed class View : IShopView
-        {
-            public event Action<string> BuyClicked; public event Action<string> SellClicked; public event Action CloseClicked;
-            public event Action ViewDidOpen; public event Action ViewDidClose; public event Action ViewDidDestroy;
-            public VisualElement Root => null; public IViewSurface ViewSurface => null;
-            public IReadOnlyList<ShopRow> Offers; public IReadOnlyList<ShopRow> Bag; public string Error;
-            public void ShowOffers(IReadOnlyList<ShopRow> rows) => this.Offers = rows; public void ShowBag(IReadOnlyList<ShopRow> rows) => this.Bag = rows; public void ShowError(string error) => this.Error = error;
-            public void Buy(string id) => this.BuyClicked?.Invoke(id); public void Sell(string id) => this.SellClicked?.Invoke(id);
-            public UniTask Open() => UniTask.CompletedTask; public UniTask Close() => UniTask.CompletedTask; public void Hide() { } public void Show() { } public void DestroySelf() { }
         }
     }
 }

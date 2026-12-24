@@ -173,45 +173,17 @@ namespace Tests.Editor
             Assert.That(service.LastError, Is.EqualTo(GameplayErrors.InvalidPayload));
         }
 
-        // ---- presenter ----
-
-        private sealed class FakeView : IGameplayPanelView
-        {
-            public GameplayPanelViewModel Bound;
-            public IReadOnlyList<InventoryRow> Rows;
-            public int ShowCalls;
-
-            public event Action<InventoryRow> EquipClicked;
-            public event Action<InventoryRow> UnequipClicked;
-            public event Action<InventoryRow> UseClicked;
-            public event Action PickupClicked;
-            public event Action RefreshClicked;
-
-            public void Bind(GameplayPanelViewModel viewModel) => this.Bound = viewModel;
-
-            public void ShowRows(IReadOnlyList<InventoryRow> rows)
-            {
-                this.Rows = rows;
-                this.ShowCalls++;
-            }
-
-            public void ClickEquip(InventoryRow row) => this.EquipClicked?.Invoke(row);
-            public void ClickUnequip(InventoryRow row) => this.UnequipClicked?.Invoke(row);
-            public void ClickUse(InventoryRow row) => this.UseClicked?.Invoke(row);
-            public void ClickPickup() => this.PickupClicked?.Invoke();
-            public void ClickRefresh() => this.RefreshClicked?.Invoke();
-        }
+        // ---- view model ----
 
         [Test]
-        public void Presenter_ShowsTheServersView_AndClicksBecomeCommands()
+        public void ViewModel_ShowsTheServersView_AndCommandsBecomeRequests()
         {
             var channel = new FakeChannel();
             var service = new InventoryService(channel);
-            var view = new FakeView();
             string nearest = null;
-            var presenter = new GameplayPanelPresenter(view, service, () => Items, () => nearest);
-
-            Assert.That(view.Bound, Is.SameAs(presenter.ViewModel));
+            using var viewModel = new GameplayPanelViewModel(service, () => Items, () => nearest);
+            var listChanges = 0;
+            viewModel.Rows.Changed += _ => listChanges++;
 
             var two = View(Stack("s", "rusty_sword", 1, ItemContainers.Bag), Stack("p", "health_potion", 2, ItemContainers.Bag, bagIndex: 1));
             // Every answer that carries a view carries this same one, as a server with nothing
@@ -220,17 +192,17 @@ namespace Tests.Editor
             channel.Push(GameplayOpcodes.InventoryChanged, new InventoryChanged { View = two }.ToByteArray());
             service.Pump();
 
-            Assert.That(view.Rows.Count, Is.EqualTo(2));
-            Assert.That(presenter.ViewModel.InventoryCaption, Is.EqualTo("Inventory (2)"));
+            Assert.That(viewModel.Rows.Count, Is.EqualTo(2));
+            Assert.That(viewModel.InventoryCaption, Is.EqualTo("Inventory (2)"));
 
-            view.ClickEquip(view.Rows[0]);
-            view.ClickUse(view.Rows[1]);
-            view.ClickUnequip(view.Rows[0]); // not equipped: offered no unequip, sends nothing
-            view.ClickPickup();               // nothing in reach: says so, sends nothing
-            Assert.That(presenter.ViewModel.InventoryCaption, Does.Contain("nothing to pick up"));
+            viewModel.Equip.Execute(viewModel.Rows[0]);
+            viewModel.Use.Execute(viewModel.Rows[1]);
+            viewModel.Unequip.Execute(viewModel.Rows[0]); // not equipped: offered no unequip, sends nothing
+            viewModel.Pickup.Execute();                   // nothing in reach: says so, sends nothing
+            Assert.That(viewModel.InventoryCaption, Does.Contain("nothing to pick up"));
             nearest = "item:7";
-            view.ClickPickup();
-            view.ClickRefresh();
+            viewModel.Pickup.Execute();
+            viewModel.Refresh.Execute();
 
             Assert.That(channel.Sent.ConvertAll(s => s.Opcode), Is.EqualTo(new[]
             {
@@ -238,36 +210,50 @@ namespace Tests.Editor
             }));
             Assert.That(EquipRequest.TryRead(channel.Sent[0].Payload, out var equip) && equip.Slot == "weapon", Is.True, "the item's content slot");
 
-            // Same view again: rows unchanged, the view is not re-fed.
-            var shows = view.ShowCalls;
+            // Same view again: rows unchanged, the list is not re-fed.
+            var changes = listChanges;
             service.Pump();
-            presenter.ContentChanged();
-            Assert.That(view.ShowCalls, Is.EqualTo(shows));
-
-            presenter.Dispose();
+            viewModel.ContentChanged();
+            Assert.That(listChanges, Is.EqualTo(changes));
         }
 
         [Test]
-        public void Presenter_PushesStatCaptions_AndTogglesTheInventory()
+        public void ViewModel_PushesStatCaptions_AndTogglesTheInventory()
         {
             var channel = new FakeChannel();
-            var view = new FakeView();
-            var presenter = new GameplayPanelPresenter(view, new InventoryService(channel), () => Items, null);
+            using var viewModel = new GameplayPanelViewModel(new InventoryService(channel), () => Items, null);
 
-            presenter.PushStats(new PlayerStatsSnapshot(true, 3, 85, "burning x2"));
-            Assert.That(presenter.ViewModel.LevelCaption, Is.EqualTo("Level 3"));
-            Assert.That(presenter.ViewModel.ManaCaption, Is.EqualTo("Mana 85"));
-            Assert.That(presenter.ViewModel.StatusCaption, Is.EqualTo("burning x2"));
+            viewModel.PushStats(new PlayerStatsSnapshot(true, 3, 85, "burning x2"));
+            Assert.That(viewModel.LevelCaption, Is.EqualTo("Level 3"));
+            Assert.That(viewModel.ManaCaption, Is.EqualTo("Mana 85"));
+            Assert.That(viewModel.StatusCaption, Is.EqualTo("burning x2"));
 
-            presenter.PushStats(PlayerStatsSnapshot.Absent);
-            Assert.That(presenter.ViewModel.LevelCaption, Is.EqualTo("Level —"));
+            viewModel.PushStats(PlayerStatsSnapshot.Absent);
+            Assert.That(viewModel.LevelCaption, Is.EqualTo("Level —"));
 
-            Assert.That(presenter.ViewModel.InventoryVisible, Is.True);
-            presenter.ToggleInventory();
-            Assert.That(presenter.ViewModel.InventoryVisible, Is.False);
+            Assert.That(viewModel.InventoryVisible, Is.True);
+            viewModel.ToggleInventory();
+            Assert.That(viewModel.InventoryVisible, Is.False);
             Assert.That(channel.Sent, Is.Empty);
-            presenter.ToggleInventory();
+            viewModel.ToggleInventory();
             Assert.That(channel.Sent.Count, Is.EqualTo(1), "showing the inventory asks for a fresh view");
+        }
+
+        [Test]
+        public void ViewModel_AfterDispose_IgnoresServerPushesAndCommands()
+        {
+            var channel = new FakeChannel();
+            var service = new InventoryService(channel);
+            var viewModel = new GameplayPanelViewModel(service, () => Items, () => "item:7");
+            viewModel.Dispose();
+
+            channel.Push(GameplayOpcodes.InventoryChanged, new InventoryChanged { View = View(Stack("s", "rusty_sword", 1, ItemContainers.Bag)) }.ToByteArray());
+            service.Pump();
+            viewModel.Pickup.Execute();
+            viewModel.Refresh.Execute();
+
+            Assert.That(viewModel.Rows, Is.Empty);
+            Assert.That(channel.Sent, Is.Empty);
         }
     }
 }

@@ -26,7 +26,7 @@ Server contract (read the server docs, not this page, for the wire details):
 | `Assets/Scripts/Gameplay/Economy/Shop/` | `NDC.Scripts.Gameplay` | `IShopService`, `ShopService` |
 | `Assets/Scripts/Nakama/Economy/` | `NDC.Scripts.Nakama.Economy` (new) | `NakamaCatalogSource`, `NakamaWalletSource`, `EconomyRpcException`, `Purchase/` (`PurchaseService`, `PurchaseResult`, `PurchaseStatus`) |
 | `Assets/Scripts/UI/Hud/Currency/` | `NDC.Scripts.UI` | `CurrencyHudPresenter`, `CurrencyHudView`, `ICurrencyHudView` |
-| `Assets/Scripts/UI/Shop/`, `Assets/UI/Shop/` | `NDC.Scripts.UI` | `ShopPresenter`, `ShopController`, `ShopView`, `VendorProximity`, `Shop.uxml`, `Shop.uss` |
+| `Assets/Scripts/UI/Shop/`, `Assets/UI/Shop/` | `NDC.Scripts.UI` | `ShopViewModel`, `ShopView`, `ShopRowView`, `VendorProximity`, `Shop.uxml`, `Shop.uss` |
 | `Assets/Scripts/UI/AddressableAssetLoader.cs` | `NDC.Scripts.UI` | UXML loading and catalog visuals by visual key |
 | `Assets/Scripts/DI/` | `NDC.Scripts.DI` | registrations, `EconomySceneDriver`, `EconomyUiHost`, `ConfiguredVendorPointSource` |
 
@@ -125,12 +125,15 @@ list), and `Changed` announces it on the next `Pump()`.
 
 The screen is a UI Toolkit modal:
 
-- `ShopPresenter` (`BaseUIToolkitScreenPresenter<IShopView, string>`, argument = vendor id) creates a
-  `ShopController`. The controller lists the vendor once, renders offers with their localized cost and give
-  amounts, and renders bag items that have a catalog `sell_value`. It sends buy/sell intents by id only and
-  re-renders on inventory and resource `Changed`.
+- `ShopViewModel` (`BaseScreenViewModel<string>`, model = vendor id; MVVM, com.cuvara.uitoolkit 0.12) lists
+  the vendor once in `OnInitializeAsync`, fills `Offers` with their localized cost and give amounts and `Bag`
+  with bag items that have a catalog `sell_value` (both `BindableList<ShopRow>`), and shows the last refusal
+  in `Error`. Its `Buy` / `Sell` commands send intents by id only; it re-renders on inventory and resource
+  `Changed`, subscribed on the screen's `ScreenSubscriptions`. Opened with
+  `PushAsync<ShopViewModel, string>(vendorId)`.
 - `ShopView` loads `Assets/UI/Shop/Shop.uxml` through Addressables key **`Shop`**
-  (`ShopView.AssetKey`), with two `ListView`s (`offers`, `bag`), an `error` label and a `close` button.
+  (`ShopView.AssetKey`), with two `ListView`s (`offers`, `bag`), an `error` label and a `close` button,
+  bound in `OnBind`; each list row is a `ShopRowView` with a Buy or Sell button bound to the command.
 - `EconomyUiHost` supplies the screen layers on the existing gameplay panel settings
   (`Resources/GameplayPanelSettings`). In batch mode it shows nothing; the services still run.
 
@@ -309,7 +312,7 @@ hand-editing the YAML under `Assets/AddressableAssetsData/`. Each needs the owne
 | Scope | Registration |
 |---|---|
 | root (`ClientRootInstaller`) | `GameServerCatalogSource` or `NakamaCatalogSource` as `ICatalogSource` according to the content origin; `NakamaCatalogSource`; `NakamaWalletSource` as `IAccountWalletSource`; `DeviceLocaleProvider` as `ILocaleProvider`; `UnityWebRequestAssetDownloader` as `IAssetDownloader`; `AssetCache` (gray placeholder) as `IAssetCache`; `DummyIapServices` as `IIapServices`; `AddressableAssetLoader` (production constructor) as `IVisualTreeAssetLoader`; `GameContentService` (shared by `GameServerCatalogSource` for the one `/content` download); `ConfiguredVendorPointSource` (content points of the current map plus the flag overrides) as `IVendorPointSource` |
-| MainScene (`MainSceneInstaller`) | one `NetworkClientCommandChannel`; `InventoryService`, `ResourceService`, `ShopService`, `PurchaseService`; `EconomyUiHost`, `CurrencyHudView`, `CurrencyHudPresenter`, `VendorProximity`; the uitoolkit `ScreenRegistry`, `UIToolkitViewFactory`, `VContainerScreenScopeFactory`, `ScreenNavigator`; `ShopPresenter`/`ShopView` under key `Shop` (modal); entry point `EconomySceneDriver` |
+| MainScene (`MainSceneInstaller`) | one `NetworkClientCommandChannel`; `InventoryService`, `ResourceService`, `ShopService`, `PurchaseService`; `EconomyUiHost`, `CurrencyHudView`, `CurrencyHudPresenter`, `VendorProximity`; the uitoolkit `ScreenRegistry`, `UIToolkitViewFactory`, `VContainerScreenScopeFactory`, `ScreenNavigator`; `ShopViewModel`/`ShopView` under key `Shop` (modal); entry point `EconomySceneDriver` |
 
 `GameplayPanelDriver` now uses the container's `IInventoryService` and no longer builds its own adapter.
 

@@ -32,7 +32,7 @@ requirements, not ideology. Nothing in any document should describe uGUI here as
 ## Layers, and what each may know
 
 ```
-UI Toolkit  ->  View  ->  Presenter  ->  Service  ->  Repository / ECS / Network
+UI Toolkit  ->  View  ->  ViewModel  ->  Service  ->  Repository / ECS / Network
 ```
 
 Dependencies run one way, down that list. Never reverse one without written justification.
@@ -45,16 +45,23 @@ network calls, no ECS queries, no state mutation, no domain rules.
 backgrounds, states, shared component and theme styles. Prefer reusable classes over
 duplicated blocks. No logic of any kind.
 
-**View** — the adapter between UI Toolkit and MVP. It knows `VisualElement`, `Button`,
-`Label`, `ListView`, `UIDocument`, the UXML structure and the USS classes. It queries
-elements, registers UI events, and renders a ViewModel. It holds **no** business rules,
-network logic or gameplay logic.
+**View** — the adapter between UI Toolkit and the ViewModel (MVVM, com.cuvara.uitoolkit 0.12,
+`Documentation~/MVVM.md`). It derives `BaseBindableView<TViewModel>`, knows `VisualElement`,
+`Button`, `Label`, `ListView`, the UXML structure and the USS classes, and declares its
+bindings once in `OnBind(vm, b)`: `b.Text`, `b.Visible`, `b.OneWay` (with converters for UI
+types), `b.Value` (TwoWay, input fields only), `b.Command` for buttons and `b.List` for
+`ListView`s. Paths are always `nameof(...)`; there is no `<Bindings>` block in UXML. It holds
+**no** business rules, network logic or gameplay logic, and it raises no C# events.
 
-**Presenter** — presentation and application logic. Reacts to View events, asks services
-for data, turns that data into ViewModels, tells the View what to display. It must **not**
-depend on `UIDocument`, `VisualElement`, `Button`, `Label`, UXML or USS — it talks to
-`IThingView` and `IThingService`. Never inject a `UIDocument` into a Presenter; that type
-belongs to the View boundary.
+**ViewModel** — presentation and application logic. Owns the screen's state as notifying
+`[CreateProperty]` properties (`BindableViewModel.Set` raises only on change), its lists as
+`BindableList<T>`, and its actions as `UICommand` / `AsyncUICommand`. Asks services for data
+and sends them requests. A navigator screen derives `BaseScreenViewModel[<TModel>]` and loads
+in `OnInitializeAsync`, subscribing to services on the screen's `ScreenSubscriptions`; a panel
+hosted outside the navigator derives `BindableViewModel` and its host calls `view.Bind(vm)`.
+It must **not** depend on `UIDocument`, `VisualElement`, `Button`, `Label`, UXML or USS, and it
+has no reference to its view. Never inject a `UIDocument` into a ViewModel; that type belongs
+to the View boundary.
 
 **Service** — application and gameplay logic. Knows nothing about UI Toolkit. May talk to
 ECS, repositories, the network layer and persistence.
@@ -63,7 +70,7 @@ ECS, repositories, the network layer and persistence.
 `VisualElement`, not `Button`, not `Label`. The path is:
 
 ```
-ECS -> application/presentation adapter -> Presenter -> View -> UI Toolkit
+ECS -> bridge system -> sink (writes the ViewModel) -> ViewModel <- View bindings -> UI Toolkit
 ```
 
 There is also a hard technical reason reinforcing that boundary, verified against the
@@ -82,16 +89,19 @@ ViewModel — no `VisualElement`, no `VisualTreeAsset`, no `UIDocument` in it.
 VContainer is the composition root. Constructor injection for plain C# classes:
 
 ```csharp
-public sealed class InventoryPresenter
+public sealed class InventoryViewModel : BaseScreenViewModel
 {
-    private readonly IInventoryView    view;
     private readonly IInventoryService service;
 
-    public InventoryPresenter(IInventoryView view, IInventoryService service)
+    public InventoryViewModel(IInventoryService service)
     {
-        this.view    = view;
         this.service = service;
+        this.Use = new UICommand<string>(id => this.service.UseAsync(id, this.Lifetime).Forget());
     }
+
+    public BindableList<InventoryRow> Rows { get; } = new();
+
+    public UICommand<string> Use { get; }
 }
 ```
 
@@ -104,11 +114,9 @@ requires.
 Assets/UI/Screens/Inventory/
     Inventory.uxml
     Inventory.uss
-    IInventoryView.cs
-    InventoryView.cs
-    InventoryPresenter.cs
-    InventoryLifetimeScope.cs
-    InventoryViewModel.cs      (if needed)
+    InventoryView.cs           (BaseBindableView<InventoryViewModel>)
+    InventoryViewModel.cs      (BaseScreenViewModel)
+    InventoryRowView.cs        (BaseBindableItemView, if the screen has a list)
     IInventoryService.cs       (if screen-specific)
     InventoryService.cs
 ```
@@ -123,7 +131,7 @@ UI/Components/   ItemSlot, TabButton, StatRow, CurrencyDisplay, Tooltip,
                  CharacterCard, ProgressBar, Notification
 ```
 
-A component is `Component.uxml` + `Component.uss` + `ComponentView.cs` + `IComponentView.cs`.
+A component is `Component.uxml` + `Component.uss` + `ComponentView.cs` (+ `ComponentViewModel.cs` when it has state).
 Screens compose components; they do not re-implement them.
 
 ## Lists and data-heavy UI
@@ -136,8 +144,9 @@ this per frame:
 Clear() -> create 100 elements -> destroy 100 -> recreate 100
 ```
 
-Update only what changed, or recycle. `RefreshItems()` for a partial update; `Rebuild()`
-only when the source object identity changes.
+Update only what changed, or recycle. Bind lists with `b.List(listView, vm.Rows, () => new RowView(...))`:
+rows are made once per visible slot, and a `BindableList` change refreshes the list. Swap
+contents with `ReplaceAll` on the same instance, and only when a row actually changed.
 
 ## Performance
 
@@ -174,8 +183,10 @@ So:
   in this project. It would be a perfectly reasonable thing to do — the code is right there in
   `Packages/` and it works — which is exactly why it is written down here. Doing it makes the
   count two, and this section is the only thing standing between a contributor and that.
-- New screens derive from the package's `BaseUIToolkitScreenPresenter`, are registered with
-  `RegisterScreen<TPresenter, TView>(key)`, and are opened through `IScreenNavigator`.
+- New screens are a package `BaseScreenViewModel` plus a `BaseBindableView`, are registered with
+  `RegisterScreen<TViewModel, TView>(key)`, and are opened through `IScreenNavigator`
+  (`PushAsync<TViewModel, TModel>(model)`). The package's MVP presenter bases are obsolete
+  since 0.12 and removed in 0.13; the client has no screen left on them.
 - Nothing in the package may reference GameFoundation. `check_standalone.py` enforces that
   direction in CI; nothing enforces the direction described here, so it is a review
   responsibility.
@@ -188,8 +199,9 @@ it is a human one.
 
 ## Testability
 
-A Presenter must be testable as a plain C# class, with no scene, no `UIDocument`, no
-`VisualElement`, no UXML and no USS — mock the view and service interfaces. Unity and UI
+A ViewModel must be testable as a plain C# class, with no scene, no `UIDocument`, no
+`VisualElement`, no UXML and no USS — fake the services, execute its commands and read its
+properties and lists. Unity and UI
 Toolkit integration is the View's job, and only the View's.
 
 ## Before implementing anything
@@ -197,8 +209,8 @@ Toolkit integration is the View's job, and only the View's.
 1. Screen UI or world/combat UI?
 2. UXML or prefab?
 3. Which layer owns the behaviour?
-4. What interface does the View expose?
-5. What does the Presenter coordinate?
+4. Which state, lists and commands does the ViewModel expose?
+5. What does the ViewModel coordinate?
 6. Which Service owns the business logic?
 7. How does VContainer wire it?
 8. Where does the data come from?
@@ -209,7 +221,7 @@ If an abstraction exists, reuse it rather than building a parallel one.
 
 ## Avoid
 
-God views · god presenters · UI singletons · static service locators · direct ECS access
+God views · god ViewModels · UI singletons · static service locators · direct ECS access
 from UI · direct network calls from UI · business logic in callbacks · excessive
 MonoBehaviours · unnecessary GameObjects · duplicated styling across screens · a second
 UI architecture per screen.

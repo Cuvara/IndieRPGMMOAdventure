@@ -153,6 +153,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.uitoolkit` v0.10.0 → v0.12.0**. Manifest and lock both move; the lock is what resolves.
+  0.11.0 only added samples and docs; 0.12.0 makes MVVM the primary screen pattern
+  (`BaseScreenViewModel`, `BaseBindableView`, `ViewBindings`, `UICommand`, `BindableList`) and marks the MVP
+  presenter bases obsolete (removal in 0.13).
+- **Shop, gameplay panel and HUD moved from MVP to MVVM** (`docs/UI-ARCHITECTURE.md`).
+  - Shop: `ShopViewModel : BaseScreenViewModel<string>` replaces `ShopPresenter` and `ShopController`
+    (offers and bag as `BindableList<ShopRow>`, `Error`, `Buy` / `Sell` / `Close` commands); `ShopView`
+    binds them and `ShopRowView` renders each row. Registered as `RegisterScreen<ShopViewModel, ShopView>`;
+    `EconomySceneDriver` opens it with `PushAsync<ShopViewModel, string>`. `IShopView` is gone.
+  - Gameplay panel: `GameplayPanelViewModel` absorbs `GameplayPanelPresenter` (rows as
+    `BindableList<InventoryRow>`, Equip / Unequip / Use / Pickup / Refresh commands); `GameplayPanelView`
+    and the new `InventoryRowView` bind them, and `GameplayPanelDriver` calls `view.Bind(viewModel)`.
+    `IGameplayPanelView` is gone.
+  - HUD: `HudView` derives `BaseBindableView<HudViewModel>`; the ECS sink is `HudSink` (was
+    `HudPresenter`), which writes the ViewModel and no longer touches the view. `IHudView` is gone.
+  - Tests follow: `ShopScreenTests` and `InventoryTests` drive the ViewModels, `HudSinkTests` replaces
+    `HudPresenterTests`, `ContainerResolutionTests` resolves `ShopViewModel`.
+
 - **`com.rpgmmo.shared-gamelogic` sgl-v0.9.0 → sgl-v0.10.0**. Manifest and lock both move; the lock is what resolves. sgl-v0.10.0 is additive (a new `EngineHooks` namespace only) and changes nothing the client calls.
 - **`com.cuvara.netcode` v0.52.0 → v0.53.0**. Manifest and lock both move; the lock is what resolves.
   v0.53.0 puts `sgl_id` in the join handshake (`NetworkSettings.SglId`) and names the server's

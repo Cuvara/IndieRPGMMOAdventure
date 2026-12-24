@@ -5,14 +5,14 @@ namespace Scripts.UI.Hud
 
     /// <summary>
     /// The gameplay HUD's live state, as notifying properties the View binds to with
-    /// runtime data binding (the package's hybrid convention —
-    /// <c>Packages/com.cuvara.uitoolkit/Documentation~/HYBRID-DATA-BINDING.md</c>).
+    /// runtime data binding (the package's MVVM convention —
+    /// <c>Packages/com.cuvara.uitoolkit/Documentation~/MVVM.md</c>).
     /// </summary>
     /// <remarks>
     /// <para>Plain C#: no <c>VisualElement</c>, no <c>UIDocument</c>, no ECS type — this
     /// class compiles with neither Entities nor <c>com.cuvara.dots</c> installed, which is
     /// why it lives in <c>NDC.Scripts.UI</c> and not beside the bridge in the gated
-    /// <c>NDC.Scripts.UI.Hud.Ecs</c> assembly. It is written by <c>HudPresenter</c> (the
+    /// <c>NDC.Scripts.UI.Hud.Ecs</c> assembly. It is written by <c>HudSink</c> (the
     /// ECS sink) and read by <c>HudView</c>'s bindings; it is testable with NUnit alone.</para>
     ///
     /// <para>Every setter routes through <see cref="BindableViewModel.Set{T}"/>, so a write
