@@ -15,7 +15,8 @@
         "Unity.Collections",
         "Unity.Mathematics",
         "Unity.Transforms",
-        "UniTask"
+        "UniTask",
+        "Cuvara.UIToolkit"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
