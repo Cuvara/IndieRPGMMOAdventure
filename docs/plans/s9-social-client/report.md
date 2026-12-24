@@ -96,8 +96,14 @@ Teardown after every attempt:
   Both are recorded in the plan follow-ups.
 
 ## Gate
-Command: `factory-pipeline.py gate <plan s9-social-client.plan.json>`   Result: GATE_RESULT
-- Blockers: GATE_BLOCKERS
+Command: `factory-pipeline.py gate <plan s9-social-client.plan.json>`   (with `--allow-same-model`, a parent decision)   Result: NOT READY. Every remaining blocker was accepted as known by the run lead:
+- `integration tree ... IndieRPGMMOAdventure has uncommitted changes`. This is the owner's Unity editor baseline in the main checkout; the integration ran from the clean worktree.
+- `fast checks not PASS on the integrated tree: package-pins STALE`. The main-checkout evidence is stale, while the worktree run at 4594434 is PASS.
+- `client-pin-bump: QA ran on 272a379983, which does not contain the reviewed commit 45944341a6`. This is the serial-task defect: two no-worktree tasks share CHANGELOG.md.
+- `client-social: qa verdict is STALE` (plan edited for the ADR-33 fix) and `client-social: review is STALE - owned paths changed after 45944341a6: docs/plans/s9-social-client/report.md`. Both are bookkeeping after the plan edit and this report commit.
+- Notes:
+  - `QA at 45944341a6 covers HEAD`, because only run lead files changed since.
+  - The reviews of both tasks are SAME_MODEL (claude), accepted by the parent.
 - Commands the gate printed: not used. The run lead's manual spec pushes the topic as a fast-forward and opens the PR itself.
 
 ## PR
