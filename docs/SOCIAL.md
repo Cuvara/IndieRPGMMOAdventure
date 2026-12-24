@@ -118,6 +118,10 @@ EditMode assembly `NDC.Tests.Editor.Social` (`Assets/Tests/Editor/Social`):
   `Assets/Scripts/UI/Social/Resources/Social`.
 - Zone chat only; the other channel kinds of ADR-37 have no screen.
 - Reconnect backoff is a fixed 5 s placeholder.
+- Automatic expiry restore reads Nakama's session tokens from `PlayerPrefs`, which is shared by
+  player instances on one machine. In a multi-client run, another instance's most recently saved
+  tokens can therefore be restored after expiry and switch the social identity; use per-instance
+  device/session isolation when running multiple players on one machine.
 - No matchmaking screen: nothing in the client calls the matchmaking service to queue; the bridge
   only reacts to `MatchFound`.
 - Keyboard shortcuts only; no touch entry point for Android.

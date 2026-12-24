@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   path. A connect that completes or fails synchronously reports its real error, social
   reconnects after the Nakama session expires and is restored, and the match-to-world bridge
   cancels a pending enter only on disposal. Limitation: the `Social/Social*` UXML keys have no Addressable entry
-  yet. See `docs/SOCIAL.md`.
+  yet. Automatic expiry restore also reads session tokens from shared `PlayerPrefs`, so a multi-client
+  run on one machine can restore another instance's most recently saved identity after expiry; use
+  per-instance device/session isolation for multi-client runs. See `docs/SOCIAL.md`.
 
 - **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets
   `NetworkSettings.EngineContract` to `Shared.GameLogic.SglIdentity.EngineContract` next to `SglId`, so the

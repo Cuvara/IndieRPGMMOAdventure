@@ -242,7 +242,7 @@ namespace Tests.Editor.Social
 
             public int RefreshCalls { get; private set; }
 
-            public ILogger Logger { get; set; }
+            public global::Nakama.ILogger Logger { get; set; }
 
             public TransientExceptionDelegate TransientExceptionDelegate => _ => false;
 
