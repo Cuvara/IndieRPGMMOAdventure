@@ -322,6 +322,61 @@ Tests: `Assets/Tests/Editor/Characters/` (`CharacterPickerViewModelTests`,
 `CharacterNameRulesTests`, `CharacterPickerWiringTests`), plus `CharacterSelectionTests` for the
 automatic selection.
 
+## Inventory screen
+
+The in-world inventory: the server's inventory view as a list, the selected item's details, and
+Use / Equip / Unequip. Files: `Assets/UI/Inventory/Inventory.uxml` + `Inventory.uss`
+(Addressables key `Inventory`, `InventoryView.AssetKey`), `Assets/Scripts/UI/Inventory/`
+(`InventoryViewModel`, `InventoryView`, `InventoryItemView`, `IInventoryScreenToggle`,
+`InventoryScreenToggle`), and the wiring in `MainSceneInstaller` and `GameplayPanelDriver`. The
+Penpot test `Assets/UI/PenpotTest/` inventory layout is a test asset and a visual reference
+only; nothing loads it.
+
+**MVVM.** `InventoryViewModel : BaseScreenViewModel` holds the rows, the selection, the
+empty-state, busy and error lines, and the commands; it knows no UI Toolkit type.
+`InventoryView : BaseBindableView<InventoryViewModel>` binds the `ListView` (one
+`InventoryItemView` per row), the detail panel and the buttons. Opening the screen subscribes to
+`IInventoryService.Changed` and the content download on the screen's `ScreenSubscriptions` and
+asks the server for a fresh view (opcode 1) without awaiting it; closing it unsubscribes and
+cancels every pending request.
+
+**Server view only (ADR-10).** Rows come from `InventoryRows.Build(service.Current, content)`,
+and they change only when the server's new view arrives (the opcode 1 answer, or push 100 after
+equip, unequip or use). Every command calls the matching `IInventoryService` method, which sends
+it over `IGameplayCommandChannel` (Use opcode 5, Equip 3, Unequip 4, Refresh 1); nothing on the
+client changes a count or applies an effect. The row's `Can*` flags only enable buttons; the
+server decides whether a request succeeds, and a refusal shows as a short line
+(`InventoryViewModel.DescribeError`).
+
+**Use asks first.** Use consumes the stack, so it opens the package's `ConfirmDialog`
+("Use <name>?") through the View before it sends anything. Without a bound View the ViewModel
+declines every confirmation, so a consume is never sent unconfirmed.
+
+**No Drop.** The gameplay protocol has no drop opcode (`GameplayOpcodes` 1-8: inventory,
+pickup, equip, unequip, use, shop list, buy, sell), so the screen has no Drop button and the
+client fakes none. A drop needs a server opcode first (wire-contract).
+
+**Registration.** `MainSceneInstaller` registers
+`RegisterScreen<InventoryViewModel, InventoryView>(InventoryView.AssetKey, ScreenOptions.Modal)`
+next to the Shop (same modal layer of the scene's one navigator) and
+`InventoryScreenToggle` as `IInventoryScreenToggle` (scene singleton). The ViewModel resolves
+the scene's `IInventoryService` and the root's `GameContentService`.
+
+**The toggle path.** The **I** key (`IGameplayInputSource.InventoryTogglePressed`) is read in
+`GameplayPanelDriver.Tick()`. With an `IInventoryScreenToggle` injected, the driver calls
+`Toggle()`; `InventoryScreenToggle` pops the screen when `IScreenNavigator.Top` is the
+`InventoryViewModel`, and otherwise pushes `InventoryViewModel`. A press while the navigator
+`IsBusy`, or while the toggle's own previous push or pop runs, is skipped, not queued. A
+cancellation is ignored; any other failure is logged once (`[Inventory] inventory screen did not
+open|close (<exception type>)`) and never thrown into the tick. With no toggle injected the driver
+keeps the gameplay panel's own inventory section toggle (`GameplayPanelViewModel.ToggleInventory`).
+When another screen covers the inventory screen, a press pushes the inventory screen again
+rather than reaching under the cover.
+
+Tests: `Assets/Tests/Editor/Inventory/` (`InventoryViewModelTests` for the server view, the
+commands, the empty state and refusals; `InventoryScreenToggleTests` for push, pop, busy skip,
+logging and the registration), plus `InventoryTests` for the service and the gameplay panel.
+
 ## Testability
 
 A ViewModel must be testable as a plain C# class, with no scene, no `UIDocument`, no

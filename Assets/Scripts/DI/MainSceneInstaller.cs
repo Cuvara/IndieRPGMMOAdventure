@@ -15,6 +15,7 @@ namespace Scripts.DI
     using Scripts.Nakama.Economy;
     using Scripts.UI.Hud.Currency;
     using Scripts.UI.Shop;
+    using Scripts.UI.Inventory;
     using Scripts.UI.Login;
     using Scripts.UI.Account;
     using Scripts.UI.Characters;
@@ -60,6 +61,12 @@ namespace Scripts.DI
                     (Func<ViewLayers>)(() => resolver.Resolve<EconomyUiHost>().Layers)), Lifetime.Singleton)
                 .As<IScreenNavigator>().AsSelf();
             builder.RegisterScreen<ShopViewModel, ShopView>(ShopView.AssetKey, ScreenOptions.Modal);
+
+            // The inventory screen (docs/UI-ARCHITECTURE.md "Inventory screen"): a modal like the Shop
+            // over the scene's InventoryService and the downloaded content, and the toggle the
+            // gameplay panel driver calls on the inventory key (pop when on top, otherwise push).
+            builder.RegisterScreen<InventoryViewModel, InventoryView>(InventoryView.AssetKey, ScreenOptions.Modal);
+            builder.Register<InventoryScreenToggle>(Lifetime.Singleton).As<IInventoryScreenToggle>();
 
             // The Login screen (MVVM) on the same navigator: a full screen in the show layer, under
             // the Shop modal and the session overlay. The gate carries its choice to the session

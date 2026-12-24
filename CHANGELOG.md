@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inventory screen (MVVM).** `InventoryViewModel`/`InventoryView`/`InventoryItemView` on
+  `com.cuvara.uitoolkit` (`Assets/Scripts/UI/Inventory/`, `Assets/UI/Inventory/`, Addressables key
+  `Inventory`) show the server's inventory view as a list with the selected item's details. Use (opcode 5,
+  after a `ConfirmDialog`), Equip (3), Unequip (4) and Refresh (1) only send commands over
+  `IGameplayCommandChannel` through `IInventoryService`; rows, counts and effects change only when the
+  server's view arrives (ADR-10), and a refusal shows as a short line. There is no Drop: the gameplay
+  protocol has no drop opcode. Presenter EditMode tests in `Assets/Tests/Editor/Inventory/`.
+- **Inventory screen wiring in MainScene.** `MainSceneInstaller` registers
+  `RegisterScreen<InventoryViewModel, InventoryView>(InventoryView.AssetKey, ScreenOptions.Modal)` next to
+  the Shop, and `InventoryScreenToggle` as the new `IInventoryScreenToggle` seam. The **I** key in
+  `GameplayPanelDriver.Tick()` now calls the toggle, which pops the inventory screen when it is on top of
+  the navigator and otherwise pushes it; presses while the navigator is busy are skipped, and a failure is
+  logged once and never thrown. Without the seam the driver keeps the gameplay panel's own inventory
+  toggle. `InventoryScreenToggleTests` cover push, pop, busy skip, logging and the registration. See
+  `docs/UI-ARCHITECTURE.md` "Inventory screen".
 - **Character picker in MainScene (ADR-31).** After the Login screen and before the gateway token, the
   player now lists the account's roster, creates a character (name pre-checked by `CharacterNameRules`:
   trimmed, non-empty, at most 16 characters; the server applies the rest), deletes one after a
