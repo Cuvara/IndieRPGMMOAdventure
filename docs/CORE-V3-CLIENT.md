@@ -121,9 +121,10 @@ cast is not sent at all.
   100). Opcode 1 on every new session; the server's complete view replaces the client's on
   every answer or push; nothing is edited optimistically. State is set under a lock and
   announced by `Pump()` on the main thread.
-- **Panel** (UI Toolkit, MVP): `Assets/Scripts/UI/Gameplay/` — `GameplayPanelView` (+ enrolled
-  `Resources/GameplayPanelView.uxml` and its generated bindings), `GameplayPanelViewModel`,
-  `GameplayPanelPresenter`. Hosted at runtime on a `UIDocument` the driver creates with
+- **Panel** (UI Toolkit, MVVM): `Assets/Scripts/UI/Gameplay/` — `GameplayPanelView` (+ enrolled
+  `Resources/GameplayPanelView.uxml` and its generated bindings), `InventoryRowView`, and
+  `GameplayPanelViewModel` (captions, `BindableList<InventoryRow>`, Equip/Unequip/Use/Pickup/Refresh
+  commands); the driver calls `view.Bind(viewModel)`. Hosted at runtime on a `UIDocument` the driver creates with
   `Resources/GameplayPanelSettings.asset` (authored by `Cuvara/UI/Create Gameplay Panel
   Settings`), because MainScene has no UIDocument and scenes are Editor-owned. Without the
   layout or panel settings it runs headless and logs inventory changes.

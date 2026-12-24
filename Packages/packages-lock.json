@@ -34,7 +34,7 @@
       "hash": "483e626b36a7bbe9195faaa23e3531c762015d3a"
     },
     "com.cuvara.uitoolkit": {
-      "version": "https://github.com/Cuvara/UIToolkit.git#v0.10.0",
+      "version": "https://github.com/Cuvara/UIToolkit.git#v0.12.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -42,7 +42,7 @@
         "com.unity.modules.uielements": "1.0.0",
         "jp.hadashikick.vcontainer": "1.18.0"
       },
-      "hash": "687a36b8756bdc9a396cf624f6a1bfc2864e9901"
+      "hash": "c05f684a476400508c6014271fe46c83b84ff92f"
     },
     "com.cysharp.messagepipe": {
       "version": "1.8.2",

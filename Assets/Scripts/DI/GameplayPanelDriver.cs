@@ -58,7 +58,7 @@ namespace Scripts.DI
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
 
         private readonly IInventoryService inventory;
-        private GameplayPanelPresenter presenter;
+        private GameplayPanelViewModel viewModel;
         private GameplayPanelView view;
         private GameObject host;
         private GameSessionClient refreshedFor;
@@ -85,8 +85,9 @@ namespace Scripts.DI
 
             if (this.TryCreatePanel())
             {
-                this.presenter = new GameplayPanelPresenter(
-                    this.view, this.inventory, () => this.content.Catalog.Items, this.FindNearestItem);
+                this.viewModel = new GameplayPanelViewModel(
+                    this.inventory, () => this.content.Catalog.Items, this.FindNearestItem);
+                this.view.Bind(this.viewModel);
             }
             else
             {
@@ -105,10 +106,10 @@ namespace Scripts.DI
 
             this.inventory.Pump();
 
-            if (this.presenter != null)
+            if (this.viewModel != null)
             {
-                if (this.input.InventoryTogglePressed()) this.presenter.ToggleInventory();
-                if (this.input.PickupPressed()) this.presenter.Pickup();
+                if (this.input.InventoryTogglePressed()) this.viewModel.ToggleInventory();
+                if (this.input.PickupPressed()) this.viewModel.Pickup.Execute();
                 this.PushStats();
             }
             else if (this.input.PickupPressed())
@@ -124,13 +125,14 @@ namespace Scripts.DI
             this.lifetime.Dispose();
             this.content.Loaded -= this.OnContentLoaded;
 
-            this.presenter?.Dispose();
-            this.presenter = null;
-            if (this.inventory != null) this.inventory.Changed -= this.LogInventory;
-            // The container owns the inventory and command channel; screen users share them.
-
+            // View first: DestroySelf unbinds it from the ViewModel before the ViewModel goes.
             this.view?.DestroySelf();
             this.view = null;
+
+            this.viewModel?.Dispose();
+            this.viewModel = null;
+            if (this.inventory != null) this.inventory.Changed -= this.LogInventory;
+            // The container owns the inventory and command channel; screen users share them.
             if (this.host != null) UnityEngine.Object.Destroy(this.host);
             this.host = null;
         }
@@ -172,7 +174,7 @@ namespace Scripts.DI
             if (!stats.Equals(this.lastStats))
             {
                 this.lastStats = stats;
-                this.presenter.PushStats(stats);
+                this.viewModel.PushStats(stats);
             }
         }
 
@@ -184,7 +186,7 @@ namespace Scripts.DI
 
         private void OnContentLoaded(GameContentCatalog catalog)
         {
-            this.presenter?.ContentChanged();
+            this.viewModel?.ContentChanged();
             this.lastStats = PlayerStatsSnapshot.Absent; // re-resolve stat keys with the new content
         }
 

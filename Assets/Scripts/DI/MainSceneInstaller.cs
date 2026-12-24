@@ -51,7 +51,7 @@ namespace Scripts.DI
                     resolver.Resolve<UIToolkitViewFactory>(),
                     (Func<ViewLayers>)(() => resolver.Resolve<EconomyUiHost>().Layers)), Lifetime.Singleton)
                 .As<IScreenNavigator>().AsSelf();
-            builder.RegisterScreen<ShopPresenter, ShopView>(ShopView.AssetKey, ScreenOptions.Modal);
+            builder.RegisterScreen<ShopViewModel, ShopView>(ShopView.AssetKey, ScreenOptions.Modal);
             builder.RegisterEntryPoint<EconomySceneDriver>();
 
             // The session: device auth, gateway connect, harness markers. An entry point so the
