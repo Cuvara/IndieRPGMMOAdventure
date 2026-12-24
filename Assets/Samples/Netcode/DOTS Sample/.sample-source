@@ -8,5 +8,5 @@
 # To update: copy Samples~/DOTSSample from the pinned tag over this folder, byte for byte
 # (including .meta files), and change both lines below.
 package=com.cuvara.netcode
-version=v0.54.0
-commit=483e626b36a7bbe9195faaa23e3531c762015d3a
+version=v0.56.0
+commit=5f6033d030058ca2d78033ce27457deb4745282f

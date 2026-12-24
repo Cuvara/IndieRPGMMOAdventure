@@ -6,6 +6,7 @@ namespace Scripts.DI
     using System.Threading;
     using System.Threading.Tasks;
     using Cuvara.UIToolkit.Flow;
+    using Cuvara.Netcode.Social;
     using Cuvara.UIToolkit.Managers;
     using Cuvara.UIToolkit.VContainer;
     using Cuvara.UIToolkit.View;
@@ -22,6 +23,8 @@ namespace Scripts.DI
     using Scripts.Nakama;
     using Scripts.Nakama.Characters;
     using Cysharp.Threading.Tasks;
+    using Scripts.UI.Social;
+    using Scripts.Nakama.Social;
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER && CUVARA_NETCODE && CUVARA_SHARED_GAMELOGIC
     using Scripts.DI.Dots;
     using UnityEngine;
@@ -86,6 +89,15 @@ namespace Scripts.DI
             builder.RegisterPopup<SecureAccountViewModel, SecureAccountView>(SecureAccountView.AssetKey);
             builder.RegisterScreen<RecoverAccountViewModel, RecoverAccountView>(RecoverAccountView.AssetKey, ScreenOptions.None);
             builder.RegisterEntryPoint<AccountEntryPoint>();
+            builder.RegisterScreen<SocialChatViewModel, SocialChatView>(SocialChatView.AssetKey, ScreenOptions.Modal);
+            builder.RegisterScreen<FriendsViewModel, FriendsView>(FriendsView.AssetKey, ScreenOptions.Modal);
+            builder.RegisterScreen<GuildViewModel, GuildView>(GuildView.AssetKey, ScreenOptions.Modal);
+            // Transient, not scoped: each newly pushed screen resolves the current SocialService client.
+            // A screen already open during reconnect keeps its original facade until the screen closes.
+            builder.Register<IChatService>(resolver => resolver.Resolve<SocialService>().Chat, Lifetime.Transient);
+            builder.Register<IFriendsService>(resolver => resolver.Resolve<SocialService>().Friends, Lifetime.Transient);
+            builder.Register<IGuildService>(resolver => resolver.Resolve<SocialService>().Guild, Lifetime.Transient);
+            builder.RegisterEntryPoint<SocialSceneDriver>();
             builder.RegisterEntryPoint<EconomySceneDriver>();
 
             // The character picker (docs/UI-ARCHITECTURE.md "Character picker"): the roster seam

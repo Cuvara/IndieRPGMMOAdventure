@@ -104,6 +104,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CrossfadeDemo), clones it, and asserts that every element named by the screen's `*.bindings.g.cs`
   `Require<T>` calls exists with a compatible type and that every `<Style src>` and USS `url(...)` (sprites,
   fonts) resolves. A folder guard fails when a screen is added without a case.
+- **Social client wiring (chat, friends, guild, matchmaking).** The root scope registers
+  `SocialService` (owns the Netcode `NakamaSocialClient` per login generation, reconnects on a new
+  login), `SharedChatFilter` and `MatchEnterWorldBridge`; `MainSceneScope` registers the chat,
+  friends and guild screens, transient `IChatService`/`IFriendsService`/`IGuildService` facades and
+  `SocialSceneDriver` (keys `T`, `F`, `G`). The chat filter binds `IChatFilter` to Shared.GameLogic
+  `ChatHooks.Filter` and is advisory: the server hook filters again (ADR-37). A `MatchFound` is
+  bridged to the existing `NetworkClient.ConnectToDungeonAsync` with `party_id` `m:<match id>`.
+  The screens are `com.cuvara.uitoolkit` 0.12 MVVM (`NDC.Scripts.UI.Social`). EditMode tests in
+  `NDC.Tests.Editor.Social`. Chat shortcuts are ignored while a UI Toolkit text field has focus.
+  Chat leaves its zone channel when closed and logs and swallows leave failures. Social reconnects
+  safely after a failed connect, close, or new login generation, with EditMode coverage for each
+  path. A connect that completes or fails synchronously reports its real error, social
+  reconnects after the Nakama session expires and is restored, and the match-to-world bridge
+  cancels a pending enter only on disposal. The `Social/SocialChat`, `Social/SocialFriends` and
+  `Social/SocialGuild` UXML keys are registered in the `Default Local Group` Addressables group.
+  Automatic expiry restore also reads session tokens from shared `PlayerPrefs`, so a multi-client
+  run on one machine can restore another instance's most recently saved identity after expiry; use
+  per-instance device/session isolation for multi-client runs. A Nakama session without a
+  non-empty `game` variable now reads as the default game id `cuvara` (ADR-33) in `SocialService`
+  and the zone chat opener, instead of throwing on every 5 s reconnect retry. See `docs/SOCIAL.md`.
 
 - **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets
   `NetworkSettings.EngineContract` to `Shared.GameLogic.SglIdentity.EngineContract` next to `SglId`, so the
@@ -260,6 +280,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screen is idle (`LoginViewModelTests` updated). `docs/ACCOUNT-RECOVERY.md` describes the shipped flow,
   validation rules, error mapping and the no-credential-logging rule in place of "What is still missing".
 
+- **`com.cuvara.netcode` v0.54.0 -> v0.56.0**, DOTS Sample recopied from the tag (`.sample-source` updated; no sample
+  file differed from v0.54.0). Manifest and lock both move; the lock is what resolves. v0.55.0 adds the
+  `ConnectionProfile` asset, `NetworkSettings.ApplyProfile` and the Quickstart sample; v0.56.0 adds the transport-neutral
+  social client (`Cuvara.Netcode.Social`, ADR-37: chat, friends, guilds, matchmaking) and its Nakama services. No wire
+  change (`WireProtocolVersion` stays 3).
 - **`com.rpgmmo.shared-gamelogic` sgl-v0.11.0 -> sgl-v0.14.0** (s10 analytics export, ADR 0004 F1 client leg; tag
   commit `763e2c15`). Manifest and lock both move; the lock is what resolves. The release passes through 0.12.0
   (client chat filter), 0.13.0 (customer command hooks, custom content fields) and 0.14.0 (engine contract 0.3 -> 0.4;
@@ -267,7 +292,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vectors are unchanged. The client never sets `AnalyticsHooks.Sink`, so `AnalyticsHooks.Emit` would return `NoSink`
   on it, and no client code calls `Emit`. The client now advertises engine contract 0.4 through
   `SglIdentity.EngineContract`. This pin is the floor for the other client runs: `s9-social-client` (pins
-  `sgl-v0.13.0`) and `s14-client-mvp` must not lower it when they merge; keep `sgl-v0.14.0`.
+  `sgl-v0.13.0` before merging develop, now `sgl-v0.14.0`) and `s14-client-mvp` must not lower it when they merge; keep `sgl-v0.14.0`.
   `BuildConfig/cloud-test.json` `backend.expectedSglId` is not moved here and must be refreshed together with the
   cloud test stack before a cloud-test build.
 

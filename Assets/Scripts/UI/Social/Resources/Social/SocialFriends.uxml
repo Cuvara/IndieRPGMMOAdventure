@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="SocialScreens.uss" />
+    <ui:VisualElement class="social-screen">
+        <ui:VisualElement class="social-header">
+            <ui:Label text="Friends" />
+            <ui:Button name="close" text="Close" />
+        </ui:VisualElement>
+        <ui:Label name="error" class="social-error" />
+        <ui:ListView name="friends" class="social-list" />
+        <ui:VisualElement class="social-input-row">
+            <ui:TextField name="user" class="social-input" />
+            <ui:Button name="add" text="Add" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
