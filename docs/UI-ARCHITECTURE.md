@@ -9,7 +9,7 @@ Where this file and a habit disagree, this file wins.
 
 | Kind of UI | Technology |
 |---|---|
-| Screen / application UI | UI Toolkit — UXML + USS + MVP + VContainer |
+| Screen / application UI | UI Toolkit — UXML + USS + MVVM + VContainer |
 | World-space and combat UI | Prefab / uGUI |
 
 UI Toolkit is the **default** for screens. Do not create a Canvas + GameObject + prefab
@@ -174,8 +174,8 @@ written in no file: **GameFoundation's screen flow is never wired in this projec
 has zero references to `GameFoundationVContainer`, `RegisterGameFoundation`,
 `RegisterScreenManager` or `IScreenManager` — measured on 2026-08-21, not assumed. The fork
 `Packages/com.gdk.core` is frozen and read-only to us; its `ScreenManager`,
-`BaseUIToolkitScreenPresenter`, `UIToolkitScreenViewBackend` and `UIToolkitBackNavigation` are
-orphaned and must stay that way.
+screen backend and back navigation are orphaned and must stay that way. None of it is a
+second MVVM base: screens use the package's ViewModel and View types below.
 
 So:
 
@@ -185,8 +185,9 @@ So:
   count two, and this section is the only thing standing between a contributor and that.
 - New screens are a package `BaseScreenViewModel` plus a `BaseBindableView`, are registered with
   `RegisterScreen<TViewModel, TView>(key)`, and are opened through `IScreenNavigator`
-  (`PushAsync<TViewModel, TModel>(model)`). The package's MVP presenter bases are obsolete
-  since 0.12 and removed in 0.13; the client has no screen left on them.
+  (`PushAsync<TViewModel, TModel>(model)`). The package's earlier presenter bases were
+  deprecated in 0.12 and removed in 0.13 (see its `MIGRATION-0.13.md`); MVVM is the only screen
+  pattern and the client has no screen left on the old one.
 - Nothing in the package may reference GameFoundation. `check_standalone.py` enforces that
   direction in CI; nothing enforces the direction described here, so it is a review
   responsibility.
@@ -228,6 +229,7 @@ UI architecture per screen.
 
 ## Design workflow
 
-Figma is the design source: Figma → UXML + USS → View → MVP. Generated UXML/USS is a
+Figma is the design source: Figma → UXML + USS → View → ViewModel. Generated UXML/USS is a
 starting point only — normalise names, drop dead elements, extract reusable components,
-clean the USS, and keep the MVP boundaries intact. Do not trust a generated tree as shipped.
+clean the USS, and keep the MVVM boundaries intact (the View queries elements and binds; the
+ViewModel never sees it). Do not trust a generated tree as shipped.

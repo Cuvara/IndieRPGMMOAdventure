@@ -253,7 +253,7 @@ namespace Tests.Editor
             {
                 MainSceneInstaller.Install(builder);
                 // Substitute only the transport and HTTP input seams. Every service, view,
-                // presenter and frame driver still comes from the production installer.
+                // HUD binder and frame driver still comes from the production installer.
                 builder.RegisterInstance<IGameplayCommandChannel>(channel);
                 builder.RegisterInstance<ICatalogSource>(new EconomyCatalogSource());
             });

@@ -14,7 +14,7 @@ namespace Tests.Editor
     /// <summary>
     /// The inventory leg of Core v3 (ADR-30.4): rows built from the wire view and the content,
     /// the service's opcodes and payloads through Shared.GameLogic's codec, push 100, and the
-    /// panel presenter's commands — all against fakes, no connection.
+    /// gameplay panel ViewModel's commands — all against fakes, no connection.
     /// </summary>
     public sealed class InventoryTests
     {
