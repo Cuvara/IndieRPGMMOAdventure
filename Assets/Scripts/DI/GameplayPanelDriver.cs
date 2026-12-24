@@ -62,6 +62,7 @@ namespace Scripts.DI
         private GameplayPanelView view;
         private GameObject host;
         private GameSessionClient refreshedFor;
+        private bool started;
         private bool contentRequested;
         private float nextStatsAt;
         private PlayerStatsSnapshot lastStats = PlayerStatsSnapshot.Absent;
@@ -79,8 +80,31 @@ namespace Scripts.DI
         /// <summary>The scene-owned inventory service, shared with the shop.</summary>
         public IInventoryService Inventory => this.inventory;
 
+        /// <summary>The panel view, or null while headless or after <see cref="Dispose"/>.</summary>
+        internal GameplayPanelView View => this.view;
+
+        /// <summary>The panel ViewModel, or null while headless or after <see cref="Dispose"/>.</summary>
+        internal GameplayPanelViewModel ViewModel => this.viewModel;
+
+        /// <summary>
+        /// Replaces the <see cref="UIDocument"/> host with a caller-built view (tests); returning
+        /// null runs headless. Set before <see cref="Start"/>.
+        /// </summary>
+        internal Func<GameplayPanelView> PanelFactory { get; set; }
+
+        /// <summary>
+        /// Wires the content event and binds the panel. Runs once: a second call, or a call after
+        /// <see cref="Dispose"/>, does nothing, so a view is never bound to a second ViewModel and the
+        /// first one never leaks its inventory subscription.
+        /// </summary>
         public void Start()
         {
+            if (this.started)
+            {
+                return;
+            }
+
+            this.started = true;
             this.content.Loaded += this.OnContentLoaded;
 
             if (this.TryCreatePanel())
@@ -201,6 +225,12 @@ namespace Scripts.DI
 
         private bool TryCreatePanel()
         {
+            if (this.PanelFactory != null)
+            {
+                this.view = this.PanelFactory();
+                return this.view != null;
+            }
+
             var layout = Resources.Load<VisualTreeAsset>(PanelLayoutResource);
             var settings = Resources.Load<PanelSettings>(PanelSettingsResource);
             if (layout == null || settings == null)
