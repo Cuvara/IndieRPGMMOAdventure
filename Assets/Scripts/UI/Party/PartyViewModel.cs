@@ -24,9 +24,11 @@ namespace Scripts.UI.Party
     /// server cap for the "n/4" label only; the screen renders every member the server sends
     /// and never refuses a join locally because a party looks full. Joining or creating while
     /// already in a party is disabled (the buttons), not refused.</para>
-    /// <para><b>Errors.</b> A refusal shows the server's message, shortened to one line
+    /// <para><b>Errors.</b> A refusal shows only the server's own message
+    /// (<see cref="PartyClientException.ServerMessage"/>), shortened to one line
     /// (<see cref="DescribeError"/>); any other failure shows <see cref="UnreachableText"/>.
-    /// The next answered call clears it.</para>
+    /// The diagnostic (<see cref="Exception.Message"/>: RPC name, status codes, cause) goes to
+    /// <see cref="Log"/>, never to the screen. The next answered call clears the line.</para>
     /// <para><b>Lifetime.</b> <see cref="OnInitializeAsync"/> subscribes to
     /// <see cref="IPartyClient.Changed"/> on the screen's <see cref="ScreenSubscriptions"/>,
     /// shows <see cref="IPartyClient.Current"/>, and when the player is in a party reads it
@@ -47,8 +49,8 @@ namespace Scripts.UI.Party
         /// <summary>The error line for a call that never got the server's answer.</summary>
         public const string UnreachableText = "Party service is unreachable. Try again.";
 
-        /// <summary>The error line for a refusal whose message is empty.</summary>
-        public const string RefusedText = "The party server refused that.";
+        /// <summary>The error line for a refusal that carries no server message.</summary>
+        public const string RefusedText = "The party request was refused.";
 
         /// <summary>The longest refusal line, in characters, before it is cut with "...".</summary>
         public const int MaxErrorLength = 120;
@@ -66,6 +68,7 @@ namespace Scripts.UI.Party
         {
             this.party = party ?? throw new ArgumentNullException(nameof(party));
             this.PopScreen = () => this.Nav.PopAsync();
+            this.Log = message => UnityEngine.Debug.LogWarning(message);
 
             this.Create = this.AsyncCommand(this.CreateAsync, this.CanCreate);
             this.Join = this.AsyncCommand(this.JoinAsync, this.CanJoin);
@@ -145,17 +148,22 @@ namespace Scripts.UI.Party
         /// <summary>Closes the screen. Defaults to the navigator's <c>PopAsync</c>; internal so EditMode tests replace it.</summary>
         internal Func<UniTask> PopScreen { get; set; }
 
+        /// <summary>Writes a failed call's diagnostic. Defaults to a warning; internal so EditMode tests read it.</summary>
+        internal Action<string> Log { get; set; }
+
         /// <summary>
         /// The player-facing line for a failed call: a refusal (<see cref="PartyClientException.Refused"/>)
-        /// shows the server's message cut to its first line and <see cref="MaxErrorLength"/>
-        /// characters; anything else shows <see cref="UnreachableText"/>. Null gives empty.
+        /// shows only <see cref="PartyClientException.ServerMessage"/> cut to its first line and
+        /// <see cref="MaxErrorLength"/> characters, or <see cref="RefusedText"/> when that is empty;
+        /// anything else shows <see cref="UnreachableText"/>. The diagnostic
+        /// <see cref="Exception.Message"/> is never shown. Null gives empty.
         /// </summary>
         public static string DescribeError(Exception exception)
         {
             if (exception == null) return string.Empty;
             if (!(exception is PartyClientException failure) || !failure.Refused) return UnreachableText;
 
-            var line = OneLine(failure.Message);
+            var line = OneLine(failure.ServerMessage);
             return line.Length == 0 ? RefusedText : line;
         }
 
@@ -286,7 +294,11 @@ namespace Scripts.UI.Party
             }
             catch (Exception exception)
             {
-                if (!token.IsCancellationRequested) this.Error = DescribeError(exception);
+                if (!token.IsCancellationRequested)
+                {
+                    this.Log?.Invoke($"[Party] party call failed ({exception.GetType().Name}): {exception.Message}");
+                    this.Error = DescribeError(exception);
+                }
             }
             finally
             {

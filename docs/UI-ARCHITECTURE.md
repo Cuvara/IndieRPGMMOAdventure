@@ -419,9 +419,16 @@ shows them differently:
 
 | Failure | Thrown by `PartyService` | `NakamaPartyClient` maps it to | The screen shows |
 |---|---|---|---|
-| The server answered and refused (party full, no such party, already in a party; a 4xx `ApiResponseException`, or a reply that is not a party) | `PartyException` | `PartyClientException(refused: true)` | the server's message, shortened to one line |
-| No session, or the call never got an answer (network, 5xx, unreachable host) | `InvalidOperationException` | `PartyClientException(refused: false)` | `PartyViewModel.UnreachableText` |
+| The server answered and refused (party full, no such party, already in a party; a 4xx `ApiResponseException` other than 401, 408 and 429, or a reply that is not a party) | `PartyException` | `PartyClientException(refused: true)` | only the server's own text (`ServerMessage`), shortened to one line; `PartyViewModel.RefusedText` ("The party request was refused.") when there is none |
+| No session, or the call never got an answer (network, 5xx, unreachable host), or a 401 (expired session), 408 (timeout) or 429 (rate limit) | `InvalidOperationException` | `PartyClientException(refused: false)` | `PartyViewModel.UnreachableText` |
 | Cancelled (the screen closed) | `OperationCanceledException` | unchanged | nothing |
+
+The player never sees the RPC name or a status code. `PartyException.Message` and
+`PartyClientException.Message` are diagnostics (`Nakama RPC 'party_join' was refused: ... (HTTP 400,
+gRPC 9)`); the server's own text travels separately as `PartyException.ServerMessage` and
+`PartyClientException.ServerMessage`, and a refusal detected on the client (a reply that is not
+JSON, no `party_id`) has none. `PartyViewModel` writes the diagnostic to the log as a warning
+(`PartyViewModel.Log`) and shows only `DescribeError`'s one line.
 
 **Registration.** `MainSceneInstaller` registers, right after the social screens,
 `RegisterScreen<PartyViewModel, PartyView>(PartyView.AssetKey, ScreenOptions.Modal)`,

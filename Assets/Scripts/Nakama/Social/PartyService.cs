@@ -59,14 +59,36 @@ namespace Scripts.Nakama.Social
     /// Thrown when the party RPC refused the request. Distinguish this from a transport
     /// failure: this one means the server answered and said no.
     /// </summary>
+    /// <remarks>
+    /// <see cref="Exception.Message"/> is a diagnostic for logs (RPC name, HTTP and gRPC
+    /// status). <see cref="ServerMessage"/> is the server's own text and the only part that
+    /// may reach a player.
+    /// </remarks>
     public sealed class PartyException : Exception
     {
         public PartyException(string message, Exception inner = null) : this(message, -1, inner) { }
 
-        public PartyException(string message, int grpcStatusCode, Exception inner = null) : base(message, inner)
+        public PartyException(string message, int grpcStatusCode, Exception inner = null)
+            : this(message, null, grpcStatusCode, inner)
         {
+        }
+
+        /// <param name="message">The diagnostic, for logs.</param>
+        /// <param name="serverMessage">The server's own refusal text; null or empty when the refusal was detected on the client.</param>
+        /// <param name="grpcStatusCode">See <see cref="GrpcStatusCode"/>.</param>
+        /// <param name="inner">The underlying failure.</param>
+        public PartyException(string message, string serverMessage, int grpcStatusCode, Exception inner = null)
+            : base(message, inner)
+        {
+            ServerMessage = serverMessage ?? string.Empty;
             GrpcStatusCode = grpcStatusCode;
         }
+
+        /// <summary>
+        /// The server's own refusal text ("party is full"), without RPC name or status codes;
+        /// empty when the refusal was detected on the client, such as a reply that is not JSON.
+        /// </summary>
+        public string ServerMessage { get; }
 
         /// <summary>
         /// The gRPC status code the server answered with (for example 9 FAILED_PRECONDITION for
@@ -141,7 +163,7 @@ namespace Scripts.Nakama.Social
                 throw new PartyException(
                     $"Nakama RPC '{rpcId}' was refused: {ex.Message} " +
                     $"(HTTP {ex.StatusCode}, gRPC {ex.GrpcStatusCode})",
-                    ex.GrpcStatusCode, ex);
+                    ex.Message, ex.GrpcStatusCode, ex);
             }
             catch (Exception ex)
             {
@@ -157,17 +179,23 @@ namespace Scripts.Nakama.Social
         }
 
         /// <summary>
-        /// Whether <paramref name="ex"/> carries a 4xx reply, i.e. Nakama itself answered.
+        /// Whether <paramref name="ex"/> is a game-rule refusal: a 4xx reply other than 401,
+        /// 408 and 429, i.e. Nakama itself answered and said no.
         /// </summary>
         /// <remarks>
-        /// Both Unity adapters (the stock one and <c>PinnedHttpAdapter</c>) raise
+        /// <para>Both Unity adapters (the stock one and <c>PinnedHttpAdapter</c>) raise
         /// <see cref="ApiResponseException"/> for a network error too, built from the error
         /// text alone, which leaves <see cref="ApiResponseException.StatusCode"/> at -1. A 5xx
         /// is not counted as an answer either: a proxy in front of Nakama produces one without
-        /// Nakama having seen the call, and it is the retryable kind.
+        /// Nakama having seen the call, and it is the retryable kind.</para>
+        /// <para>Three 4xx codes are not refusals either. 401 is an expired or rejected session,
+        /// 408 a request timeout and 429 a rate limit: none says anything about the party, and
+        /// all three are worth retrying (after a re-authentication for 401), so they stay
+        /// <see cref="InvalidOperationException"/>.</para>
         /// </remarks>
         static bool IsServerAnswer(ApiResponseException ex) =>
-            ex.StatusCode >= 400 && ex.StatusCode < 500;
+            ex.StatusCode >= 400 && ex.StatusCode < 500
+            && ex.StatusCode != 401 && ex.StatusCode != 408 && ex.StatusCode != 429;
     }
 
     /// <summary>

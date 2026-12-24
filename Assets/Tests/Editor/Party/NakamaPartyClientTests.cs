@@ -81,17 +81,30 @@ namespace Tests.Editor.Party
         }
 
         [Test]
-        public void Refusal_IsAPartyClientException_ThatIsRefused_WithTheServicesMessage()
+        public void Refusal_IsAPartyClientException_ThatIsRefused_WithTheServerMessage()
         {
-            var refusal = new PartyException("party is full", 9);
+            var refusal = new PartyException(
+                "Nakama RPC 'party_join' was refused: party is full (HTTP 400, gRPC 9)", "party is full", 9);
             var client = Client(new ScriptedRpc().ThenThrow(refusal));
 
             var ex = Capture(() => client.JoinAsync("p1", CancellationToken.None));
 
             Assert.That(ex, Is.TypeOf<PartyClientException>());
             Assert.That(((PartyClientException)ex).Refused, Is.True);
-            Assert.That(ex.Message, Is.EqualTo("party is full"));
+            Assert.That(((PartyClientException)ex).ServerMessage, Is.EqualTo("party is full"), "only the server's text is for the player");
+            Assert.That(ex.Message, Is.EqualTo(refusal.Message), "the diagnostic stays the message, for logs");
             Assert.That(ex.InnerException, Is.SameAs(refusal));
+        }
+
+        [Test]
+        public void ClientDetectedRefusal_HasNoServerMessage()
+        {
+            var client = Client(new ScriptedRpc().ThenThrow(new PartyException("Nakama RPC 'party_get' returned no party_id", 9)));
+
+            var ex = Capture(() => client.GetAsync("p1", CancellationToken.None));
+
+            Assert.That(((PartyClientException)ex).Refused, Is.True);
+            Assert.That(((PartyClientException)ex).ServerMessage, Is.Empty);
         }
 
         [Test]

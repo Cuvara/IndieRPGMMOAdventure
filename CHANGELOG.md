@@ -471,7 +471,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   status (party full, no such party, already in a party) used to reach `PartyService` callers as an
   `InvalidOperationException`, the type that means "the call never got an answer", so a game rule read
   like an outage. `NakamaPartyRpc` now throws `PartyException` (carrying the gRPC status code) for it; a
-  network error (status -1) or a 5xx stays `InvalidOperationException`.
+  network error (status -1) or a 5xx stays `InvalidOperationException`, and so do 401 (expired or
+  rejected session), 408 (request timeout) and 429 (rate limit): none of them is a game rule, and all
+  three are worth retrying. The party screen shows only the server's own refusal text
+  (`PartyException.ServerMessage`, passed on as `PartyClientException.ServerMessage`), never the RPC
+  name or status codes, and `The party request was refused.` when the server sent none; the
+  diagnostic message goes to the log as a warning.
 - **The Shop screen UXML is now addressable.** `Assets/UI/Shop/Shop.uxml` had no Addressables entry (a
   defect already on `develop`), so pushing the Shop screen, from the in-game vendor or from the TestLab
   screen capture, failed with `KeyNotFoundException: Addressables failed for key 'Shop'`. The entry

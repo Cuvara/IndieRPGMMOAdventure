@@ -84,7 +84,9 @@ namespace Scripts.DI
     /// the service's own, so a party the session flow created (<c>-cuvara-party</c>) is the party
     /// the screen shows.</para>
     /// <para>Failure mapping: <see cref="PartyException"/> (the server answered and refused)
-    /// becomes <c>PartyClientException(refused: true)</c> carrying the service's message;
+    /// becomes <c>PartyClientException(refused: true)</c> carrying the service's diagnostic as
+    /// its message and <see cref="PartyException.ServerMessage"/> as its
+    /// <see cref="PartyClientException.ServerMessage"/>;
     /// <see cref="InvalidOperationException"/> (no session, or the call never got an answer)
     /// becomes <c>PartyClientException(refused: false)</c>. A cancellation passes through
     /// unchanged, and any other exception passes through too (the screen treats it as
@@ -200,7 +202,7 @@ namespace Scripts.DI
         }
 
         private static PartyClientException Refused(PartyException refusal) =>
-            new PartyClientException(refusal.Message, refused: true, refusal);
+            new PartyClientException(refusal.Message, refused: true, refusal.ServerMessage, refusal);
 
         private static PartyClientException Unreachable(InvalidOperationException unreachable) =>
             new PartyClientException(unreachable.Message, refused: false, unreachable);

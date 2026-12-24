@@ -68,6 +68,8 @@ namespace Tests.Editor.Party
 
                 Assert.That(ex, Is.TypeOf<PartyException>());
                 StringAssert.Contains("party is full", ex.Message);
+                StringAssert.Contains("party_join", ex.Message, "the diagnostic names the RPC");
+                Assert.That(((PartyException)ex).ServerMessage, Is.EqualTo("party is full"), "the server's text alone");
                 Assert.That(((PartyException)ex).GrpcStatusCode, Is.EqualTo(9));
                 Assert.That(ex.InnerException, Is.TypeOf<ApiResponseException>());
             }
@@ -83,6 +85,44 @@ namespace Tests.Editor.Party
 
                 Assert.That(ex, Is.TypeOf<PartyException>());
                 Assert.That(((PartyException)ex).GrpcStatusCode, Is.EqualTo(5));
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator ExpiredSession_401_IsNotARefusal() => UniTask.ToCoroutine(async () =>
+        {
+            // An expired or rejected session says nothing about the party: re-authenticate and retry.
+            var http = new ScriptedHttp().ThenThrow(new ApiResponseException(401, "Auth token invalid", 16));
+            using (var nakama = Authenticated(http))
+            {
+                var ex = await Capture(new NakamaPartyRpc(nakama), "party_join");
+
+                Assert.That(ex, Is.TypeOf<InvalidOperationException>());
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator RequestTimeout_408_IsNotARefusal() => UniTask.ToCoroutine(async () =>
+        {
+            var http = new ScriptedHttp().ThenThrow(new ApiResponseException(408, "Request Timeout", -1));
+            using (var nakama = Authenticated(http))
+            {
+                var ex = await Capture(new NakamaPartyRpc(nakama), "party_join");
+
+                Assert.That(ex, Is.TypeOf<InvalidOperationException>());
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator RateLimited_429_IsNotARefusal() => UniTask.ToCoroutine(async () =>
+        {
+            // A rate limit is the retryable kind, not a game rule.
+            var http = new ScriptedHttp().ThenThrow(new ApiResponseException(429, "Too Many Requests", 8));
+            using (var nakama = Authenticated(http))
+            {
+                var ex = await Capture(new NakamaPartyRpc(nakama), "party_create");
+
+                Assert.That(ex, Is.TypeOf<InvalidOperationException>());
             }
         });
 

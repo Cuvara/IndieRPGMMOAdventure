@@ -1,6 +1,7 @@
 namespace Tests.Editor.Party
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading;
     using Cuvara.UIToolkit.Flow;
@@ -33,6 +34,7 @@ namespace Tests.Editor.Party
         private ScreenSubscriptions subscriptions;
         private CancellationTokenSource lifetime;
         private int pops;
+        private List<string> logs;
 
         [SetUp]
         public void SetUp()
@@ -44,6 +46,8 @@ namespace Tests.Editor.Party
             this.subscriptions = new ScreenSubscriptions();
             this.lifetime = new CancellationTokenSource();
             this.pops = 0;
+            this.logs = new List<string>();
+            this.viewModel.Log = this.logs.Add;
             this.viewModel.PopScreen = () =>
             {
                 this.pops++;
@@ -233,7 +237,7 @@ namespace Tests.Editor.Party
         public void ARefusal_ShowsTheServerMessage_OnOneLine()
         {
             this.Open();
-            this.client.Failure = new PartyClientException("party is full\n  at PartyRpc.Join()", refused: true);
+            this.client.Failure = Refusal("party is full\n  at PartyRpc.Join()");
             this.viewModel.JoinPartyId = "p-full";
 
             this.Run(this.viewModel.Join);
@@ -245,33 +249,59 @@ namespace Tests.Editor.Party
         }
 
         [Test]
+        public void ARefusal_ShowsOnlyTheServerMessage_NeverTheDiagnostic()
+        {
+            this.Open();
+            this.client.Failure = new PartyClientException(
+                "Nakama RPC 'party_join' was refused: party is full (HTTP 400, gRPC 9)",
+                refused: true,
+                serverMessage: "party is full",
+                inner: null);
+            this.viewModel.JoinPartyId = "p-full";
+
+            this.Run(this.viewModel.Join);
+
+            Assert.That(this.viewModel.Error, Is.EqualTo("party is full"));
+            Assert.That(this.viewModel.Error, Does.Not.Contain("party_join"), "no RPC name on the screen");
+            Assert.That(this.viewModel.Error, Does.Not.Contain("HTTP"), "no status code on the screen");
+            Assert.That(this.logs, Has.Count.EqualTo(1));
+            Assert.That(this.logs[0], Does.Contain("party_join").And.Contain("HTTP 400"), "the diagnostic goes to the log");
+        }
+
+        [Test]
         public void ALongRefusal_IsCutToTheMaximumLength()
         {
             var message = new string('x', PartyViewModel.MaxErrorLength * 2);
 
-            var line = PartyViewModel.DescribeError(new PartyClientException(message, refused: true));
+            var line = PartyViewModel.DescribeError(Refusal(message));
 
             Assert.That(line.Length, Is.EqualTo(PartyViewModel.MaxErrorLength));
             Assert.That(line, Does.EndWith("..."));
         }
 
         [Test]
-        public void ARefusal_WithNoMessage_ShowsTheGenericRefusal()
+        public void ARefusal_WithNoServerMessage_ShowsTheGenericRefusal()
         {
-            Assert.That(PartyViewModel.DescribeError(new PartyClientException("  ", refused: true)), Is.EqualTo(PartyViewModel.RefusedText));
+            Assert.That(PartyViewModel.DescribeError(Refusal("  ")), Is.EqualTo(PartyViewModel.RefusedText));
+            Assert.That(
+                PartyViewModel.DescribeError(new PartyClientException("Nakama RPC 'party_get' returned no party_id", refused: true)),
+                Is.EqualTo("The party request was refused."),
+                "a refusal detected on the client has no server message, so its diagnostic is not shown");
         }
 
         [Test]
         public void AnUnreachableService_ShowsTheUnreachableLine()
         {
             this.Open();
-            this.client.Failure = new PartyClientException("socket closed by 10.0.0.1", refused: false);
+            this.client.Failure = new PartyClientException("socket closed by the peer", refused: false);
 
             this.Run(this.viewModel.Create);
 
             Assert.That(this.viewModel.Error, Is.EqualTo("Party service is unreachable. Try again."));
             Assert.That(this.viewModel.Error, Does.Not.Contain("socket"), "an unreachable failure never shows its diagnostic");
             Assert.That(this.viewModel.InParty, Is.False);
+            Assert.That(this.logs, Has.Count.EqualTo(1));
+            Assert.That(this.logs[0], Does.Contain("socket closed by the peer"), "the diagnostic goes to the log");
         }
 
         [Test]
@@ -286,7 +316,7 @@ namespace Tests.Editor.Party
         public void TheNextAnsweredCall_ClearsTheError()
         {
             this.Open();
-            this.client.Failure = new PartyClientException("nope", refused: true);
+            this.client.Failure = Refusal("nope");
             this.Run(this.viewModel.Create);
             Assert.That(this.viewModel.HasError, Is.True);
 
@@ -302,7 +332,7 @@ namespace Tests.Editor.Party
         public void ARefusedLeave_KeepsTheParty()
         {
             this.OpenInParty(FakePartyClient.Party("p-1", Ann, Ann, Me));
-            this.client.Failure = new PartyClientException("not a member", refused: true);
+            this.client.Failure = Refusal("not a member");
 
             this.Run(this.viewModel.Leave);
 
@@ -497,6 +527,12 @@ namespace Tests.Editor.Party
         private string[] MemberIds()
         {
             return this.viewModel.Members.Select(r => r.UserId).ToArray();
+        }
+
+        /// <summary>A refusal whose server message is <paramref name="serverMessage"/>, with a separate diagnostic.</summary>
+        private static PartyClientException Refusal(string serverMessage)
+        {
+            return new PartyClientException("diagnostic: refused", refused: true, serverMessage: serverMessage, inner: null);
         }
     }
 }
