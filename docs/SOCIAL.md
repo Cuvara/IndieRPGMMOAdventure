@@ -112,9 +112,8 @@ EditMode assembly `NDC.Tests.Editor.Social` (`Assets/Tests/Editor/Social`):
 ## Limitations
 
 - **The UXML loader is Addressables-only** (`AddressableAssetLoader`). The keys `Social/SocialChat`,
-  `Social/SocialFriends` and `Social/SocialGuild` have no Addressable entry yet, as with Shop's
-  `Shop`, so opening a screen in a player fails with a logged warning until the host registers the
-  addresses. Boot is unaffected because opening is user-driven. The UXML and USS sources are under
+  `Social/SocialFriends` and `Social/SocialGuild` are registered in the `Default Local Group`, so
+  each screen can load in a player. The UXML and USS sources are under
   `Assets/Scripts/UI/Social/Resources/Social`.
 - Zone chat only; the other channel kinds of ADR-37 have no screen.
 - Reconnect backoff is a fixed 5 s placeholder.

@@ -201,9 +201,14 @@ namespace Tests.Editor.Social
 
         private static string FakeJwt(string userId)
         {
+            return FakeJwt(userId, TimeSpan.FromHours(1));
+        }
+
+        private static string FakeJwt(string userId, TimeSpan lifetime)
+        {
             var payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
                 "{\"uid\":\"" + userId + "\",\"usn\":\"tester\",\"exp\":" +
-                DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() + "}"))
+                DateTimeOffset.UtcNow.Add(lifetime).ToUnixTimeSeconds() + "}"))
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
             return "eyJhbGciOiJIUzI1NiJ9." + payload + ".sig";
         }

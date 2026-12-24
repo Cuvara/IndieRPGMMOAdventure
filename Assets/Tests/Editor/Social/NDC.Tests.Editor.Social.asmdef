@@ -10,7 +10,8 @@
         "NDC.Scripts.UI.Social",
         "Cuvara.UIToolkit",
         "Shared.GameLogic",
-        "UniTask"
+        "UniTask",
+        "VContainer"
     ],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
