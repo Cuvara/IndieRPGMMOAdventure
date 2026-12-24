@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **PlayMode binding tests for the gameplay panel and the shop, and bind-once tests.** `Tests.Runtime.GameplayPanelViewBindingTests` binds `GameplayPanelView` over its enrolled UXML to a real ViewModel (captions follow the ViewModel, rows appear in the `ListView`, a row button runs the command with that row, `Unbind` leaves no live binding). `Tests.Runtime.ShopViewBindingTests` opens `ShopView` through the real `ScreenNavigator` with fake services (offers and bag lists, error text, the close command). `NDC.Tests.Runtime.asmdef` gains the references they need. EditMode `Tests.Editor.BindOnce.HudWorldBridgeBindOnceTests` and `Tests.Editor.BindOnce.GameplayPanelDriverBindOnceTests` assert that `HudWorldBridge` and `GameplayPanelDriver` bind their view to one ViewModel exactly once.
+
 - **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets
   `NetworkSettings.EngineContract` to `Shared.GameLogic.SglIdentity.EngineContract` next to `SglId`, so the
   `enter_world` request carries it and the gateway can refuse a server that does not serve it
@@ -159,6 +161,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.uitoolkit` v0.12.0 -> v0.13.0.** Manifest and lock both move; the lock is what resolves. v0.13.0 removes the MVP presenter bases (`BaseUIToolkit*Presenter*`, the presenter item adapters) and renames `IUIToolkitScreenPresenter` to `IUIToolkitScreen`; the client already uses MVVM, so no client code change was needed. Docs: MVP guidance is removed from `docs/UI-ARCHITECTURE.md` and `docs/SESSION-RECOVERY.md`, and two test comments name the ViewModel.
+
 - **`com.cuvara.netcode` v0.53.0 -> v0.54.0**, DOTS Sample recopied from the tag (`.sample-source` updated; no sample
   file differed from v0.53.0). Manifest and lock both move; the lock is what resolves. v0.54.0 adds the gateway
   SGL/engine-contract check (`NetworkSettings.EngineContract`, `NetworkException.Refusal`, `IsEngineContractMismatch`,
@@ -303,6 +307,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code change was needed.
 
 ### Fixed
+
+- **`HudWorldBridge` and `GameplayPanelDriver` can no longer bind a second view.** `HudWorldBridge.Install` is a no-op while a view exists, and `GameplayPanelDriver.Start` runs once (and not after `Dispose`), so a re-entered call cannot leave a second view bound to a second ViewModel or leak the first one's inventory subscription.
 
 - **TestLab BinderProbe now resolves `DotsWorldBridge` from its compiled type.** The old
   `NDC.Scripts.DI` assembly-qualified lookup stopped finding the bridge after it moved to
