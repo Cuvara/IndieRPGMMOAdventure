@@ -355,6 +355,9 @@ committed manifest once sat at `sgl-v0.4.1` while the machine everyone was testi
 - Entry workflows are numbered thin callers, no build logic, all calling
   `unity-pipeline.yml@v7`:
   - `01-ci.yml` — push/PR gate. Validate, licence, tests. Builds **no** player
+    Runs on PRs and pushes to develop/staging/release-* only; no `workflow_dispatch` (the toolkit rejects
+    platform `None`, HUMAN_REQUIRED upstream). A ~2 s `CI / Unity Tests / All` on a docs-only PR is the
+    `01-ci-docs.yml` shim (echo no-ops), not a test run. See `docs/CI.md`
   - `10-build-development.yml` — dispatch only. APK / unsigned artifacts for QA
   - `11-build-release.yml` — dispatch only. Signed AAB, immutable Release Set
   - `20-release-android.yml`, `22-release-webgl.yml`, `23-release-windows.yml`,

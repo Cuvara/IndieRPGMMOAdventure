@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`docs/CI.md`.** Explains which workflow owns the real Unity test gate (`01-ci.yml`), that the ~2 s
+  `CI / Unity Tests / All` check on docs-only PRs is the `01-ci-docs.yml` shim (same required context names,
+  `echo` no-ops), where the EditMode/PlayMode counts are in the run log (`<test-run` lines), and that a
+  topic branch proves its tests through its PR run. Records the HUMAN_REQUIRED upstream change: a test-only
+  `workflow_dispatch` needs `unity-build-workflows` to accept platform `None`. Evidence: develop run
+  51678482983, EditMode 3112/3112, PlayMode 520 passed of 526.
 - **Party screen (MVVM).** `PartyViewModel`/`PartyView`/`PartyMemberRowView` on `com.cuvara.uitoolkit`
   (`Assets/Scripts/UI/Party/`, `Assets/UI/Party/`, Addressables key `Party`) create a party, join one by
   its party id, list its members in server order (leader and "you" marked, an "n/4" count) and leave it.
