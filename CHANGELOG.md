@@ -159,6 +159,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.netcode` v0.54.0 -> v0.56.0**, DOTS Sample recopied from the tag (`.sample-source` updated; no sample
+  file differed from v0.54.0). Manifest and lock both move; the lock is what resolves. v0.55.0 adds the
+  `ConnectionProfile` asset, `NetworkSettings.ApplyProfile` and the Quickstart sample; v0.56.0 adds the transport-neutral
+  social client (`Cuvara.Netcode.Social`, ADR-37: chat, friends, guilds, matchmaking) and its Nakama services. No wire
+  change (`WireProtocolVersion` stays 3).
+- **`com.rpgmmo.shared-gamelogic` sgl-v0.11.0 -> sgl-v0.13.0**. Manifest and lock both move; the lock is what resolves.
+  sgl-v0.13.0 adds the customer command hooks (ADR-36, `CommandHooks` and the reserved customer opcode ranges) and custom
+  content fields, both additive; the engine contract moves `0.2` -> `0.3`.
 - **`com.cuvara.netcode` v0.53.0 -> v0.54.0**, DOTS Sample recopied from the tag (`.sample-source` updated; no sample
   file differed from v0.53.0). Manifest and lock both move; the lock is what resolves. v0.54.0 adds the gateway
   SGL/engine-contract check (`NetworkSettings.EngineContract`, `NetworkException.Refusal`, `IsEngineContractMismatch`,
