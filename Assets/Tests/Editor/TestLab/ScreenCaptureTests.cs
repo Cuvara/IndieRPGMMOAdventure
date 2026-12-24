@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Cuvara.UIToolkit.Core;
+using Cuvara.UIToolkit.Flow;
 using NUnit.Framework;
 using TestLab;
 
@@ -45,6 +47,134 @@ namespace Tests.Editor
             // Keys are matched exactly, so a different case is a different key.
             Assert.That(ScreenCaptureArgs.TryParse("shop,Shop", null, out keys, out _, out _), Is.True);
             Assert.That(keys, Is.EqualTo(new[] { "shop", "Shop" }));
+        }
+
+        [Test]
+        public void Args_KeyWithModel_IsKeptAsOneNormalisedEntry()
+        {
+            Assert.That(ScreenCaptureArgs.TryParse("Shop=vendor_01, Inventory , Shop = vendor_01", null, out var keys, out _, out _), Is.True);
+            Assert.That(keys, Is.EqualTo(new[] { "Shop=vendor_01", "Inventory" }), "spaces around '=' are trimmed, so the repeat is dropped");
+
+            // The same screen with another model is another capture.
+            Assert.That(ScreenCaptureArgs.TryParse("Shop=a,Shop=b,Shop", null, out keys, out _, out _), Is.True);
+            Assert.That(keys, Is.EqualTo(new[] { "Shop=a", "Shop=b", "Shop" }));
+        }
+
+        [Test]
+        public void Args_ModelWithEquals_SplitsAtTheFirstEquals()
+        {
+            Assert.That(ScreenCaptureArgs.TryParse("Shop=a=b", null, out var keys, out _, out _), Is.True);
+            Assert.That(keys, Is.EqualTo(new[] { "Shop=a=b" }));
+        }
+
+        [Test]
+        public void Args_MalformedModelEntry_IsKeptAsWrittenToBeReportedLater()
+        {
+            Assert.That(ScreenCaptureArgs.TryParse("Shop=, =x,Quests", null, out var keys, out _, out var error), Is.True);
+            Assert.That(keys, Is.EqualTo(new[] { "Shop=", "=x", "Quests" }));
+            Assert.That(error, Is.Null);
+        }
+
+        // ---- key[=model] entries -------------------------------------------------------------
+
+        [TestCase("Shop", "Shop", null)]
+        [TestCase("  Shop  ", "Shop", null)]
+        [TestCase("Shop=vendor_01", "Shop", "vendor_01")]
+        [TestCase(" Shop = vendor 01 ", "Shop", "vendor 01")]
+        [TestCase("Shop=a=b", "Shop", "a=b")]
+        [TestCase("Shop=a==", "Shop", "a==")]
+        public void Request_Parse_SplitsAtTheFirstEqualsAndTrims(string entry, string key, string model)
+        {
+            var request = ScreenRequest.Parse(entry);
+            Assert.That(request.Error, Is.Null);
+            Assert.That(request.Key, Is.EqualTo(key));
+            Assert.That(request.Model, Is.EqualTo(model));
+        }
+
+        [TestCase("Shop=", "Shop", "empty model")]
+        [TestCase("Shop=   ", "Shop", "empty model")]
+        [TestCase("=vendor", "=vendor", "empty key")]
+        [TestCase("=", "=", "empty key")]
+        public void Request_Parse_RefusesAnEmptyKeyOrModel(string entry, string key, string reason)
+        {
+            var request = ScreenRequest.Parse(entry);
+            Assert.That(request.Error, Does.Contain(reason));
+            Assert.That(request.Model, Is.Null, "a refused entry must never open the screen without its model");
+            Assert.That(request.Key, Is.EqualTo(key));
+        }
+
+        [Test]
+        public void Request_Of_BlankModelMeansNone()
+        {
+            Assert.That(ScreenRequest.Of("Shop", null).Model, Is.Null);
+            Assert.That(ScreenRequest.Of("Shop", "").Model, Is.Null);
+            Assert.That(ScreenRequest.Of("Shop", "  ").Model, Is.Null);
+            Assert.That(ScreenRequest.Of(" Shop ", " v1 ").Key, Is.EqualTo("Shop"));
+            Assert.That(ScreenRequest.Of(" Shop ", " v1 ").Model, Is.EqualTo("v1"));
+        }
+
+        [Test]
+        public void Request_ToString_RoundTripsThroughParse()
+        {
+            Assert.That(ScreenRequest.Parse("Shop").ToString(), Is.EqualTo("Shop"));
+            Assert.That(ScreenRequest.Parse("Shop = a=b").ToString(), Is.EqualTo("Shop=a=b"));
+        }
+
+        // ---- the model type a screen takes ---------------------------------------------------
+
+        private abstract class FakePresenter : IUIToolkitScreenPresenter
+        {
+            public ScreenLifecycleState State => default;
+
+            public ScreenOptions Options => default;
+
+            public IUIToolkitView View => null;
+        }
+
+        private sealed class NoModelPresenter : FakePresenter
+        {
+        }
+
+        private sealed class StringModelPresenter : FakePresenter, IUIToolkitScreenPresenter<string>
+        {
+        }
+
+        private sealed class IntModelPresenter : FakePresenter, IUIToolkitScreenPresenter<int>
+        {
+        }
+
+        private sealed class ObjectModelPresenter : FakePresenter, IUIToolkitScreenPresenter<object>
+        {
+        }
+
+        [Test]
+        public void Model_StringAndBaseTypePresenters_AcceptAStringModel()
+        {
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(StringModelPresenter), "Shop", out var error), Is.True);
+            Assert.That(error, Is.Null);
+
+            // IUIToolkitScreenPresenter<in TModel> is contravariant, so PushAsync<T, string> is valid for it.
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(ObjectModelPresenter), "Any", out error), Is.True);
+        }
+
+        [Test]
+        public void Model_NonStringPresenter_IsRefusedAndNamesTheModelType()
+        {
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(IntModelPresenter), "Quest", out var error), Is.False);
+            Assert.That(error, Does.Contain("Quest").And.Contain("Int32").And.Contain("not string"));
+        }
+
+        [Test]
+        public void Model_PresenterWithoutAModel_IsRefusedAndSaysSo()
+        {
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(NoModelPresenter), "Menu", out var error), Is.False);
+            Assert.That(error, Does.Contain("Menu").And.Contain("takes no model"));
+        }
+
+        [Test]
+        public void Model_NullPresenter_Throws()
+        {
+            Assert.Throws<ArgumentNullException>(() => ScreenModelCheck.TryAcceptString(null, "x", out _));
         }
 
         [TestCase(null, ScreenCapturePhase.InWorld)]
@@ -93,6 +223,15 @@ namespace Tests.Editor
             Assert.That(plan.actions[0].t0, Is.EqualTo(2.5f));
         }
 
+        [Test]
+        public void Plan_OpenScreen_CarriesAnOptionalModel()
+        {
+            var plan = Plan("[{\"t0\":2,\"kind\":\"open_screen\",\"screen\":\"Shop\",\"model\":\"vendor_01\"}," +
+                            "{\"t0\":3,\"kind\":\"open_screen\",\"screen\":\"Menu\"}]");
+            Assert.That(plan.actions[0].model, Is.EqualTo("vendor_01"));
+            Assert.That(plan.actions[1].model, Is.Empty, "no model means none");
+        }
+
         [TestCase("[{\"t0\":1,\"kind\":\"open_screen\"}]")]
         [TestCase("[{\"t0\":1,\"kind\":\"open_screen\",\"screen\":\"\"}]")]
         [TestCase("[{\"t0\":1,\"kind\":\"open_screen\",\"screen\":\"  \"}]")]
@@ -131,6 +270,7 @@ namespace Tests.Editor
         {
             public int Frame;
             public readonly List<string> Log = new List<string>();
+            public readonly List<string> Models = new List<string>();
             public readonly HashSet<string> UnknownKeys = new HashSet<string>();
             public readonly HashSet<string> ThrowOnPush = new HashSet<string>();
             public readonly HashSet<string> FailPush = new HashSet<string>();
@@ -142,10 +282,11 @@ namespace Tests.Editor
             private bool popping;
             private bool failNext;
 
-            public bool TryPush(string key, out string error)
+            public bool TryPush(string key, string model, out string error)
             {
                 error = null;
                 this.Log.Add($"push:{key}@{this.Frame}");
+                this.Models.Add(model ?? "<none>");
                 if (this.ThrowOnPush.Contains(key))
                 {
                     throw new InvalidOperationException("boom " + key);
@@ -357,6 +498,78 @@ namespace Tests.Editor
             Assert.That(host.Log[1], Is.EqualTo("push:Shop@0"), "the next key starts in the same frame");
             Assert.That(host.Log.Exists(l => l.StartsWith("capture:screen-Nope", StringComparison.Ordinal)), Is.False);
             Assert.That(host.Log.Exists(l => l.StartsWith("capture:screen-Shop", StringComparison.Ordinal)), Is.True);
+            Assert.That(seq.Failed, Is.EqualTo(1));
+            Assert.That(seq.Completed, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Sequence_KeyWithModel_PushesWithTheModelAndLabelsByKeyOnly()
+        {
+            var (seq, host, events) = Make();
+            seq.Enqueue("Shop=vendor_01");
+            Run(seq, host, 8);
+
+            Assert.That(host.Models, Is.EqualTo(new[] { "vendor_01" }));
+            Assert.That(host.Log, Is.EqualTo(new[] { "push:Shop@0", "capture:screen-Shop@2", "pop@3" }),
+                "the model is an id: it stays out of the screenshot label");
+            Assert.That(events, Is.EqualTo(new[] { "screen_open:Shop@1", "screen_close:Shop@4" }));
+            Assert.That(seq.Completed, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Sequence_KeyWithoutAModel_PushesWithNone()
+        {
+            var (seq, host, _) = Make();
+            seq.Enqueue("Menu");
+            seq.Enqueue("Shop", "vendor_02");
+            seq.Enqueue("Shop", "");
+            Run(seq, host, 40);
+
+            Assert.That(host.Models, Is.EqualTo(new[] { "<none>", "vendor_02", "<none>" }));
+            Assert.That(seq.Completed, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Sequence_PlanActionModel_IsPassedThroughTheTwoArgumentEnqueue()
+        {
+            var plan = Plan("[{\"t0\":1,\"kind\":\"open_screen\",\"screen\":\"Shop\",\"model\":\"v9\"}]");
+            var (seq, host, _) = Make();
+            seq.Enqueue(plan.actions[0].screen, plan.actions[0].model);
+            Run(seq, host, 8);
+
+            Assert.That(host.Models, Is.EqualTo(new[] { "v9" }));
+        }
+
+        [Test]
+        public void Sequence_EmptyModel_IsReportedAndNeverPushedWithoutIt()
+        {
+            var (seq, host, events) = Make();
+            seq.Enqueue("Shop=");
+            seq.Enqueue("=x");
+            seq.Enqueue("Menu");
+
+            Assert.DoesNotThrow(() => Run(seq, host, 8));
+
+            Assert.That(events[0], Does.StartWith("screen_error:Shop:push: ").And.Contain("empty model"));
+            Assert.That(events[1], Does.StartWith("screen_error:=x:push: ").And.Contain("empty key"));
+            Assert.That(host.Log.Exists(l => l.StartsWith("push:Shop", StringComparison.Ordinal)), Is.False,
+                "a typo must not open the screen without its model");
+            Assert.That(host.Models, Is.EqualTo(new[] { "<none>" }), "only Menu reaches the host");
+            Assert.That(seq.Failed, Is.EqualTo(2));
+            Assert.That(seq.Completed, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Sequence_ModelRefusedByTheHost_IsReportedWithItsReasonAndSkipped()
+        {
+            var (seq, host, events) = Make();
+            host.UnknownKeys.Add("Quest");
+            seq.Enqueue("Quest=7");
+            seq.Enqueue("Shop=v1");
+            Run(seq, host, 12);
+
+            Assert.That(events[0], Does.StartWith("screen_error:Quest:push: "));
+            Assert.That(host.Models, Is.EqualTo(new[] { "7", "v1" }));
             Assert.That(seq.Failed, Is.EqualTo(1));
             Assert.That(seq.Completed, Is.EqualTo(1));
         }

@@ -20,12 +20,18 @@ namespace TestLab
     /// <see cref="ScreenRegistry"/> and the generic <c>PushAsync&lt;T&gt;()</c> is closed over it by
     /// reflection. That needs the closed generic to exist at run time: fine on the Mono player
     /// the testlab builds, not guaranteed under IL2CPP stripping. A screen that needs a model is
-    /// opened without one (its default), which is what a capture of the empty layout wants.
+    /// opened without one (its default), which is what a capture of the empty layout wants. A key
+    /// may carry a string model (<c>Shop=vendor_01</c>): then the screen is pushed through
+    /// <c>PushAsync&lt;TPresenter, string&gt;(model)</c>, which needs the presenter to implement
+    /// <c>IUIToolkitScreenPresenter&lt;string&gt;</c>; a screen that takes another model type is reported, not guessed at.
     /// </remarks>
     internal sealed class NavigatorScreenCaptureHost : IScreenCaptureHost
     {
         private static readonly MethodInfo PushOfMethod =
             typeof(NavigatorScreenCaptureHost).GetMethod(nameof(PushOf), BindingFlags.NonPublic | BindingFlags.Static);
+
+        private static readonly MethodInfo PushWithModelOfMethod =
+            typeof(NavigatorScreenCaptureHost).GetMethod(nameof(PushWithModelOf), BindingFlags.NonPublic | BindingFlags.Static);
 
         private readonly Action<string> warn;
         private IScreenNavigator navigator;
@@ -73,7 +79,7 @@ namespace TestLab
             return this.navigator != null && this.registry != null;
         }
 
-        public bool TryPush(string key, out string error)
+        public bool TryPush(string key, string model, out string error)
         {
             error = null;
             if (!this.TryResolve())
@@ -104,9 +110,16 @@ namespace TestLab
                 return false;
             }
 
+            if (model != null && !ScreenModelCheck.TryAcceptString(presenter, key, out error))
+            {
+                return false;
+            }
+
             try
             {
-                this.operation = (UniTask)PushOfMethod.MakeGenericMethod(presenter).Invoke(null, new object[] { this.navigator });
+                this.operation = model == null
+                    ? (UniTask)PushOfMethod.MakeGenericMethod(presenter).Invoke(null, new object[] { this.navigator })
+                    : (UniTask)PushWithModelOfMethod.MakeGenericMethod(presenter).Invoke(null, new object[] { this.navigator, model });
             }
             catch (TargetInvocationException ex)
             {
@@ -181,6 +194,12 @@ namespace TestLab
             where TPresenter : class, IUIToolkitScreenPresenter
         {
             await navigator.PushAsync<TPresenter>();
+        }
+
+        private static async UniTask PushWithModelOf<TPresenter>(IScreenNavigator navigator, string model)
+            where TPresenter : class, IUIToolkitScreenPresenter<string>
+        {
+            await navigator.PushAsync<TPresenter, string>(model);
         }
     }
 }

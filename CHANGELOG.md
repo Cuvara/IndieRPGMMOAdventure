@@ -15,7 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through the existing `Screenshot` path, and pop the screen on a later frame. The list starts after `InWorld`
   by default, or before authentication with `-testlab-open-screens-phase pre_auth`. A bad key or a failed
   push, capture or pop writes a `screen_error` event and is skipped; the run is not failed. Unused, S01 and
-  the `[DOTSNet]` log lines are unchanged. See `docs/TESTLAB.md`, "Screen capture".
+  the `[DOTSNet]` log lines are unchanged. A key may carry a string model (`Shop=<vendorId>`, or the
+  `model` field of the `open_screen` action) and is then pushed with `PushAsync<TPresenter, string>(model)`;
+  a screen that takes another model type, an empty model or an empty key is a `screen_error`. Without it
+  the Shop screen failed with `id must not be empty`. The label stays `screen-<key>`, the model is not in the
+  file name. See `docs/TESTLAB.md`, "Screen capture".
 
 - **EditMode guard for the Penpot bridge output.** `PenpotBridgeUxmlTests` (`Assets/Tests/Editor/PenpotBridge/`)
   loads each `Assets/UI/PenpotTest/<Screen>/<Screen>.uxml` (MainMenu, UseConfirm, Inventory, KitchenSinkSupported,

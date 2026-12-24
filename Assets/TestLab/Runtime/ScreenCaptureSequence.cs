@@ -19,8 +19,12 @@ namespace TestLab
     /// </summary>
     public interface IScreenCaptureHost
     {
-        /// <summary>Starts opening the screen with this key. False (and <paramref name="error"/>) when it cannot.</summary>
-        bool TryPush(string key, out string error);
+        /// <summary>
+        /// Starts opening the screen with this key, with <paramref name="model"/> as its string model
+        /// when that is not null. False (and <paramref name="error"/>) when it cannot, including a
+        /// model for a screen that does not take a string.
+        /// </summary>
+        bool TryPush(string key, string model, out string error);
 
         /// <summary>State of the push or pop started last. <see cref="ScreenOpStatus.Done"/> when none is in flight.</summary>
         ScreenOpStatus Poll(out string error);
@@ -42,7 +46,8 @@ namespace TestLab
     /// and it pops on a LATER frame than the capture, because <c>ScreenCapture.CaptureScreenshot</c>
     /// writes at the end of the frame it was called in and a pop in that same frame would take the
     /// screen away first. An unknown key or a failed push or pop is reported through the sink as
-    /// <see cref="ErrorEvent"/> and skipped.
+    /// <see cref="ErrorEvent"/> and skipped. The label is built from the key only: a model (an id)
+    /// stays out of the file name.
     /// </remarks>
     public sealed class ScreenCaptureSequence
     {
@@ -62,7 +67,7 @@ namespace TestLab
         private readonly IScreenCaptureHost host;
         private readonly Action<string, string, string> sink;
         private readonly int holdFrames;
-        private readonly Queue<string> queue = new Queue<string>();
+        private readonly Queue<ScreenRequest> queue = new Queue<ScreenRequest>();
 
         private Phase phase = Phase.Idle;
         private string current;
@@ -91,12 +96,25 @@ namespace TestLab
         /// <summary>True while a screen is in progress or queued.</summary>
         public bool Active => this.phase != Phase.Idle || this.queue.Count > 0;
 
-        /// <summary>Adds a screen key to the end of the queue. Blank keys are ignored.</summary>
-        public void Enqueue(string key)
+        /// <summary>
+        /// Adds a screen to the end of the queue, written <c>key</c> or <c>key=model</c>
+        /// (<see cref="ScreenRequest.Parse"/>). Blank entries are ignored; a malformed one is queued and
+        /// reported as <see cref="ErrorEvent"/> when its turn comes.
+        /// </summary>
+        public void Enqueue(string entry)
+        {
+            if (!string.IsNullOrWhiteSpace(entry))
+            {
+                this.queue.Enqueue(ScreenRequest.Parse(entry));
+            }
+        }
+
+        /// <summary>Adds a screen with an explicit model (the plan action's two fields). A blank key is ignored; a blank model means none.</summary>
+        public void Enqueue(string key, string model)
         {
             if (!string.IsNullOrWhiteSpace(key))
             {
-                this.queue.Enqueue(key.Trim());
+                this.queue.Enqueue(ScreenRequest.Of(key, model));
             }
         }
 
@@ -150,12 +168,19 @@ namespace TestLab
         {
             while (this.queue.Count > 0)
             {
-                string key = this.queue.Dequeue();
+                ScreenRequest request = this.queue.Dequeue();
+                string key = request.Key;
                 string error;
                 bool started;
+                if (request.Error != null)
+                {
+                    this.Fail(key, "push: " + request.Error);
+                    continue;
+                }
+
                 try
                 {
-                    started = this.host.TryPush(key, out error);
+                    started = this.host.TryPush(key, request.Model, out error);
                 }
                 catch (Exception ex)
                 {

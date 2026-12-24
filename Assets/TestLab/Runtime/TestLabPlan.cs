@@ -174,7 +174,8 @@ namespace TestLab
 
         /// <summary>
         /// One-shot: open the registered screen with key <see cref="screen"/> through the screen
-        /// navigator, wait a frame, take a screenshot labelled <c>screen-&lt;key&gt;</c>, close it.
+        /// navigator (with <see cref="model"/> when set), wait a frame, take a screenshot labelled
+        /// <c>screen-&lt;key&gt;</c>, close it.
         /// </summary>
         public const string OpenScreen = "open_screen";
 
@@ -198,6 +199,12 @@ namespace TestLab
 
         /// <summary><see cref="OpenScreen"/>: the screen's registered asset key, e.g. <c>ShopView.AssetKey</c>.</summary>
         public string screen = string.Empty;
+
+        /// <summary>
+        /// <see cref="OpenScreen"/>: the string model to open the screen with (a vendor id for Shop);
+        /// empty means none. A screen whose model is not a string cannot be given one.
+        /// </summary>
+        public string model = string.Empty;
 
         public static bool IsKnownKind(string kind) =>
             kind == CastNearestEnemy || kind == CastForward || kind == Jump ||

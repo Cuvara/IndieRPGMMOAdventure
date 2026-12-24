@@ -610,7 +610,7 @@ namespace TestLab
                     }
 
                     case TestLabAction.OpenScreen:
-                        this.screenSequence?.Enqueue(action.screen);
+                        this.screenSequence?.Enqueue(action.screen, action.model);
                         break;
 
                     case TestLabAction.Quit:
