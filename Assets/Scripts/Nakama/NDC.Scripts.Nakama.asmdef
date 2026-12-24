@@ -5,7 +5,11 @@
         "VContainer",
         "NakamaRuntime",
         "UniTask",
-        "Cuvara.Netcode.Runtime"
+        "Cuvara.Netcode.Runtime",
+        "Cuvara.Netcode.Social",
+        "Cuvara.Netcode.Social.Nakama.Core",
+        "Cuvara.Netcode.Social.Nakama",
+        "Shared.GameLogic"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

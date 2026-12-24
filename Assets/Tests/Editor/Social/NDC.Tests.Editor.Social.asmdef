@@ -1,0 +1,22 @@
+{
+    "name": "NDC.Tests.Editor.Social",
+    "rootNamespace": "Tests.Editor.Social",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "NDC.Scripts.Nakama",
+        "Cuvara.Netcode.Social",
+        "Cuvara.Netcode.Social.Nakama.Core",
+        "Shared.GameLogic",
+        "UniTask"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "Nakama.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
