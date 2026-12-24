@@ -190,7 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vectors are unchanged. The client never sets `AnalyticsHooks.Sink`, so `AnalyticsHooks.Emit` would return `NoSink`
   on it, and no client code calls `Emit`. The client now advertises engine contract 0.4 through
   `SglIdentity.EngineContract`. This pin is the floor for the other client runs: `s9-social-client` (pins
-  `sgl-v0.13.0`) and `s14-client-mvp` must not lower it when they merge; keep `sgl-v0.14.0`.
+  `sgl-v0.13.0` before merging develop, now `sgl-v0.14.0`) and `s14-client-mvp` must not lower it when they merge; keep `sgl-v0.14.0`.
   `BuildConfig/cloud-test.json` `backend.expectedSglId` is not moved here and must be refreshed together with the
   cloud test stack before a cloud-test build.
 
