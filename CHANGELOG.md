@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`cloud-test` backend profile keeps the address out of git.** `BuildConfig/cloud-test.json` now holds
+  the placeholder `CLOUD_TEST_HOST` in `backend.gatewayHost` and `backend.nakamaHost`; `BackendProfileBaker`
+  refuses to bake a host containing `_` or ending in `.invalid`. Host precedence at build time, lowest to
+  highest: `base.json`, `<env>.json`, the optional machine-local `BuildConfig/<env>.local.json` (gitignored
+  via `/BuildConfig/*.local.json`, same key rules, secrets still forbidden), then the build process
+  environment `CUVARA_GATEWAY_HOST` / `CUVARA_NAKAMA_HOST`. `SglIdentityBuildCheck` merges the same overlay.
+- **`backend.expectedSglId` refreshed for `cloud-test`.** It is now set to the id of the pinned
+  `sgl-v0.14.0`, so the build-time SGL gate runs for this profile.
+- **`10-build-development.yml` accepts `environment: cloud-test`.** The address is meant to come from the
+  GitHub Environment `cloud-test` variables `CLOUD_TEST_GATEWAY_HOST` and `CLOUD_TEST_NAKAMA_HOST`.
+  Known limitation: toolkit `unity-pipeline.yml@v7` cannot forward environment variables or
+  `-backendProfile` to the Unity build step, so a CI cloud-test build bakes no profile until the toolkit
+  changes. Platform `All` resolves to the release list for this environment; name a platform.
+- **`docs/BACKEND-PROFILE.md`** no longer names an address; it documents the placeholder, the local overlay,
+  the environment overrides and precedence, the CI variables and the limitation.
+
 ### Added
 
 - **`docs/CI.md`.** Explains which workflow owns the real Unity test gate (`01-ci.yml`), that the ~2 s
