@@ -293,6 +293,40 @@ Every streamed output goes through `BackgroundFileWriter`: `events.ndjson`, `inp
 
 `TestLabSceneBuilder.Validate` checks that the scene opens, has no missing scripts, and still has `MainSceneScope` and `DotsWorldBridge`. The scene is not in `EditorBuildSettings`; builds reach it through `-bootScene`. Regenerate it after any MainScene change (`Tools > TestLab > Rebuild MultiplayerCombatTest scene`, or `testlab.py build-client`).
 
+## Screen capture (-testlab-open-screens, open_screen)
+
+Shows a new screen in a rendered player: the runner opens a registered screen, takes a screenshot, and closes it again. Use it to give a screen task a picture of the screen without driving the UI by hand.
+
+- **Compiled only under `CUVARA_TESTLAB`.** It lives in `NDC.TestLab` (`ScreenCaptureArgs`, `ScreenCaptureSequence`, `NavigatorScreenCaptureHost`), so a normal build has none of it.
+- **Opt-in.** Without the argument and without an `open_screen` action, no sequence exists and the per-frame step returns at once. S01 behaves as before. The `[DOTSNet]` log lines are not touched.
+- **Command-line arguments** (next to `-testlab-plan`):
+  - `-testlab-open-screens <key,key,...>`: screen asset keys, in order. Entries are trimmed. Empty entries and repeated keys are dropped.
+  - `-testlab-open-screens-phase in_world|pre_auth`: when the list starts. Case-insensitive.
+    - `in_world` (default): after `NetworkClient.State` first reaches `InWorld`.
+    - `pre_auth`: as soon as `MainSceneScope` and its `IScreenNavigator` resolve, before authentication ends. Use it for screens shown before login.
+  - An unknown phase with keys present disables the feature and logs `[TestLab] screen capture disabled: ...`. The run continues. No timing is guessed.
+- **Plan action:** `{"kind": "open_screen", "t0": <s>, "screen": "<key>"}`.
+  - One-shot. It fires once when the scenario clock reaches `t0` and queues the key.
+  - An empty `screen` is a plan error (`action 'open_screen' needs a non-empty 'screen' key`).
+  - The key is the screen's registered asset key, for example `ShopView.AssetKey`.
+- **Frame sequencing**, one screen at a time (`ScreenCaptureSequence.Step`, once per frame):
+  1. Push the screen through `IScreenNavigator`.
+  2. When the push completes, write the `screen_open` event and hold at least one whole frame, so the screen has rendered.
+  3. Capture through the existing `TestLabRunner.Screenshot`.
+  4. Pop on a later frame than the capture. `ScreenCapture.CaptureScreenshot` writes at the end of its frame, so a pop in that frame would remove the screen first.
+  5. When the pop completes, write the `screen_close` event. Then start the next key.
+- **Output.** Screenshots go to `<out>/shots/c<client_index>-<frame:D6>-screen-<key>.png`. Characters in the key other than letters, digits, `-`, `_` and `.` become `_`.
+  - `events.ndjson`: `screen_capture_configured` (`keys`, `phase`, command-line use only), `screen_open`, `screenshot` (`file`, `label`), `screen_close`, `screen_error`.
+- **Errors never fail the run.** An unknown key (the message lists the registered keys), an unresolved navigator, or a failed push, capture or pop writes `screen_error` (`key`, `error`) and a `[TestLab]` warning. The key is skipped. After a failed capture the screen is still closed, so it does not cover later shots.
+- **Example** (Shop screen, key `Shop`):
+
+```
+<player>.exe -testlab-plan plan.json -testlab-out out -testlab-open-screens Shop
+```
+
+  Result: `out/shots/c0-<frame>-screen-Shop.png`. Add `-testlab-open-screens-phase pre_auth` for a screen that shows before login.
+- **Tests:** EditMode tests cover argument parsing and the sequencing with a fake host (`Assets/Tests/Editor/TestLab/`).
+
 ## Build
 
 ```

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **TestLab screen capture (`-testlab-open-screens`, plan action `open_screen`).** In a player built with
+  `CUVARA_TESTLAB`, the runner can push registered screens by asset key through `IScreenNavigator`
+  (for example `Shop`), wait a frame, take a labelled screenshot (`shots/c<client>-<frame>-screen-<key>.png`)
+  through the existing `Screenshot` path, and pop the screen on a later frame. The list starts after `InWorld`
+  by default, or before authentication with `-testlab-open-screens-phase pre_auth`. A bad key or a failed
+  push, capture or pop writes a `screen_error` event and is skipped; the run is not failed. Unused, S01 and
+  the `[DOTSNet]` log lines are unchanged. See `docs/TESTLAB.md`, "Screen capture".
+
 - **EditMode guard for the Penpot bridge output.** `PenpotBridgeUxmlTests` (`Assets/Tests/Editor/PenpotBridge/`)
   loads each `Assets/UI/PenpotTest/<Screen>/<Screen>.uxml` (MainMenu, UseConfirm, Inventory, KitchenSinkSupported,
   CrossfadeDemo), clones it, and asserts that every element named by the screen's `*.bindings.g.cs`
