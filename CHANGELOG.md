@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Account recovery in MainScene: "Secure your account" popup, HUD entry and "Recover your account"
+  screen.** Both halves of recovery are now player-facing, MVVM on `com.cuvara.uitoolkit` 0.12 and on the
+  scene's one navigator. An `IAccountService` seam (`Assets/Scripts/UI/Account/`) keeps the ViewModels free
+  of Nakama types; `MainSceneInstaller.NakamaAccountService` implements it over `NakamaSessionService`
+  (`HasSession`, `GetRecoveryEmailAsync`, `LinkEmailAsync`, `RecoverWithEmailAsync` with `create: false`)
+  and maps every failure but a cancellation into `AccountException`/`AccountFailure` through
+  `MapFailure` (400 invalid input, 401 wrong password on a recovery and no session otherwise, 404 unknown
+  account, 409 email in use, 408/5xx/transport network). `SecureAccountViewModel`/`SecureAccountView`
+  (Addressables key `SecureAccount`, `RegisterPopup`) loads the recovery email on open and links one;
+  `AccountEntryViewModel`/`AccountEntryView` (key `AccountEntry`) is a "Secure account" button shown while
+  a session exists, hosted by `MainSceneInstaller.AccountEntryPoint` as its own `UIDocument` on
+  `Resources/GameplayPanelSettings` at sorting order 10 (below the navigator's 20; headless in batchmode
+  and with one warning when the settings or layout are missing); `RecoverAccountViewModel`/
+  `RecoverAccountView` (key `RecoverAccount`, `RegisterScreen` with `ScreenOptions.None`) recovers through
+  `RecoverWithEmailAsync` only, completes the Login screen's `LoginGate` with `LoginMethod.Email` and pops
+  both screens. `CredentialRules` validates before any request (email shape and 10 to 255 characters,
+  password at least 8 per Nakama, at most 128 for new links); password fields are masked in UXML and code;
+  no email or password is logged or put in an exception message. EditMode tests: `CredentialRulesTests`,
+  `SecureAccountViewModelTests`, `AccountEntryViewModelTests`, `RecoverAccountViewModelTests`,
+  `NakamaAccountServiceTests`. See `docs/ACCOUNT-RECOVERY.md`.
+
 - **MainScene Login screen (MVVM) and the automatic-login rule.** A person who launches the player by hand
   now sees a Login screen before the gateway hop: "Play as guest" (device authentication) or "Sign in with
   email" (existing accounts only, `create: false`), plus a disabled "Forgot password / recover account" hook
@@ -195,6 +216,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The scene is not in the build settings.
 
 ### Changed
+
+- **The Login screen's "Forgot password / recover account" button is enabled.** `LoginViewModel.Recover`
+  was a command that could never execute; it now pushes the "Recover your account" screen while the Login
+  screen is idle (`LoginViewModelTests` updated). `docs/ACCOUNT-RECOVERY.md` describes the shipped flow,
+  validation rules, error mapping and the no-credential-logging rule in place of "What is still missing".
 
 - **`com.rpgmmo.shared-gamelogic` sgl-v0.11.0 -> sgl-v0.14.0** (s10 analytics export, ADR 0004 F1 client leg; tag
   commit `763e2c15`). Manifest and lock both move; the lock is what resolves. The release passes through 0.12.0

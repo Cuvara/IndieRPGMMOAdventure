@@ -3,6 +3,8 @@ namespace Scripts.DI
     using VContainer;
     using VContainer.Unity;
     using System;
+    using System.Threading;
+    using System.Threading.Tasks;
     using Cuvara.UIToolkit.Flow;
     using Cuvara.UIToolkit.Managers;
     using Cuvara.UIToolkit.VContainer;
@@ -14,6 +16,9 @@ namespace Scripts.DI
     using Scripts.UI.Hud.Currency;
     using Scripts.UI.Shop;
     using Scripts.UI.Login;
+    using Scripts.UI.Account;
+    using Scripts.Nakama;
+    using Cysharp.Threading.Tasks;
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER && CUVARA_NETCODE && CUVARA_SHARED_GAMELOGIC
     using Scripts.DI.Dots;
     using UnityEngine;
@@ -63,6 +68,15 @@ namespace Scripts.DI
             builder.Register<NakamaLoginService>(Lifetime.Singleton).As<ILoginService>().AsSelf();
             builder.RegisterInstance<Func<Exception, string>>(DescribeLoginFailure);
             builder.RegisterScreen<LoginViewModel, LoginView>(LoginView.AssetKey, ScreenOptions.None);
+
+            // Account recovery (docs/ACCOUNT-RECOVERY.md): the account seam over the same Nakama
+            // session, the in-world "Secure your account" popup with its HUD entry button, and the
+            // Recover screen. The Recover screen uses the Login screen's options, so it is pushed
+            // into the same layer and covers the Login screen beneath it.
+            builder.Register<NakamaAccountService>(Lifetime.Singleton).As<IAccountService>();
+            builder.RegisterPopup<SecureAccountViewModel, SecureAccountView>(SecureAccountView.AssetKey);
+            builder.RegisterScreen<RecoverAccountViewModel, RecoverAccountView>(RecoverAccountView.AssetKey, ScreenOptions.None);
+            builder.RegisterEntryPoint<AccountEntryPoint>();
             builder.RegisterEntryPoint<EconomySceneDriver>();
 
             // The session: login (automatic or the Login screen), gateway connect, harness
@@ -99,6 +113,279 @@ namespace Scripts.DI
         {
             var message = SessionFailureMapper.Describe(exception).Message;
             return string.IsNullOrWhiteSpace(message) ? "Sign-in failed." : message;
+        }
+
+        /// <summary>Which <see cref="IAccountService"/> call failed; decides how an HTTP 401 reads.</summary>
+        internal enum AccountOperation
+        {
+            GetRecoveryEmail,
+            LinkEmail,
+            RecoverWithEmail,
+        }
+
+        /// <summary>
+        /// The account screens' <see cref="IAccountService"/> over <see cref="NakamaSessionService"/>:
+        /// the same session the Login screen and the session driver use. Recovery never creates an
+        /// account (<see cref="NakamaSessionService.RecoverWithEmailAsync"/> pins <c>create</c> to
+        /// <c>false</c>).
+        /// </summary>
+        /// <remarks>
+        /// Every failure except a cancellation leaves as an <see cref="AccountException"/>
+        /// (<see cref="MapFailure"/>). Nothing here logs; the email and the password are only
+        /// passed on to Nakama.
+        /// </remarks>
+        public sealed class NakamaAccountService : IAccountService
+        {
+            private readonly NakamaSessionService nakama;
+
+            public NakamaAccountService(NakamaSessionService nakama)
+            {
+                this.nakama = nakama ?? throw new ArgumentNullException(nameof(nakama));
+            }
+
+            /// <inheritdoc />
+            public bool HasSession => this.nakama.IsSessionValid;
+
+            /// <inheritdoc />
+            public async Task<string> GetRecoveryEmailAsync(CancellationToken cancellationToken)
+            {
+                try
+                {
+                    return await this.nakama.GetRecoveryEmailAsync(cancellationToken);
+                }
+                catch (Exception exception) when (!(exception is OperationCanceledException))
+                {
+                    throw MapFailure(exception, AccountOperation.GetRecoveryEmail);
+                }
+            }
+
+            /// <inheritdoc />
+            public async Task LinkEmailAsync(string email, string password, CancellationToken cancellationToken)
+            {
+                try
+                {
+                    await this.nakama.LinkEmailAsync(email, password, cancellationToken);
+                }
+                catch (Exception exception) when (!(exception is OperationCanceledException))
+                {
+                    throw MapFailure(exception, AccountOperation.LinkEmail);
+                }
+            }
+
+            /// <inheritdoc />
+            public async Task<string> RecoverWithEmailAsync(string email, string password, CancellationToken cancellationToken)
+            {
+                try
+                {
+                    var session = await this.nakama.RecoverWithEmailAsync(email, password, cancellationToken);
+                    return session?.UserId;
+                }
+                catch (Exception exception) when (!(exception is OperationCanceledException))
+                {
+                    throw MapFailure(exception, AccountOperation.RecoverWithEmail);
+                }
+            }
+
+            /// <summary>
+            /// Classifies a failed account call as an <see cref="AccountException"/>; the table in
+            /// <c>docs/ACCOUNT-RECOVERY.md</c> "Error mapping".
+            /// </summary>
+            /// <remarks>
+            /// Nakama's HTTP status decides: 400 invalid input, 401 wrong password on a recovery and
+            /// an expired session otherwise, 404 unknown account, 409 email in use, 408, 5xx and a
+            /// transport failure (status 0 or below) network. <see cref="InvalidOperationException"/>
+            /// (no session), <see cref="ArgumentException"/> (empty email or password) and the
+            /// transport exceptions map by type. The message names the operation, the failure and the
+            /// status only, never the email or the password; the original exception is the inner
+            /// exception. Callers let <see cref="OperationCanceledException"/> pass instead.
+            /// </remarks>
+            internal static AccountException MapFailure(Exception exception, AccountOperation operation)
+            {
+                if (exception == null) throw new ArgumentNullException(nameof(exception));
+                if (exception is AccountException account) return account;
+
+                long? status = null;
+                AccountFailure failure;
+                switch (exception)
+                {
+                    case global::Nakama.ApiResponseException api:
+                        status = api.StatusCode;
+                        failure = FromStatus(api.StatusCode, operation);
+                        break;
+                    // Before InvalidOperationException: WebException derives from it.
+                    case TimeoutException _:
+                    case System.Net.Http.HttpRequestException _:
+                    case System.Net.WebException _:
+                        failure = AccountFailure.Network;
+                        break;
+                    case InvalidOperationException _:
+                        failure = AccountFailure.NoSession;
+                        break;
+                    case ArgumentException _:
+                        failure = AccountFailure.InvalidInput;
+                        break;
+                    default:
+                        failure = AccountFailure.Unknown;
+                        break;
+                }
+
+                var message = status.HasValue
+                    ? $"{operation} failed: {failure} (HTTP {status.Value})."
+                    : $"{operation} failed: {failure} ({exception.GetType().Name}).";
+                return new AccountException(failure, message, exception);
+            }
+
+            private static AccountFailure FromStatus(long status, AccountOperation operation)
+            {
+                switch (status)
+                {
+                    case 400: return AccountFailure.InvalidInput;
+                    // A recovery sign-in is the only call that sends a password Nakama checks; on
+                    // the other two a 401 is the session token being refused.
+                    case 401:
+                        return operation == AccountOperation.RecoverWithEmail
+                            ? AccountFailure.WrongPassword
+                            : AccountFailure.NoSession;
+                    case 404: return AccountFailure.UnknownAccount;
+                    case 409: return AccountFailure.EmailInUse;
+                    case 408: return AccountFailure.Network;
+                }
+
+                return status <= 0 || status >= 500 ? AccountFailure.Network : AccountFailure.Unknown;
+            }
+        }
+
+        /// <summary>
+        /// Hosts the in-world "Secure account" entry (<see cref="AccountEntryView"/>): one button,
+        /// shown while a session exists, that opens the "Secure your account" popup.
+        /// </summary>
+        /// <remarks>
+        /// <para><b>Its own UIDocument.</b> The gameplay panel's driver is not this feature's to
+        /// change, so the entry is a separate <see cref="UnityEngine.UIElements.UIDocument"/> on the
+        /// same <c>Resources/GameplayPanelSettings</c> at <see cref="SortingOrder"/>, below the
+        /// navigator's layers (<see cref="EconomyUiHost"/>, 20): the popup always draws over the
+        /// button. The layout is the Addressable <see cref="AccountEntryView.AssetKey"/>.</para>
+        /// <para><b>Headless when it cannot show.</b> In batchmode nothing is created; missing
+        /// panel settings or layout is one warning and no entry, like
+        /// <see cref="GameplayPanelDriver"/>. The constructor touches no Unity object, so
+        /// <c>ContainerResolutionTests</c> can build it.</para>
+        /// </remarks>
+        public sealed class AccountEntryPoint : IStartable, ITickable, IDisposable
+        {
+            /// <summary>The entry document's sorting order: below the navigator's 20.</summary>
+            public const int SortingOrder = 10;
+
+            private readonly IAccountService account;
+            private readonly IScreenNavigator navigator;
+            private readonly Cuvara.UIToolkit.Core.IVisualTreeAssetLoader loader;
+            private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+            private AccountEntryViewModel viewModel;
+            private AccountEntryView view;
+            private UnityEngine.GameObject host;
+            private bool disposed;
+
+            public AccountEntryPoint(IAccountService account, IScreenNavigator navigator,
+                Cuvara.UIToolkit.Core.IVisualTreeAssetLoader loader)
+            {
+                this.account = account ?? throw new ArgumentNullException(nameof(account));
+                this.navigator = navigator ?? throw new ArgumentNullException(nameof(navigator));
+                this.loader = loader ?? throw new ArgumentNullException(nameof(loader));
+            }
+
+            public void Start()
+            {
+                if (this.disposed || UnityEngine.Application.isBatchMode) return;
+
+                var settings = UnityEngine.Resources.Load<UnityEngine.UIElements.PanelSettings>(
+                    GameplayPanelDriver.PanelSettingsResource);
+                if (settings == null)
+                {
+                    Headless("panel settings missing in Resources");
+                    return;
+                }
+
+                this.CreateAsync(settings, this.lifetime.Token).Forget();
+            }
+
+            public void Tick()
+            {
+                this.viewModel?.Refresh(this.account.HasSession);
+            }
+
+            public void Dispose()
+            {
+                if (this.disposed) return;
+                this.disposed = true;
+                this.lifetime.Cancel();
+                this.lifetime.Dispose();
+
+                // View first: DestroySelf unbinds it from the ViewModel.
+                this.view?.DestroySelf();
+                this.view = null;
+                this.viewModel = null;
+                if (this.host != null) UnityEngine.Object.Destroy(this.host);
+                this.host = null;
+            }
+
+            private async UniTaskVoid CreateAsync(UnityEngine.UIElements.PanelSettings settings, CancellationToken token)
+            {
+                UnityEngine.UIElements.VisualTreeAsset layout;
+                try
+                {
+                    layout = await this.loader.LoadAsync(AccountEntryView.AssetKey);
+                }
+                catch (Exception exception) when (!(exception is OperationCanceledException))
+                {
+                    Headless($"layout '{AccountEntryView.AssetKey}' did not load ({exception.GetType().Name})");
+                    return;
+                }
+
+                if (this.disposed || token.IsCancellationRequested || layout == null)
+                {
+                    if (layout == null && !this.disposed) Headless($"layout '{AccountEntryView.AssetKey}' missing");
+                    return;
+                }
+
+                // Inactive while wiring, so the document attaches to its panel exactly once.
+                this.host = new UnityEngine.GameObject("AccountEntry");
+                this.host.SetActive(false);
+                var document = this.host.AddComponent<UnityEngine.UIElements.UIDocument>();
+                document.panelSettings = settings;
+                document.sortingOrder = SortingOrder;
+                this.host.SetActive(true);
+
+                this.view = new AccountEntryView(layout);
+                document.rootVisualElement.Add(this.view.Root);
+                this.viewModel = new AccountEntryViewModel(this.OpenAsync);
+                this.view.Bind(this.viewModel);
+                this.view.Show();
+                this.viewModel.Refresh(this.account.HasSession);
+            }
+
+            private async UniTask OpenAsync()
+            {
+                // One popup: a second click while it opens, or while it is on top, does nothing.
+                if (this.disposed || this.navigator.IsBusy || this.navigator.Top is SecureAccountViewModel) return;
+
+                try
+                {
+                    await this.navigator.PushAsync<SecureAccountViewModel>();
+                }
+                catch (OperationCanceledException)
+                {
+                    // The scene is closing.
+                }
+                catch (Exception exception)
+                {
+                    UnityEngine.Debug.LogWarning(
+                        $"[Account] secure account popup did not open ({exception.GetType().Name}).");
+                }
+            }
+
+            private static void Headless(string reason)
+            {
+                UnityEngine.Debug.LogWarning($"[Account] secure account entry not shown: {reason}.");
+            }
         }
     }
 }
