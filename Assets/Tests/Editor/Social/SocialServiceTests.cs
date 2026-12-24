@@ -42,7 +42,7 @@ namespace Tests.Editor.Social
         [Test]
         public void ConstructionDoesNotConnect()
         {
-            using (var session = new NakamaSessionService(new NakamaSettings()))
+            using (var session = new NakamaSessionService(new NakamaSettings(), new RefreshingHttp(FakeJwt("user-1"))))
             using (var service = new SocialService(session, new SharedChatFilter()))
             {
                 Assert.IsFalse(service.IsConnected);
@@ -52,7 +52,7 @@ namespace Tests.Editor.Social
         [Test]
         public void ChatBeforeConnectThrows()
         {
-            using (var session = new NakamaSessionService(new NakamaSettings()))
+            using (var session = new NakamaSessionService(new NakamaSettings(), new RefreshingHttp(FakeJwt("user-1"))))
             using (var service = new SocialService(session, new SharedChatFilter()))
             {
                 Assert.Throws<InvalidOperationException>(() => { var unused = service.Chat; });
@@ -62,7 +62,7 @@ namespace Tests.Editor.Social
         [Test]
         public void ConnectWithoutSessionThrows()
         {
-            using (var session = new NakamaSessionService(new NakamaSettings()))
+            using (var session = new NakamaSessionService(new NakamaSettings(), new RefreshingHttp(FakeJwt("user-1"))))
             using (var service = new SocialService(session, new SharedChatFilter(), new FakeFactory()))
             {
                 Assert.ThrowsAsync<InvalidOperationException>(async () => await service.ConnectAsync());
@@ -180,7 +180,7 @@ namespace Tests.Editor.Social
 
         private static NakamaSessionService AuthenticatedSession()
         {
-            var service = new NakamaSessionService(new NakamaSettings());
+            var service = new NakamaSessionService(new NakamaSettings(), new RefreshingHttp(FakeJwt("user-1")));
             ApplySession(service);
             return service;
         }
