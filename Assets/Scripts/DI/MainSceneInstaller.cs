@@ -4,6 +4,7 @@ namespace Scripts.DI
     using VContainer.Unity;
     using System;
     using Cuvara.UIToolkit.Flow;
+    using Cuvara.Netcode.Social;
     using Cuvara.UIToolkit.Managers;
     using Cuvara.UIToolkit.VContainer;
     using Cuvara.UIToolkit.View;
@@ -13,6 +14,8 @@ namespace Scripts.DI
     using Scripts.Nakama.Economy;
     using Scripts.UI.Hud.Currency;
     using Scripts.UI.Shop;
+    using Scripts.UI.Social;
+    using Scripts.Nakama.Social;
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER && CUVARA_NETCODE && CUVARA_SHARED_GAMELOGIC
     using Scripts.DI.Dots;
     using UnityEngine;
@@ -52,6 +55,15 @@ namespace Scripts.DI
                     (Func<ViewLayers>)(() => resolver.Resolve<EconomyUiHost>().Layers)), Lifetime.Singleton)
                 .As<IScreenNavigator>().AsSelf();
             builder.RegisterScreen<ShopViewModel, ShopView>(ShopView.AssetKey, ScreenOptions.Modal);
+            builder.RegisterScreen<SocialChatViewModel, SocialChatView>(SocialChatView.AssetKey, ScreenOptions.Modal);
+            builder.RegisterScreen<FriendsViewModel, FriendsView>(FriendsView.AssetKey, ScreenOptions.Modal);
+            builder.RegisterScreen<GuildViewModel, GuildView>(GuildView.AssetKey, ScreenOptions.Modal);
+            // Transient, not scoped: each newly pushed screen resolves the current SocialService client.
+            // A screen already open during reconnect keeps its original facade until the screen closes.
+            builder.Register<IChatService>(resolver => resolver.Resolve<SocialService>().Chat, Lifetime.Transient);
+            builder.Register<IFriendsService>(resolver => resolver.Resolve<SocialService>().Friends, Lifetime.Transient);
+            builder.Register<IGuildService>(resolver => resolver.Resolve<SocialService>().Guild, Lifetime.Transient);
+            builder.RegisterEntryPoint<SocialSceneDriver>();
             builder.RegisterEntryPoint<EconomySceneDriver>();
 
             // The session: device auth, gateway connect, harness markers. An entry point so the

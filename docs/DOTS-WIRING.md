@@ -44,6 +44,7 @@ All of it lives in `Assets/Scripts/DI/Dots/` (assembly `NDC.Scripts.Integration.
 `DotsRegistration` installer is composition and stays in `Assets/Scripts/DI/`, assembly `NDC.Scripts.DI`). The bridge hangs off
 the **same** `NetworkClient` that `RegisterNetworking()` registers and `NetworkBootstrap`
 prefers — there is one connection, one merged `WorldState`, one predictor.
+The social match entry (`MatchEnterWorldBridge`, `docs/SOCIAL.md`) also goes through that one `NetworkClient`.
 
 ### Registration order inside `RegisterDots` is load-bearing
 

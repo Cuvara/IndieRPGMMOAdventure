@@ -187,6 +187,8 @@ So:
   `RegisterScreen<TViewModel, TView>(key)`, and are opened through `IScreenNavigator`
   (`PushAsync<TViewModel, TModel>(model)`). The package's MVP presenter bases are obsolete
   since 0.12 and removed in 0.13; the client has no screen left on them.
+  The social screens (zone chat, friends, guild) are registered this way in `MainSceneInstaller`;
+  see `docs/SOCIAL.md`.
 - Nothing in the package may reference GameFoundation. `check_standalone.py` enforces that
   direction in CI; nothing enforces the direction described here, so it is a review
   responsibility.

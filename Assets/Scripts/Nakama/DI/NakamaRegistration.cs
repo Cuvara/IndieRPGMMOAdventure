@@ -1,8 +1,10 @@
 using Cuvara.Netcode.Auth;
+using Cuvara.Netcode.Social;
 using Scripts.Nakama.Auth;
 using Scripts.Nakama.Characters;
 using Scripts.Nakama.Social;
 using VContainer;
+using VContainer.Unity;
 
 namespace Scripts.Nakama.DI
 {
@@ -15,7 +17,7 @@ namespace Scripts.Nakama.DI
     /// Registers <see cref="NakamaAuthProvider"/> as <see cref="IAuthProvider"/>,
     /// which <c>NetworkClient</c> picks up via DI for its
     /// <c>ConnectAsync(mapId, ct)</c> overload, and <see cref="PartyService"/>, whose party
-    /// id is what <c>NetworkClient.ConnectToDungeonAsync</c> takes.
+    /// id is what <c>NetworkClient.ConnectToDungeonAsync</c> takes. Social chat, friends, guild, matchmaking, and match entry are registered as root singletons.
     /// </remarks>
     public static class NakamaRegistration
     {
@@ -38,6 +40,10 @@ namespace Scripts.Nakama.DI
             // Singleton because a player is in at most one party and every caller must see
             // the same one.
             builder.Register<PartyService>(Lifetime.Singleton);
+            builder.Register<SharedChatFilter>(Lifetime.Singleton).As<IChatFilter>();
+            builder.RegisterEntryPoint<SocialService>(Lifetime.Singleton).As<ISocialMatchSource>().AsSelf();
+            builder.Register<NetworkClientSocialWorldConnector>(Lifetime.Singleton).As<ISocialWorldConnector>();
+            builder.RegisterEntryPoint<MatchEnterWorldBridge>(Lifetime.Singleton).AsSelf();
             return builder;
         }
     }
