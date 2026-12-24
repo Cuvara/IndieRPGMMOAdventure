@@ -118,12 +118,14 @@ public sealed class SglIdentityBuildCheck : IPreprocessBuildWithReport
         string overlayJson = readBuildConfig(environment);
         if (overlayJson == null)
             throw new InvalidOperationException(file + " not found; the build profile '" + environment + "' does not exist.");
-        string expected = BackendProfileBaker.ExpectedSglId(readBuildConfig("base"), overlayJson);
+        // Optional machine-local overlay (BuildConfig/<environment>.local.json); null when absent.
+        string expected = BackendProfileBaker.ExpectedSglId(readBuildConfig("base"), overlayJson,
+            readBuildConfig(environment + ".local"));
         if (expected == null)
         {
             return new Result(Outcome.Skipped,
                 Tag + "skipped: " + ExpectedIdKey + " is not set for build profile '" + environment +
-                "' (" + file + " merged over BuildConfig/base.json).");
+                "' (" + file + " merged over BuildConfig/base.json, plus the optional BuildConfig/" + environment + ".local.json).");
         }
 
         return Evaluate(expected, actual, version, ExpectedIdKey + " in " + file);

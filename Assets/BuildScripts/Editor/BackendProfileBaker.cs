@@ -13,8 +13,23 @@ public static class BackendProfileBaker
     private const string GeneratedRoot = "Assets/BuildScripts/BakedProfile";
     private const string ResourcesPath = GeneratedRoot + "/Resources";
 
+    /// <summary>Build-time override of <c>backend.gatewayHost</c>; wins over every JSON source.</summary>
+    public const string GatewayHostEnv = "CUVARA_GATEWAY_HOST";
+
+    /// <summary>Build-time override of <c>backend.nakamaHost</c>; wins over every JSON source.</summary>
+    public const string NakamaHostEnv = "CUVARA_NAKAMA_HOST";
+
     /// <summary>Combines metadata without accessing files or the process environment.</summary>
-    public static BackendProfile Compose(string baseJson, string overlayJson, Func<string, string> env)
+    public static BackendProfile Compose(string baseJson, string overlayJson, Func<string, string> env) =>
+        Compose(baseJson, overlayJson, null, env);
+
+    /// <summary>
+    /// Combines metadata without accessing files or the process environment. Precedence, lowest
+    /// to highest: base.json, the environment overlay, the optional machine-local overlay
+    /// (<paramref name="localOverlayJson"/>, may be null or empty), then the
+    /// <c>CUVARA_GATEWAY_HOST</c> / <c>CUVARA_NAKAMA_HOST</c> variables for the two hosts.
+    /// </summary>
+    public static BackendProfile Compose(string baseJson, string overlayJson, string localOverlayJson, Func<string, string> env)
     {
         if (env == null) throw new ArgumentNullException(nameof(env));
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -23,6 +38,12 @@ public static class BackendProfileBaker
         if (overlay == null || !overlay.Keys.Any(key => key.StartsWith("backend.", StringComparison.Ordinal)))
             throw new InvalidOperationException("Backend profile overlay must contain backend.* metadata.");
         Merge(values, overlay);
+        if (!string.IsNullOrWhiteSpace(localOverlayJson))
+            Merge(values, BackendProfile.ReadFlatObject(localOverlayJson, "metadata"));
+
+        // Applied before validation: a placeholder in the JSON plus a real host from here composes.
+        ApplyHostEnv(values, "backend.gatewayHost", env(GatewayHostEnv));
+        ApplyHostEnv(values, "backend.nakamaHost", env(NakamaHostEnv));
 
         var profile = new BackendProfile();
         foreach (var pair in values)
@@ -51,6 +72,11 @@ public static class BackendProfileBaker
         profile.nakamaServerKey = env("CUVARA_BUILD_NAKAMA_KEY");
         profile.transportKey = env("CUVARA_BUILD_TRANSPORT_KEY");
         return profile;
+    }
+
+    private static void ApplyHostEnv(Dictionary<string, string> values, string key, string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) values[key] = value;
     }
 
     private static void Merge(Dictionary<string, string> target, IReadOnlyDictionary<string, string> source)
@@ -105,11 +131,19 @@ public static class BackendProfileBaker
     /// expected id is only an input to the build-time gate (<see cref="SglIdentityBuildCheck"/>),
     /// so baking it would ship a value no runtime code reads.
     /// </remarks>
-    public static string ExpectedSglId(string baseJson, string overlayJson)
+    public static string ExpectedSglId(string baseJson, string overlayJson) =>
+        ExpectedSglId(baseJson, overlayJson, null);
+
+    /// <summary>
+    /// Same as the two-JSON overload with the optional machine-local overlay merged last, so its
+    /// <c>backend.expectedSglId</c> wins over the environment overlay and base.
+    /// </summary>
+    public static string ExpectedSglId(string baseJson, string overlayJson, string localOverlayJson)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(baseJson)) Merge(values, BackendProfile.ReadFlatObject(baseJson, "metadata"));
         if (!string.IsNullOrWhiteSpace(overlayJson)) Merge(values, BackendProfile.ReadFlatObject(overlayJson, "metadata"));
+        if (!string.IsNullOrWhiteSpace(localOverlayJson)) Merge(values, BackendProfile.ReadFlatObject(localOverlayJson, "metadata"));
         return values.TryGetValue(SglIdentityBuildCheck.ExpectedIdKey, out string id) && !string.IsNullOrEmpty(id)
             ? id
             : null;
@@ -130,6 +164,11 @@ public static class BackendProfileBaker
         string host = value.Trim();
         if (host.TrimEnd('.').EndsWith(".invalid", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(key + " is an unconfigured .invalid placeholder.");
+        // An underscore is never valid in a DNS host name, so a token such as CLOUD_TEST_HOST is a
+        // placeholder the build must not bake into a player.
+        if (host.IndexOf('_') >= 0)
+            throw new InvalidOperationException(key + " is an unconfigured placeholder (a host name never contains '_'). " +
+                "Set it in BuildConfig/<environment>.local.json, or export " + GatewayHostEnv + " / " + NakamaHostEnv + ".");
         return host;
     }
 
@@ -158,10 +197,15 @@ public static class BackendProfileBaker
         string configRoot = Path.Combine(Application.dataPath, "../BuildConfig");
         string baseJson = File.ReadAllText(Path.Combine(configRoot, "base.json"));
         string overlayJson = File.ReadAllText(Path.Combine(configRoot, environment + ".json"));
-        BackendProfile profile = Compose(baseJson, overlayJson, Environment.GetEnvironmentVariable);
+        // Optional and untracked (.gitignore): absent is the normal case, e.g. on CI.
+        string localPath = Path.Combine(configRoot, environment + ".local.json");
+        bool hasLocal = File.Exists(localPath);
+        string localJson = hasLocal ? File.ReadAllText(localPath) : null;
+        BackendProfile profile = Compose(baseJson, overlayJson, localJson, Environment.GetEnvironmentVariable);
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
         Merge(fields, BackendProfile.ReadFlatObject(baseJson, "metadata"));
         Merge(fields, BackendProfile.ReadFlatObject(overlayJson, "metadata"));
+        if (hasLocal) Merge(fields, BackendProfile.ReadFlatObject(localJson, "metadata"));
 
         if (!AssetDatabase.IsValidFolder(GeneratedRoot))
             AssetDatabase.CreateFolder("Assets/BuildScripts", "BakedProfile");
@@ -170,8 +214,12 @@ public static class BackendProfileBaker
         string assetPath = ResourcesPath + "/" + BackendProfile.ResourceName + ".json";
         File.WriteAllText(Path.Combine(Application.dataPath, "../" + assetPath), JsonUtility.ToJson(profile));
         AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+        // Sources only, never values: the hosts are not logged.
         Debug.Log($"[BackendProfileBaker] Environment {environment}; fields set: " +
                   string.Join(", ", fields.Keys.OrderBy(key => key, StringComparer.Ordinal)) +
+                  $"; local overlay present: {hasLocal}" +
+                  $"; gateway host from env: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(GatewayHostEnv))}" +
+                  $"; nakama host from env: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(NakamaHostEnv))}" +
                   $"; server key supplied: {!string.IsNullOrEmpty(profile.nakamaServerKey)}" +
                   $"; transport key supplied: {!string.IsNullOrEmpty(profile.transportKey)}");
     }
