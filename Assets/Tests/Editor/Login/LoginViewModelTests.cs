@@ -218,16 +218,47 @@ namespace Tests.Editor.Login
         // ---- Recover ----
 
         [Test]
-        public void Recover_CanNeverExecute()
+        public void Recover_ExecutesWhileIdle_OpensTheRecoverScreen()
         {
-            Assert.That(this.viewModel.Recover.CanExecute, Is.False);
+            var opens = 0;
+            this.viewModel.OpenRecover = () =>
+            {
+                ++opens;
+                return UniTask.CompletedTask;
+            };
 
-            this.viewModel.Recover.RaiseCanExecuteChanged();
+            Assert.That(this.viewModel.Recover.CanExecute, Is.True);
+
+            this.viewModel.Recover.Execute();
+
+            Assert.That(opens, Is.EqualTo(1));
+            Assert.That(this.service.GuestCalls + this.service.EmailCalls, Is.Zero, "opening the screen authenticates nothing");
+            Assert.That(this.gate.IsCompleted, Is.False);
+            Assert.That(this.pops, Is.Zero);
+        }
+
+        [Test]
+        public void Recover_CannotExecuteWhileBusy_AndReturnsWhenIdle()
+        {
+            var opens = 0;
+            this.viewModel.OpenRecover = () =>
+            {
+                ++opens;
+                return UniTask.CompletedTask;
+            };
+
+            var run = this.viewModel.PlayAsGuest.ExecuteAsync(this.lifetime.Token);
+            Assert.That(this.viewModel.Busy, Is.True);
             Assert.That(this.viewModel.Recover.CanExecute, Is.False);
 
             this.viewModel.Recover.Execute();
-            Assert.That(this.service.GuestCalls + this.service.EmailCalls, Is.Zero);
-            Assert.That(this.gate.IsCompleted, Is.False);
+            Assert.That(opens, Is.Zero);
+
+            this.service.Guest.SetException(new InvalidOperationException("boom"));
+
+            Assert.That(run.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(this.viewModel.Busy, Is.False);
+            Assert.That(this.viewModel.Recover.CanExecute, Is.True);
         }
 
         // ---- LoginGate ----

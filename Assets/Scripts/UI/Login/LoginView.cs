@@ -12,7 +12,7 @@ namespace Scripts.UI.Login
     /// <remarks>
     /// MVVM (com.cuvara.uitoolkit 0.12, <c>Documentation~/MVVM.md</c>): the navigator binds this
     /// view before the ViewModel initialises and unbinds it when the screen closes. The recover
-    /// button binds to a command that can never execute, so it stays disabled.
+    /// button opens the "Recover your account" screen and is enabled while the screen is idle.
     /// </remarks>
     public sealed class LoginView : BaseBindableView<LoginViewModel>
     {

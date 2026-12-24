@@ -6,6 +6,7 @@ namespace Scripts.UI.Login
     using Cuvara.UIToolkit.Flow;
     using Cuvara.UIToolkit.ViewModel;
     using Cysharp.Threading.Tasks;
+    using Scripts.UI.Account;
     using Unity.Properties;
 
     /// <summary>
@@ -48,10 +49,11 @@ namespace Scripts.UI.Login
             this.gate = gate ?? throw new ArgumentNullException(nameof(gate));
             this.describe = describe ?? (exception => exception.Message);
             this.PopScreen = () => this.Nav.PopAsync();
+            this.OpenRecover = () => this.Nav.PushAsync<RecoverAccountViewModel>();
 
             this.PlayAsGuest = this.AsyncCommand(this.PlayAsGuestAsync, () => !this.busy);
             this.SignInWithEmail = this.AsyncCommand(this.SignInWithEmailAsync, () => !this.busy);
-            this.Recover = new UICommand(() => { }, () => false);
+            this.Recover = new UICommand(() => this.OpenRecover().Forget(), () => !this.busy);
         }
 
         /// <summary>The email field (two-way).</summary>
@@ -90,6 +92,7 @@ namespace Scripts.UI.Login
                 this.NotifyAlso(nameof(this.Idle));
                 this.PlayAsGuest.RaiseCanExecuteChanged();
                 this.SignInWithEmail.RaiseCanExecuteChanged();
+                this.Recover.RaiseCanExecuteChanged();
             }
         }
 
@@ -104,9 +107,11 @@ namespace Scripts.UI.Login
         public AsyncUICommand SignInWithEmail { get; }
 
         /// <summary>
-        /// "Forgot password / recover account": the disabled hook for the client-account-recovery
-        /// task. It can never execute until that task wires it; the flow it will open is
-        /// specified in <c>docs/ACCOUNT-RECOVERY.md</c>.
+        /// "Forgot password / recover account": pushes the "Recover your account" screen
+        /// (<see cref="RecoverAccountViewModel"/>) over this one. Enabled while not
+        /// <see cref="Busy"/>. The recover screen completes the same <see cref="LoginGate"/> and
+        /// pops both screens on success; it never creates an account
+        /// (<c>docs/ACCOUNT-RECOVERY.md</c>).
         /// </summary>
         public UICommand Recover { get; }
 
@@ -115,6 +120,13 @@ namespace Scripts.UI.Login
         /// <c>PopAsync</c>; internal so EditMode tests replace it and run without a navigator.
         /// </summary>
         internal Func<UniTask> PopScreen { get; set; }
+
+        /// <summary>
+        /// Opens the recover screen (<see cref="Recover"/>). Defaults to the navigator's
+        /// <c>PushAsync&lt;RecoverAccountViewModel&gt;</c>; internal so EditMode tests replace it
+        /// and run without a navigator.
+        /// </summary>
+        internal Func<UniTask> OpenRecover { get; set; }
 
         private UniTask PlayAsGuestAsync(CancellationToken cancellationToken)
         {
