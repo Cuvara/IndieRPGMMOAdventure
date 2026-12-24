@@ -207,8 +207,9 @@ wiring in `MainSceneInstaller` and `MainSessionDriver`.
 
 **MVVM, no model.** `LoginViewModel : BaseScreenViewModel` holds `Email`, `Password`, `Error`,
 `Busy`/`Idle` and three commands: `PlayAsGuest` (device authentication), `SignInWithEmail`
-(email and password, existing accounts only: `create: false`) and `Recover`, a command that can
-never execute (the hook for account recovery, see `docs/ACCOUNT-RECOVERY.md`). `LoginView :
+(email and password, existing accounts only: `create: false`) and `Recover`, which pushes the
+"Recover your account" screen (`RecoverAccountViewModel`) over the Login screen and is enabled
+while no request is in flight (see `docs/ACCOUNT-RECOVERY.md`). `LoginView :
 BaseBindableView<LoginViewModel>` is the only login type that knows UI Toolkit. The
 ViewModel authenticates through `ILoginService`, which the DI assembly implements over
 `NakamaSessionService` (`NakamaLoginService`), so the ViewModel never sees a Nakama type and the
@@ -252,6 +253,74 @@ to the automatic device login rather than leaving the player in an empty scene.
 
 Tests: `Assets/Tests/Editor/Login/` (`LoginPolicyTests`, `LoginViewModelTests`,
 `LoginDriverTests`).
+
+## Character picker
+
+The screen between the Login screen and the gateway token: the player picks, creates or deletes
+a roster character (ADR-31) and the session plays the one picked. Files:
+`Assets/UI/Characters/CharacterPicker.uxml` + `CharacterPicker.uss` (Addressables key
+`CharacterPicker`), `Assets/Scripts/UI/Characters/` (`CharacterPickerViewModel`,
+`CharacterPickerView`, `CharacterPickerGate`, `ICharacterRosterService`, `CharacterRosterEntry`,
+`CharacterRosterSnapshot`, `CharacterPickResult`, `CharacterNameRules`, `CharacterRow`,
+`CharacterRowView`), the wiring in `MainSceneInstaller` and `MainSessionDriver`.
+
+**Flow position.** `MainSessionFlow` authenticates (`Auth OK`), then runs its character step,
+then asks for the gateway token and connects. On the interactive path the character step is the
+picker: the driver logs `[DOTSNet] character picker: waiting for the player`, waits for the
+scene's UI layers (at most 10 s, as the Login screen does), pushes `CharacterPickerViewModel`
+and awaits `CharacterPickerGate`. The token is minted only after the gate completes, so it
+carries the picked `cid`. The flow's own `[DOTSNet] character: ...` marker is printed as before;
+the driver adds one line naming the choice, `[DOTSNet] character picker: <picked|created|reusing>
+'<name>' (<id>)`.
+
+**The seam.** The ViewModel calls `ICharacterRosterService` (`ListAsync`, `CreateAsync`,
+`DeleteAsync`) and never sees a Nakama type. `MainSceneInstaller.NakamaCharacterRosterService`
+implements it over `Scripts.Nakama.Characters.CharacterService` on the session the Login screen
+authenticated; create takes the lowest free slot. Every failure except a cancellation leaves as
+a `CharacterException` whose message is the player-facing line
+(`MainSceneInstaller.DescribeRosterFailure`): the character module's refusals (invalid name,
+roster full, character not found, rate limited, concurrent change, unauthenticated) are worded
+for a player, a transport failure asks to check the connection, and any other refusal keeps the
+server's text. The ViewModel's `describe` parameter resolves to the scene's
+`Func<Exception, string>` (the Login screen's), which passes that message through.
+
+**Registration.** `MainSceneInstaller` registers `CharacterPickerGate` (scene singleton),
+`NakamaCharacterRosterService` as `ICharacterRosterService` and
+`RegisterScreen<CharacterPickerViewModel, CharacterPickerView>(CharacterPickerView.AssetKey,
+ScreenOptions.None)`: a full screen in the Login screen's layer of the scene's one navigator.
+
+**The gate.** `CharacterPickerGate` has `LoginGate`'s semantics: the screen completes it once
+(`Play`, with a `CharacterPickResult`), every waiter sees that result, continuations run
+asynchronously, and a cancelled wait ends that wait only. The driver applies the result exactly as
+the automatic selection does (`MainSessionDriver.ApplyCharacter`): the same id in
+`CharacterSelectionState.CharacterId` (the token's `cid`) and `NetworkClient.CharacterId` (the
+enter-world `character_id`), or the gateway answers `character_mismatch`, and the id becomes the
+account's last-used character on this device. The driver never calls `Reset`: the completed gate
+is the held choice, so a Retry from the session overlay finds it completed, reuses the character
+and does not show the picker again. `Reset` on an open gate changes nothing, so no waiter is
+orphaned; it exists for returning to the picker later (for example after signing out).
+
+**Skip rules.** The picker shows only when both hold (`MainSessionDriver.ShowsCharacterPicker`):
+
+1. the Login screen authenticated (the interactive path: `LoginPolicy` chose the screen and the
+   screen opened);
+2. no character was requested explicitly (`-cuvara-character` / `CUVARA_CHARACTER` empty).
+
+The automatic login (testlab, batchmode, the multi-client harness, `-autoLogin`) and the flag
+path keep `CharacterSelection.Decide` unchanged and never push the picker; the flag path on the
+interactive login logs `[DOTSNet] character picker: skipped (character '<name>' requested
+explicitly)`. A Login screen that fell back to the automatic login is the automatic path. A
+picker that cannot open (no UI layers, push failed) logs an error and falls back to
+`CharacterSelection.Decide`; later Retries stay on that fallback.
+
+**Delete semantics.** Delete asks first (`ConfirmDialog`, through the View) and then removes the
+**roster entry only**, per ADR-31: Nakama owns the roster and the game server owns the character,
+so the character's state, bag and equipment stay in the game-state database. A failed create or
+delete stays on the screen's `Error` line and leaves the gate open.
+
+Tests: `Assets/Tests/Editor/Characters/` (`CharacterPickerViewModelTests`,
+`CharacterNameRulesTests`, `CharacterPickerWiringTests`), plus `CharacterSelectionTests` for the
+automatic selection.
 
 ## Testability
 

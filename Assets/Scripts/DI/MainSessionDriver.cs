@@ -11,6 +11,7 @@ namespace Scripts.DI
     using Scripts.Nakama.Social;
     using Scripts.Session;
     using Scripts.Gameplay.Economy;
+    using Scripts.UI.Characters;
     using Scripts.UI.Login;
     using Cuvara.UIToolkit.Flow;
     using UnityEngine;
@@ -59,6 +60,14 @@ namespace Scripts.DI
     /// again (an email login must not be overwritten by a device login). The flow's markers are
     /// unchanged either way. See <c>docs/UI-ARCHITECTURE.md</c> "Login screen".
     /// </para>
+    /// <para>
+    /// <b>Character.</b> After the Login screen, and only then, the flow's character step pushes
+    /// the character picker and waits on <see cref="CharacterPickerGate"/> before the gateway token
+    /// is minted (<see cref="ShowsCharacterPicker"/>). An explicit <c>-cuvara-character</c> /
+    /// <c>CUVARA_CHARACTER</c> and the automatic login keep <see cref="CharacterSelection.Decide"/>
+    /// and never show it. A Retry reuses the picked character. See <c>docs/UI-ARCHITECTURE.md</c>
+    /// "Character picker".
+    /// </para>
     /// </remarks>
     public sealed class MainSessionDriver : IStartable, ITickable, IDisposable
     {
@@ -82,11 +91,17 @@ namespace Scripts.DI
         private readonly LoginGate loginGate;
         private readonly Func<string> autoLoginReason;
         private readonly Func<CancellationToken, UniTask> showLogin;
+        private readonly CharacterPickerGate pickerGate;
+        private readonly Func<CancellationToken, UniTask> showPicker;
         private GameSessionClient economyLoadedFor;
         private LoginResult login;
+        private bool pickerUnavailable;
 
-        /// <summary>How long the Login screen may wait for the scene's UI layers before giving up.</summary>
-        private const float LoginHostTimeoutSeconds = 10f;
+        /// <summary>How long a screen (Login, character picker) may wait for the scene's UI layers before giving up.</summary>
+        private const float ScreenHostTimeoutSeconds = 10f;
+
+        /// <summary>Prefix of the driver's character picker log lines; not a harness marker.</summary>
+        internal const string PickerLogPrefix = MainSessionFlow.Tag + " character picker: ";
 
         [VContainer.Inject]
         public MainSessionDriver(
@@ -98,6 +113,7 @@ namespace Scripts.DI
             CharacterSelectionState characterSelection,
             IResourceService resources,
             LoginGate loginGate,
+            CharacterPickerGate pickerGate,
             IScreenNavigator navigator,
             EconomyUiHost uiHost)
         {
@@ -109,6 +125,7 @@ namespace Scripts.DI
             this.characterSelection = characterSelection ?? throw new ArgumentNullException(nameof(characterSelection));
             this.resources = resources ?? throw new ArgumentNullException(nameof(resources));
             this.loginGate = loginGate ?? throw new ArgumentNullException(nameof(loginGate));
+            this.pickerGate = pickerGate ?? throw new ArgumentNullException(nameof(pickerGate));
             if (navigator == null) throw new ArgumentNullException(nameof(navigator));
             if (uiHost == null) throw new ArgumentNullException(nameof(uiHost));
             this.endpointFactory = () => new Endpoint(
@@ -116,7 +133,8 @@ namespace Scripts.DI
                 this.backend.Value.Character);
             this.autoLoginReason = () => AutoLoginReason(
                 this.backend.Value, LoginPolicy.TestLabBuild, Application.isBatchMode);
-            this.showLogin = ct => ShowLoginScreenAsync(navigator, uiHost, ct);
+            this.showLogin = ct => ShowScreenAsync<LoginViewModel>(navigator, uiHost, ct);
+            this.showPicker = ct => ShowScreenAsync<CharacterPickerViewModel>(navigator, uiHost, ct);
         }
 
         /// <summary>
@@ -156,6 +174,69 @@ namespace Scripts.DI
             if (autoLogin == null) throw new ArgumentNullException(nameof(autoLogin));
             this.autoLoginReason = () => autoLogin() ? "test seam" : null;
             this.showLogin = showLogin ?? throw new ArgumentNullException(nameof(showLogin));
+        }
+
+        /// <summary>
+        /// Test seam for the character picker: the login seam above plus the gate the picker
+        /// completes, the action that would push the picker, and the selection state the choice is
+        /// written to (with the real <see cref="NetworkClient.CharacterId"/>).
+        /// </summary>
+        internal MainSessionDriver(
+            NetworkClient client,
+            BackendSettings backend,
+            Func<MainSessionFlow.IEndpoint> endpointFactory,
+            ISessionStatusView statusView,
+            LoginGate loginGate,
+            Func<bool> autoLogin,
+            Func<CancellationToken, UniTask> showLogin,
+            CharacterPickerGate pickerGate,
+            Func<CancellationToken, UniTask> showPicker,
+            CharacterSelectionState characterSelection)
+            : this(client, backend, endpointFactory, statusView, loginGate, autoLogin, showLogin)
+        {
+            this.pickerGate = pickerGate ?? throw new ArgumentNullException(nameof(pickerGate));
+            this.showPicker = showPicker ?? throw new ArgumentNullException(nameof(showPicker));
+            this.characterSelection = characterSelection ?? throw new ArgumentNullException(nameof(characterSelection));
+        }
+
+        /// <summary>
+        /// Whether the flow's character step shows the character picker: only after the Login
+        /// screen authenticated (<paramref name="interactiveLogin"/>) and only when no character was
+        /// requested explicitly (<c>-cuvara-character</c> / <c>CUVARA_CHARACTER</c>). The automatic
+        /// login (testlab, batchmode, the harness, <c>-autoLogin</c>) and the flag path keep
+        /// <see cref="CharacterSelection.Decide"/>.
+        /// </summary>
+        internal static bool ShowsCharacterPicker(bool interactiveLogin, string requestedCharacter) =>
+            interactiveLogin && string.IsNullOrWhiteSpace(requestedCharacter);
+
+        /// <summary>PlayerPrefs key of the last character an account played on this device.</summary>
+        internal static string LastCharacterKey(string userId) => "character.last_used." + userId;
+
+        /// <summary>
+        /// Makes <paramref name="choice"/> the character this session plays: the same id in
+        /// <see cref="CharacterSelectionState.CharacterId"/> (the token's <c>cid</c>) and
+        /// <see cref="NetworkClient.CharacterId"/> (the enter-world <c>character_id</c>), and the
+        /// account's last-used character on this device. The automatic selection and the picker
+        /// both end here.
+        /// </summary>
+        internal static void ApplyCharacter(
+            CharacterChoice choice, string userId, CharacterSelectionState selection, NetworkClient client)
+        {
+            if (selection == null) throw new ArgumentNullException(nameof(selection));
+            if (client == null) throw new ArgumentNullException(nameof(client));
+
+            // Both, always: the token's cid (minted by the auth provider from the selection)
+            // and the enter-world character_id must name the same character, or the gateway
+            // answers character_mismatch.
+            var id = choice.IsDefault ? null : choice.Id;
+            selection.CharacterId = id;
+            client.CharacterId = id;
+
+            if (!choice.IsDefault && !string.IsNullOrEmpty(userId))
+            {
+                PlayerPrefs.SetString(LastCharacterKey(userId), choice.Id);
+                PlayerPrefs.Save();
+            }
         }
 
         /// <summary>
@@ -274,25 +355,75 @@ namespace Scripts.DI
 
         /// <summary>
         /// Waits for the scene's UI layers (<see cref="EconomyUiHost.CanShowScreens"/>), then pushes
-        /// the Login screen on the scene's one navigator.
+        /// <typeparamref name="TViewModel"/> (the Login screen, the character picker) on the scene's
+        /// one navigator.
         /// </summary>
-        private static async UniTask ShowLoginScreenAsync(
+        private static async UniTask ShowScreenAsync<TViewModel>(
             IScreenNavigator navigator, EconomyUiHost host, CancellationToken cancellationToken)
+            where TViewModel : class, IUIToolkitScreenPresenter
         {
-            var deadline = Time.realtimeSinceStartup + LoginHostTimeoutSeconds;
+            var deadline = Time.realtimeSinceStartup + ScreenHostTimeoutSeconds;
             while (!host.CanShowScreens)
             {
                 if (Time.realtimeSinceStartup > deadline)
                 {
                     throw new TimeoutException(
-                        $"the scene's UI layers were not attached within {LoginHostTimeoutSeconds:0} s " +
+                        $"the scene's UI layers were not attached within {ScreenHostTimeoutSeconds:0} s " +
                         $"(Resources/{GameplayPanelDriver.PanelSettingsResource} missing?)");
                 }
 
                 await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
             }
 
-            await navigator.PushAsync<LoginViewModel>();
+            await navigator.PushAsync<TViewModel>();
+        }
+
+        /// <summary>
+        /// The flow's character step on the interactive path (<see cref="ShowsCharacterPicker"/>):
+        /// pushes the character picker, waits on <see cref="CharacterPickerGate"/> and applies the
+        /// choice (<see cref="ApplyCharacter"/>). The gate is the held choice: a Retry finds it
+        /// completed and reuses it without showing the picker again. A picker that cannot open
+        /// falls back to <paramref name="inner"/>'s automatic selection, loudly, and later Retries
+        /// stay on that path rather than wait for the UI layers again.
+        /// </summary>
+        private async Task<CharacterChoice> PickCharacterAsync(
+            MainSessionFlow.IEndpoint inner, string userId, CancellationToken cancellationToken)
+        {
+            if (this.pickerUnavailable)
+            {
+                return await inner.SelectCharacterAsync(userId, cancellationToken);
+            }
+
+            var reused = this.pickerGate.IsCompleted;
+            if (!reused)
+            {
+                Debug.Log(PickerLogPrefix + "waiting for the player");
+                try
+                {
+                    await this.showPicker(cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    this.pickerUnavailable = true;
+                    Debug.LogError(
+                        $"{PickerLogPrefix}could not open ({exception.Message}); " +
+                        "falling back to the automatic character selection");
+                    return await inner.SelectCharacterAsync(userId, cancellationToken);
+                }
+            }
+
+            // Never Reset here: a completed gate is the choice a Retry reuses, and Reset leaves an
+            // open gate alone, so no waiter is ever orphaned.
+            var result = await this.pickerGate.WaitAsync(cancellationToken);
+            var choice = new CharacterChoice(result.Id, result.Name, result.Created);
+            var how = reused ? "reusing" : result.Created ? "created" : "picked";
+            Debug.Log($"{PickerLogPrefix}{how} '{result.Name}' ({result.Id})");
+            ApplyCharacter(choice, userId, this.characterSelection, this.client);
+            return choice;
         }
 
         public void Tick()
@@ -326,7 +457,18 @@ namespace Scripts.DI
             {
                 // The screen authenticated already, and NakamaSessionService holds that session.
                 // Authenticating the device here would replace an email login with a guest one.
-                endpoint = new ScreenAuthenticatedEndpoint(endpoint, chosen.UserId);
+                // The character step is the picker's unless a character was asked for explicitly.
+                var picker = this.pickerGate != null && this.showPicker != null && this.characterSelection != null;
+                var requested = this.backend.Value.Character;
+                var pick = picker && ShowsCharacterPicker(interactiveLogin: true, requested)
+                    ? this.PickCharacterAsync
+                    : (Func<MainSessionFlow.IEndpoint, string, CancellationToken, Task<CharacterChoice>>)null;
+                if (picker && pick == null)
+                {
+                    Debug.Log($"{PickerLogPrefix}skipped (character '{requested.Trim()}' requested explicitly)");
+                }
+
+                endpoint = new ScreenAuthenticatedEndpoint(endpoint, chosen.UserId, pick);
             }
 
             await flow.RunAsync(
@@ -431,17 +573,24 @@ namespace Scripts.DI
         /// <summary>
         /// The flow's endpoint after the Login screen authenticated: device authentication returns
         /// the screen's user id (the session is already held), everything else is the inner endpoint.
-        /// A Retry runs a fresh flow over the same held session.
+        /// A Retry runs a fresh flow over the same held session. With a <c>pick</c> function the
+        /// character step is the character picker's instead of the inner endpoint's automatic
+        /// selection; the function receives the inner endpoint for its fallback.
         /// </summary>
         private sealed class ScreenAuthenticatedEndpoint : MainSessionFlow.IEndpoint
         {
             private readonly MainSessionFlow.IEndpoint inner;
             private readonly string userId;
+            private readonly Func<MainSessionFlow.IEndpoint, string, CancellationToken, Task<CharacterChoice>> pick;
 
-            public ScreenAuthenticatedEndpoint(MainSessionFlow.IEndpoint inner, string userId)
+            public ScreenAuthenticatedEndpoint(
+                MainSessionFlow.IEndpoint inner,
+                string userId,
+                Func<MainSessionFlow.IEndpoint, string, CancellationToken, Task<CharacterChoice>> pick)
             {
                 this.inner = inner;
                 this.userId = userId;
+                this.pick = pick;
             }
 
             public string UserId => this.inner.UserId;
@@ -459,7 +608,9 @@ namespace Scripts.DI
                 this.inner.EnsurePartyAsync(create, partyIdToJoin, cancellationToken);
 
             public Task<CharacterChoice> SelectCharacterAsync(string userId, CancellationToken cancellationToken) =>
-                this.inner.SelectCharacterAsync(userId, cancellationToken);
+                this.pick != null
+                    ? this.pick(this.inner, userId, cancellationToken)
+                    : this.inner.SelectCharacterAsync(userId, cancellationToken);
 
             public Task ConnectToDungeonAsync(string contentId, string partyId, CancellationToken cancellationToken) =>
                 this.inner.ConnectToDungeonAsync(contentId, partyId, cancellationToken);
@@ -490,9 +641,6 @@ namespace Scripts.DI
                 this.selection = selection;
                 this.requestedCharacter = requestedCharacter;
             }
-
-            /// <summary>PlayerPrefs key of the last character an account played on this device.</summary>
-            internal static string LastCharacterKey(string userId) => "character.last_used." + userId;
 
             public async Task<CharacterChoice> SelectCharacterAsync(string userId, CancellationToken cancellationToken)
             {
@@ -542,21 +690,8 @@ namespace Scripts.DI
                 return choice;
             }
 
-            private void Apply(CharacterChoice choice, string userId)
-            {
-                // Both, always: the token's cid (minted by the auth provider from the selection)
-                // and the enter-world character_id must name the same character, or the gateway
-                // answers character_mismatch.
-                var id = choice.IsDefault ? null : choice.Id;
-                this.selection.CharacterId = id;
-                this.client.CharacterId = id;
-
-                if (!choice.IsDefault && !string.IsNullOrEmpty(userId))
-                {
-                    PlayerPrefs.SetString(LastCharacterKey(userId), choice.Id);
-                    PlayerPrefs.Save();
-                }
-            }
+            private void Apply(CharacterChoice choice, string userId) =>
+                ApplyCharacter(choice, userId, this.selection, this.client);
 
             public string UserId => this.client.UserId;
 

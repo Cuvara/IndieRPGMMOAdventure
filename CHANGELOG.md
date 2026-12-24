@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Character picker in MainScene (ADR-31).** After the Login screen and before the gateway token, the
+  player now lists the account's roster, creates a character (name pre-checked by `CharacterNameRules`:
+  trimmed, non-empty, at most 16 characters; the server applies the rest), deletes one after a
+  `ConfirmDialog` (the roster entry only; the character's state stays on the game server) and plays the
+  selected one. `CharacterPickerViewModel`/`CharacterPickerView` on `com.cuvara.uitoolkit` 0.12
+  (`Assets/Scripts/UI/Characters/`, `Assets/UI/Characters/`, Addressables key `CharacterPicker`) talk to an
+  `ICharacterRosterService` seam; `MainSceneInstaller.NakamaCharacterRosterService` implements it over
+  `CharacterService` and words every roster failure for the player (`DescribeRosterFailure`: invalid name,
+  roster full, not found, rate limited, concurrent change, no session, transport). `MainSceneInstaller`
+  registers `CharacterPickerGate` (scene singleton), the adapter and
+  `RegisterScreen<CharacterPickerViewModel, CharacterPickerView>(CharacterPickerView.AssetKey,
+  ScreenOptions.None)`. `MainSessionDriver` shows the picker only on the interactive path (the Login screen
+  authenticated) and only when no `-cuvara-character` / `CUVARA_CHARACTER` was given
+  (`ShowsCharacterPicker`); it awaits the gate in the flow's character step and applies the choice through
+  the same `ApplyCharacter` the automatic selection now uses (`CharacterSelectionState.CharacterId` and
+  `NetworkClient.CharacterId` set to the same id, last-used PlayerPrefs written), logging
+  `[DOTSNet] character picker: <picked|created|reusing> '<name>' (<id>)`. The automatic login (testlab,
+  batchmode, harness, `-autoLogin`) and the flag path keep `CharacterSelection.Decide` and never show it; a
+  Retry reuses the picked character without showing the picker again; a picker that cannot open falls back
+  loudly to `CharacterSelection.Decide`. Existing `[DOTSNet]` marker lines are unchanged. EditMode tests:
+  `CharacterPickerViewModelTests`, `CharacterNameRulesTests`, `CharacterPickerWiringTests`. See
+  `docs/UI-ARCHITECTURE.md` "Character picker".
+
 - **Account recovery in MainScene: "Secure your account" popup, HUD entry and "Recover your account"
   screen.** Both halves of recovery are now player-facing, MVVM on `com.cuvara.uitoolkit` 0.12 and on the
   scene's one navigator. An `IAccountService` seam (`Assets/Scripts/UI/Account/`) keeps the ViewModels free
