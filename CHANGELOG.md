@@ -322,6 +322,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Shop screen UXML is now addressable.** `Assets/UI/Shop/Shop.uxml` had no Addressables entry (a
+  defect already on `develop`), so pushing the Shop screen, from the in-game vendor or from the TestLab
+  screen capture, failed with `KeyNotFoundException: Addressables failed for key 'Shop'`. The entry
+  (address `Shop`, the `ShopView.AssetKey`) is now in `Default Local Group`.
+
 - **TestLab BinderProbe now resolves `DotsWorldBridge` from its compiled type.** The old
   `NDC.Scripts.DI` assembly-qualified lookup stopped finding the bridge after it moved to
   `NDC.Scripts.Integration.Dots`, so the render tick fell back to the ECS clock. The probe now
