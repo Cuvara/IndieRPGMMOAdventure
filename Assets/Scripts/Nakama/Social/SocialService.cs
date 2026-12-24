@@ -2,10 +2,10 @@ using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Cuvara.Netcode.Social;
-using Cuvara.Netcode.Social.Nakama;
 using Nakama;
 using Scripts.Nakama;
 using UnityEngine;
+using VContainer;
 using VContainer.Unity;
 
 namespace Scripts.Nakama.Social
@@ -19,9 +19,11 @@ namespace Scripts.Nakama.Social
     {
         readonly NakamaSessionService _session;
         readonly IChatFilter _filter;
+        readonly ISocialClientFactory _factory;
         readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
-        UniTask _connectTask;
-        NakamaSocialClient _client;
+        UniTaskCompletionSource<ISocialClient> _connectCompletion;
+        ISocialClient _client;
+        bool _connecting;
         int _loginGeneration = -1;
 
         /// <inheritdoc />
@@ -43,13 +45,21 @@ namespace Scripts.Nakama.Social
         public IFriendsService Friends => RequireClient().Friends;
 
         /// <summary>Current guild service.</summary>
-        public IGuildService Guild => RequireClient().Guilds;
+        public IGuildService Guild => RequireClient().Guild;
 
         /// <summary>Creates an unconnected service.</summary>
+        [Inject]
         public SocialService(NakamaSessionService session, IChatFilter filter)
+            : this(session, filter, new NakamaSocialClientFactory())
+        {
+        }
+
+        /// <summary>Creates a service with an injectable client factory for EditMode tests.</summary>
+        public SocialService(NakamaSessionService session, IChatFilter filter, ISocialClientFactory factory)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _filter = filter ?? throw new ArgumentNullException(nameof(filter));
+            _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         }
 
         /// <summary>Starts the post-login poll loop.</summary>
@@ -100,55 +110,78 @@ namespace Scripts.Nakama.Social
         /// <summary>Connects once authentication is valid; concurrent calls share one operation.</summary>
         public UniTask ConnectAsync(CancellationToken cancellationToken = default)
         {
-            if (_connectTask.Status == UniTaskStatus.Pending)
+            if (_connecting)
             {
-                return _connectTask;
+                return _connectCompletion.Task;
             }
 
-            _connectTask = ConnectCoreAsync(cancellationToken);
-            return _connectTask;
+            _connecting = true;
+            _connectCompletion = new UniTaskCompletionSource<ISocialClient>();
+            ConnectCoreAsync(cancellationToken, _connectCompletion).Forget();
+            return _connectCompletion.Task;
         }
 
-        async UniTask ConnectCoreAsync(CancellationToken cancellationToken)
+        async UniTaskVoid ConnectCoreAsync(
+            CancellationToken cancellationToken,
+            UniTaskCompletionSource<ISocialClient> completion)
         {
-            if (!_session.IsSessionValid)
+            try
             {
-                throw new InvalidOperationException("Authenticate before connecting social services.");
-            }
-
-            if (_client != null && _loginGeneration != _session.LoginGeneration)
-            {
-                await CloseAsync();
-            }
-
-            if (_client != null)
-            {
-                return;
-            }
-
-            var session = _session.Session;
-            if (session.Variables == null ||
-                !session.Variables.TryGetValue("game", out var game) ||
-                string.IsNullOrEmpty(game))
-            {
-                throw new InvalidOperationException(
-                    "Nakama session is missing required 'game' variable (ADR-33).");
-            }
-
-            _client = NakamaSocial.Create(
-                _session.Client,
-                _session.Client.NewSocket(),
-                RefreshSessionAsync,
-                game,
-                session.UserId,
-                new NakamaSocialOptions
+                if (!_session.IsSessionValid)
                 {
-                    ChatGuard = new ChatSendGuard(_filter)
-                });
+                    throw new InvalidOperationException("Authenticate before connecting social services.");
+                }
+                var loginGeneration = _session.LoginGeneration;
 
-            await _client.Connection.ConnectAsync(cancellationToken);
-            _loginGeneration = _session.LoginGeneration;
-            Connected?.Invoke();
+                if (_client != null && _loginGeneration != _session.LoginGeneration)
+                {
+                    await CloseAsync();
+                }
+
+                if (_client != null)
+                {
+                    completion.TrySetResult(_client);
+                    return;
+                }
+
+                var session = _session.Session;
+                if (session.Vars == null ||
+                    !session.Vars.TryGetValue("game", out var game) ||
+                    string.IsNullOrEmpty(game))
+                {
+                    throw new InvalidOperationException(
+                        "Nakama session is missing required 'game' variable (ADR-33).");
+                }
+
+                var client = await _factory.CreateAndConnectAsync(
+                    _session, RefreshSessionAsync, game, session.UserId, _filter, cancellationToken);
+                if (!_session.IsSessionValid || _session.LoginGeneration != loginGeneration)
+                {
+                    try
+                    {
+                        await client.CloseAsync();
+                    }
+                    finally
+                    {
+                        client.Dispose();
+                    }
+                    throw new InvalidOperationException("Nakama session changed while connecting social services.");
+                }
+
+                _client = client;
+                _loginGeneration = _session.LoginGeneration;
+                Connected?.Invoke();
+                completion.TrySetResult(client);
+            }
+            catch (Exception exception)
+            {
+                completion.TrySetException(exception);
+            }
+            finally
+            {
+                _connecting = false;
+                _connectCompletion = null;
+            }
         }
 
         async UniTask<ISession> RefreshSessionAsync(CancellationToken cancellationToken)
@@ -172,11 +205,17 @@ namespace Scripts.Nakama.Social
             var client = _client;
             Closed?.Invoke();
             _client = null;
-            await client.CloseAsync();
-            client.Dispose();
+            try
+            {
+                await client.CloseAsync();
+            }
+            finally
+            {
+                client.Dispose();
+            }
         }
 
-        NakamaSocialClient RequireClient()
+        ISocialClient RequireClient()
         {
             return _client ?? throw new InvalidOperationException("Social services are not connected.");
         }

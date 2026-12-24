@@ -1,4 +1,4 @@
-namespace NDC.Tests.Editor.Social
+namespace Tests.Editor.Social
 {
     using System;
     using System.Collections.Generic;

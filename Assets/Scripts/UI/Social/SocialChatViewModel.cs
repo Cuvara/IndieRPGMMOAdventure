@@ -64,6 +64,7 @@ namespace Scripts.UI.Social
             this.channel = ChatChannelId.Zone(model.GameId, model.MapId);
             this.chat.MessageReceived += this.OnMessageReceived;
             subscriptions.AddAction(() => this.chat.MessageReceived -= this.OnMessageReceived);
+            subscriptions.AddAction(() => this.LeaveAsync().Forget());
             try
             {
                 await this.chat.JoinAsync(this.channel, cancellationToken);
@@ -76,6 +77,18 @@ namespace Scripts.UI.Social
             catch (Exception exception)
             {
                 this.Error = exception.Message;
+            }
+        }
+
+        private async UniTask LeaveAsync()
+        {
+            try
+            {
+                await this.chat.LeaveAsync(this.channel);
+            }
+            catch (Exception exception)
+            {
+                UnityEngine.Debug.LogWarning("[Social] zone chat leave failed: " + exception.Message);
             }
         }
 

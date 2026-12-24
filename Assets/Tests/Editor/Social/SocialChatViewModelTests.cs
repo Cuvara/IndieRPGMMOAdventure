@@ -1,4 +1,4 @@
-namespace NDC.Tests.Editor.Social
+namespace Tests.Editor.Social
 {
     using System;
     using System.Collections.Generic;
@@ -31,6 +31,7 @@ namespace NDC.Tests.Editor.Social
             viewModel.Send.Execute();
             Assert.That(service.SentText, Is.EqualTo("hello"));
             subscriptions.Dispose();
+            Assert.That(service.Left.Target, Is.EqualTo("zone.g.m"));
             service.Raise(new ChatMessage("z", service.Joined, "u", "u", "after close", DateTime.UtcNow));
             Assert.That(viewModel.Messages.Count, Is.EqualTo(2));
         }
@@ -103,6 +104,7 @@ namespace NDC.Tests.Editor.Social
             public string SentText { get; private set; }
             public Exception JoinFailure { get; set; }
             public Exception SendFailure { get; set; }
+            public ChatChannelId Left { get; private set; }
             public event Action<ChatMessage> MessageReceived;
             public event Action<ChatChannelId> ChannelLeft
             {
@@ -116,7 +118,11 @@ namespace NDC.Tests.Editor.Social
                 return this.JoinFailure != null ? UniTask.FromException(this.JoinFailure) : UniTask.CompletedTask;
             }
 
-            public UniTask LeaveAsync(ChatChannelId channel, CancellationToken cancellationToken = default) => UniTask.CompletedTask;
+            public UniTask LeaveAsync(ChatChannelId channel, CancellationToken cancellationToken = default)
+            {
+                this.Left = channel;
+                return UniTask.CompletedTask;
+            }
 
             public UniTask<ChatMessage> SendAsync(ChatChannelId channel, string text, CancellationToken cancellationToken = default)
             {

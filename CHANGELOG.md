@@ -13,11 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SocialService` (owns the Netcode `NakamaSocialClient` per login generation, reconnects on a new
   login), `SharedChatFilter` and `MatchEnterWorldBridge`; `MainSceneScope` registers the chat,
   friends and guild screens, transient `IChatService`/`IFriendsService`/`IGuildService` facades and
-  `SocialSceneDriver` (keys `C`, `F`, `G`). The chat filter binds `IChatFilter` to Shared.GameLogic
+  `SocialSceneDriver` (keys `T`, `F`, `G`). The chat filter binds `IChatFilter` to Shared.GameLogic
   `ChatHooks.Filter` and is advisory: the server hook filters again (ADR-37). A `MatchFound` is
   bridged to the existing `NetworkClient.ConnectToDungeonAsync` with `party_id` `m:<match id>`.
   The screens are `com.cuvara.uitoolkit` 0.12 MVVM (`NDC.Scripts.UI.Social`). EditMode tests in
-  `NDC.Tests.Editor.Social`. Limitation: the `Social/Social*` UXML keys have no Addressable entry
+  `NDC.Tests.Editor.Social`. Chat shortcuts are ignored while a UI Toolkit text field has focus.
+  Chat leaves its zone channel when closed and logs and swallows leave failures. Social reconnects
+  safely after a failed connect, close, or new login generation, with EditMode coverage for each
+  path. Limitation: the `Social/Social*` UXML keys have no Addressable entry
   yet. See `docs/SOCIAL.md`.
 
 - **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets

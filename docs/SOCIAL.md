@@ -35,8 +35,11 @@ and `SocialSceneDriver` in `NDC.Scripts.DI`. The UI talks only to `IChatService`
    `ChatSendGuard` over the registered `IChatFilter`, connects the socket, records the login
    generation and raises `Connected`.
 
-`ConnectAsync` calls made while a connect is pending share that operation. `CloseAsync` raises
-`Closed` before it nulls the client, closes the socket and disposes it. `Dispose` cancels the poll
+`ConnectAsync` calls made while a connect is pending share that operation. A failed connect closes
+and disposes its local Nakama client before releasing the pending operation, so `IsConnected` stays
+false and a later retry can build a fresh client. Closing a connected client clears it before the
+socket is closed, so close-then-connect and a new login generation both reconnect cleanly.
+`CloseAsync` raises `Closed` before it nulls the client, closes the socket and disposes it. `Dispose` cancels the poll
 loop and starts a fire-and-forget close.
 
 ## Match to enter-world flow
@@ -75,25 +78,30 @@ rate limit runs last so a refused send never takes a token.
 
 | Key | Screen | Notes |
 |---|---|---|
-| `C` | `SocialChatViewModel` | zone chat for `zone.<game>.<map_id>`; needs `NetworkClient.CurrentMapId` and the `game` session variable |
+| `T` | `SocialChatViewModel` | zone chat for `zone.<game>.<map_id>`; needs `NetworkClient.CurrentMapId` and the `game` session variable |
 | `F` | `FriendsViewModel` | list, add, accept, remove, presence |
 | `G` | `GuildViewModel` | my guild, members, invite, leave |
 
 Pressing the key of the screen on top closes it. The driver refuses to open a screen, with a
 warning, when `SocialService.IsConnected` is false, and for chat also when no map is current or the
-`game` variable is missing. It ignores keys while a navigation is running (`IScreenNavigator` busy).
-The screens go through the shared `ScreenNavigator` that `EconomySceneDriver` owns.
+`game` variable is missing. It ignores keys while a navigation is running (`IScreenNavigator` busy)
+or while a UI Toolkit `TextField` in the active screen has keyboard focus, so typed `t`, `f` and
+`g` characters do not open or close screens. The screens go through the shared `ScreenNavigator`
+that `EconomySceneDriver` owns. Closing chat leaves its zone channel; leave failures are logged and
+swallowed during teardown.
 
 ## Tests
 
 EditMode assembly `NDC.Tests.Editor.Social` (`Assets/Tests/Editor/Social`):
 
 - `SharedChatFilterTests`: outcome mapping.
-- `SocialServiceTests`: construction does not connect; chat before connect and connect without a session throw.
+- `SocialServiceTests`: construction does not connect; chat before connect and connect without a
+  session throw; new-generation, failed-connect retry and close-then-connect reconnects are covered.
 - `MatchEnterWorldBridgeTests`: match to connector call with the content id and party id, one connect at a time,
   no forward after `Closed`, a throwing connector is logged, `Dispose` unsubscribes.
 - `SocialChatViewModelTests`, `FriendsViewModelTests`, `GuildViewModelTests`: ViewModel behaviour
-  against fake services, including error display and unsubscribe on close.
+  against fake services, including error display, zone-channel leave and unsubscribe on close.
+- `ContainerResolutionTests`: root social registrations and the shortcut text-focus gate.
 
 ## Limitations
 

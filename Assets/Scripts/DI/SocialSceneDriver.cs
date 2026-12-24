@@ -12,6 +12,8 @@ namespace Scripts.DI
     using Scripts.UI.Social;
     using UnityEngine;
     using UnityEngine.InputSystem;
+    using UnityEngine.UIElements;
+    using VContainer;
     using VContainer.Unity;
 
     /// <summary>Opens social screens from keyboard input while the player is in the main scene.</summary>
@@ -22,28 +24,43 @@ namespace Scripts.DI
         private readonly SocialService social;
         private readonly NakamaSessionService session;
         private readonly ScreenNavigator navigator;
+        private readonly Func<bool> textFieldFocused;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private bool busy;
         private bool disposed;
 
-        /// <summary>Creates the input driver.</summary>
+        /// <summary>Creates the input driver using the active navigator's UI Toolkit focus.</summary>
+        [Inject]
         public SocialSceneDriver(NetworkClient client, SocialService social, NakamaSessionService session, ScreenNavigator navigator)
+            : this(client, social, session, navigator, null)
+        {
+        }
+
+        /// <summary>Creates the input driver with a focus seam for EditMode tests.</summary>
+        public SocialSceneDriver(
+            NetworkClient client,
+            SocialService social,
+            NakamaSessionService session,
+            ScreenNavigator navigator,
+            Func<bool> textFieldFocused)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             this.social = social ?? throw new ArgumentNullException(nameof(social));
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             this.navigator = navigator ?? throw new ArgumentNullException(nameof(navigator));
+            this.textFieldFocused = textFieldFocused ?? (() => IsTextFieldFocused(this.navigator.Top?.View?.Root));
         }
 
-        /// <summary>Handles C, F, and G keyboard shortcuts.</summary>
+        /// <summary>Handles T, F, and G keyboard shortcuts when a text field is not focused.</summary>
         public void Tick()
         {
-            if (this.disposed || this.busy || this.navigator.IsBusy || Keyboard.current == null)
+            if (this.disposed || this.busy || this.navigator.IsBusy ||
+                ShouldIgnoreShortcuts(this.textFieldFocused) || Keyboard.current == null)
             {
                 return;
             }
 
-            if (Keyboard.current.cKey.wasPressedThisFrame)
+            if (Keyboard.current.tKey.wasPressedThisFrame)
             {
                 this.OpenChatAsync().Forget();
             }
@@ -55,6 +72,22 @@ namespace Scripts.DI
             {
                 this.OpenSimpleAsync<GuildViewModel>().Forget();
             }
+        }
+
+        /// <summary>Applies the text-focus gate used by <see cref="Tick"/>.</summary>
+        public static bool ShouldIgnoreShortcuts(Func<bool> focusProbe)
+        {
+            return focusProbe != null && focusProbe();
+        }
+
+        /// <summary>Returns true when the given screen root contains the focused UI Toolkit text field.</summary>
+        public static bool IsTextFieldFocused(VisualElement root)
+        {
+            // A TextField delegates focus to its inner text input, so the focused element is
+            // usually a child of the field rather than the field itself.
+            var focused = root?.panel?.focusController?.focusedElement as VisualElement;
+            var field = focused as TextField ?? focused?.GetFirstAncestorOfType<TextField>();
+            return field != null && root.Contains(field);
         }
 
         /// <summary>Cancels work started by this driver.</summary>
@@ -91,8 +124,8 @@ namespace Scripts.DI
                 return;
             }
 
-            var gameId = this.session.Session?.Variables != null &&
-                this.session.Session.Variables.TryGetValue("game", out var value) ? value : null;
+            var gameId = this.session.Session?.Vars != null &&
+                this.session.Session.Vars.TryGetValue("game", out var value) ? value : null;
             if (string.IsNullOrWhiteSpace(gameId))
             {
                 Debug.LogWarning("[Social] Cannot open zone chat without a session game id.");
