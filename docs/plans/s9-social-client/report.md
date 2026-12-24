@@ -54,7 +54,7 @@ Fixed: S01 `logs_clean` (the ADR-33 `game` session variable fallback, 4594434)
 
 ## S01 player boot smoke
 Command: `testlab.py --config <integration>/testlab.config.json --stack-mode external --stack-forward gateway,nakama --stack-port REDIS_PORT=7399 run S01 --build-server`.
-- The players ran on this PC. The scratch stack ran on the shared AWS VM from the scratch clone `/home/ubuntu/rpg-mmo-server-s01`, a plain local clone detached at server 763e2c15 with `.env` from `.env.example`.
+- The players ran on this PC. The scratch stack ran on the shared AWS VM from the scratch clone `rpg-mmo-server-s01` (in the VM user home), a plain local clone detached at server 763e2c15 with `.env` from `.env.example`.
 - One temp SG rule was opened for udp 9300 on the operator /32 and revoked by id after each attempt.
 
 | Attempt | Run | Candidate | Result | Cause |
