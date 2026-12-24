@@ -70,15 +70,63 @@ namespace Tests.Editor.Social
         }
 
         [Test]
-        public void ConnectWithoutGameVariableThrows()
+        public void ConnectWithoutGameVariableUsesDefaultGame()
         {
             using (var session = AuthenticatedSession())
             {
                 session.Session.Vars.Remove("game");
-                using (var service = new SocialService(session, new SharedChatFilter(), new FakeFactory()))
+                var factory = new FakeFactory();
+                using (var service = new SocialService(session, new SharedChatFilter(), factory))
                 {
-                    Assert.ThrowsAsync<InvalidOperationException>(async () => await service.ConnectAsync());
+                    Assert.DoesNotThrowAsync(async () => await service.ConnectAsync());
+                    Assert.IsTrue(service.IsConnected);
+                    Assert.AreEqual(SocialService.DefaultGameId, factory.LastGame);
                 }
+            }
+        }
+
+        [Test]
+        public void ConnectWithEmptyGameVariableUsesDefaultGame()
+        {
+            using (var session = AuthenticatedSession())
+            {
+                session.Session.Vars["game"] = string.Empty;
+                var factory = new FakeFactory();
+                using (var service = new SocialService(session, new SharedChatFilter(), factory))
+                {
+                    Assert.DoesNotThrowAsync(async () => await service.ConnectAsync());
+                    Assert.IsTrue(service.IsConnected);
+                    Assert.AreEqual(SocialService.DefaultGameId, factory.LastGame);
+                }
+            }
+        }
+
+        [Test]
+        public void ConnectWithGameVariableUsesIt()
+        {
+            using (var session = AuthenticatedSession())
+            {
+                var factory = new FakeFactory();
+                using (var service = new SocialService(session, new SharedChatFilter(), factory))
+                {
+                    Assert.DoesNotThrowAsync(async () => await service.ConnectAsync());
+                    Assert.AreEqual("game-1", factory.LastGame);
+                }
+            }
+        }
+
+        [Test]
+        public void ResolveGameIdFallsBackToDefault()
+        {
+            Assert.AreEqual(SocialService.DefaultGameId, SocialService.ResolveGameId(null));
+            using (var session = AuthenticatedSession())
+            {
+                session.Session.Vars.Remove("game");
+                Assert.AreEqual(SocialService.DefaultGameId, SocialService.ResolveGameId(session.Session));
+                session.Session.Vars["game"] = "  ";
+                Assert.AreEqual(SocialService.DefaultGameId, SocialService.ResolveGameId(session.Session));
+                session.Session.Vars["game"] = "game-1";
+                Assert.AreEqual("game-1", SocialService.ResolveGameId(session.Session));
             }
         }
 
@@ -217,6 +265,7 @@ namespace Tests.Editor.Social
         {
             public int CreateCalls { get; private set; }
             public Exception Failure { get; set; }
+            public string LastGame { get; private set; }
 
             public UniTask<ISocialClient> CreateAndConnectAsync(
                 NakamaSessionService session,
@@ -227,6 +276,7 @@ namespace Tests.Editor.Social
                 CancellationToken cancellationToken)
             {
                 this.CreateCalls++;
+                this.LastGame = game;
                 if (this.Failure != null)
                 {
                     return UniTask.FromException<ISocialClient>(this.Failure);

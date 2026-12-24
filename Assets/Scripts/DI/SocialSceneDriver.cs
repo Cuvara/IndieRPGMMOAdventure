@@ -124,14 +124,7 @@ namespace Scripts.DI
                 return;
             }
 
-            var gameId = this.session.Session?.Vars != null &&
-                this.session.Session.Vars.TryGetValue("game", out var value) ? value : null;
-            if (string.IsNullOrWhiteSpace(gameId))
-            {
-                Debug.LogWarning("[Social] Cannot open zone chat without a session game id.");
-                return;
-            }
-
+            var gameId = SocialService.ResolveGameId(this.session.Session);
             await this.OpenAsync<SocialChatViewModel, SocialChatModel>(new SocialChatModel(gameId, mapId));
         }
 

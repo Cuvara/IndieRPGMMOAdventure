@@ -27,6 +27,22 @@ namespace Scripts.Nakama.Social
         bool _connecting;
         int _loginGeneration = -1;
 
+        /// <summary>
+        /// Game id the backend assumes when a session carries no non-empty <c>game</c> variable
+        /// (ADR-33, <c>DefaultGameID</c>). The client sends no game variable at authenticate today.
+        /// </summary>
+        public const string DefaultGameId = "cuvara";
+
+        /// <summary>Returns the session's non-empty <c>game</c> variable, or <see cref="DefaultGameId"/> (ADR-33).</summary>
+        public static string ResolveGameId(ISession session)
+        {
+            return session?.Vars != null &&
+                   session.Vars.TryGetValue("game", out var game) &&
+                   !string.IsNullOrWhiteSpace(game)
+                ? game
+                : DefaultGameId;
+        }
+
         /// <inheritdoc />
         public event Action Connected;
 
@@ -159,13 +175,7 @@ namespace Scripts.Nakama.Social
                 }
 
                 var session = _session.Session;
-                if (session.Vars == null ||
-                    !session.Vars.TryGetValue("game", out var game) ||
-                    string.IsNullOrEmpty(game))
-                {
-                    throw new InvalidOperationException(
-                        "Nakama session is missing required 'game' variable (ADR-33).");
-                }
+                var game = ResolveGameId(session);
 
                 var client = await _factory.CreateAndConnectAsync(
                     _session, RefreshSessionAsync, game, session.UserId, _filter, cancellationToken);

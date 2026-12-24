@@ -32,9 +32,10 @@ and `SocialSceneDriver` in `NDC.Scripts.DI`. The UI talks only to `IChatService`
    generation then reconnects social with a fresh client. A failed restore is retried with the
    normal backoff.
 3. Valid session and no client, or `LoginGeneration` changed (sign-out, refresh, then login): connect.
-4. Connect requires the `game` session variable (ADR-33); without it connect throws
-   `InvalidOperationException`. The loop logs the exception and backs off 5 s (placeholder, no
-   reconnect policy yet).
+4. Connect reads the `game` session variable. The client sends none at authenticate, and ADR-33
+   reads a missing or empty variable as the default game id, so `SocialService.ResolveGameId`
+   falls back to `SocialService.DefaultGameId` (`cuvara`). A connect failure is logged and the
+   loop backs off 5 s (placeholder, no reconnect policy yet).
 5. Connect builds a `NakamaSocialClient` with `NakamaSocial.Create`, passing a
    `ChatSendGuard` over the registered `IChatFilter`, connects the socket, records the login
    generation and raises `Connected`.
@@ -89,8 +90,9 @@ rate limit runs last so a refused send never takes a token.
 | `G` | `GuildViewModel` | my guild, members, invite, leave |
 
 Pressing the key of the screen on top closes it. The driver refuses to open a screen, with a
-warning, when `SocialService.IsConnected` is false, and for chat also when no map is current or the
-`game` variable is missing. It ignores keys while a navigation is running (`IScreenNavigator` busy)
+warning, when `SocialService.IsConnected` is false, and for chat also when no map is current. The
+chat game id comes from `SocialService.ResolveGameId`, so a missing `game` variable reads as the
+default game. It ignores keys while a navigation is running (`IScreenNavigator` busy)
 or while a UI Toolkit `TextField` in the active screen has keyboard focus, so typed `t`, `f` and
 `g` characters do not open or close screens. The screens go through the shared `ScreenNavigator`
 that `EconomySceneDriver` owns. Closing chat leaves its zone channel; leave failures are logged and
