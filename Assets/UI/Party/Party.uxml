@@ -1,0 +1,35 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Party.uss" />
+    <ui:VisualElement class="party-screen">
+        <ui:VisualElement class="party-panel">
+            <ui:VisualElement class="party-header">
+                <ui:Label text="Party" class="party-title" />
+                <ui:Label name="count" class="party-count" />
+                <ui:Button name="refresh" text="Refresh" class="party-button party-button--small" />
+                <ui:Button name="close" text="Close" class="party-button party-button--small" />
+            </ui:VisualElement>
+            <ui:VisualElement name="party" class="party-section">
+                <ui:VisualElement class="party-id-row">
+                    <ui:Label text="Party ID" class="party-id-caption" />
+                    <ui:Label name="party-id" class="party-id" />
+                </ui:VisualElement>
+                <ui:ListView name="members" class="party-members" />
+                <ui:VisualElement class="party-actions">
+                    <ui:Button name="leave" text="Leave party" class="party-button party-button--danger" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="no-party" class="party-section">
+                <ui:Label name="empty" class="party-empty" />
+                <ui:VisualElement class="party-actions">
+                    <ui:Button name="create" text="Create party" class="party-button party-button--primary" />
+                </ui:VisualElement>
+                <ui:VisualElement class="party-join-row">
+                    <ui:TextField name="join-id" label="Party ID" class="party-join-field" />
+                    <ui:Button name="join" text="Join" class="party-button party-button--join" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="busy" text="Please wait..." class="party-busy" />
+            <ui:Label name="error" class="party-error" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

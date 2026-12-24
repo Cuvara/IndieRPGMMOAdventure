@@ -75,6 +75,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 46fcdee191d247a6af05c46e2f922435
+    m_Address: Party
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: e956aa74ae2a451d8ed529be98207817
     m_Address: Social/SocialChat
     m_ReadOnly: 0
