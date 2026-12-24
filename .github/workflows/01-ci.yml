@@ -19,11 +19,25 @@
 #
 # Automatic on push and pull request. There is nothing here for a human to fill
 # in: everything resolves per branch from the repository variables.
+#
+# Proving the tests on a topic branch: push/pull_request only fire for
+# develop, staging and release-*, so a topic branch without a PR has no run.
+# Dispatch it by hand:
+#
+#   gh workflow run 01-ci.yml --ref <branch>
+#
+# Reading the result: the real EditMode/PlayMode counts are in the run of
+# "CI / Validate & Test" (job "CI / Unity Tests / All"). The ~2 s check with
+# the same name on a PR that touches only docs/markdown is NOT this workflow:
+# it comes from 01-ci-docs.yml, a shim that reports the same required context
+# names as echo no-ops. On a mixed PR both workflows post the same context.
 # ────────────────────────────────────────────────────────────────────────────
 
 name: CI / Validate & Test
 
 on:
+  workflow_dispatch:
+
   push:
     branches: [develop, staging, 'release-*']
     paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore']
@@ -44,6 +58,10 @@ jobs:
     with:
       project-path: '.'
       toolkit-ref: 'v7'
+      # unity-pipeline.yml defaults this to 'production'. The toolkit reads it
+      # only for workflow_dispatch (flow-type 'manual', no GitHub deployment
+      # environment), so push and pull_request behaviour is unchanged.
+      environment: 'development'
       platform: 'None'
       run-tests: true
       build-addressables: false
