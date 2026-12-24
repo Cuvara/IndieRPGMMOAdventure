@@ -168,11 +168,11 @@
       "url": "https://package.openupm.com"
     },
     "com.rpgmmo.shared-gamelogic": {
-      "version": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.13.0",
+      "version": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "349d896f714d15b15e84ecff7d7fa6bd0554cc97"
+      "hash": "763e2c1570eaf72fa09b071926dd7a23c5882339"
     },
     "com.unity.addressables": {
       "version": "2.11.2",

@@ -3,7 +3,7 @@
 How the client wires the Netcode social Nakama adapter (chat, friends, guild, matchmaking)
 into its VContainer scopes, and how a found match enters the world. Sources: `com.cuvara.netcode`
 v0.56.0 (`Cuvara.Netcode.Social`, `Cuvara.Netcode.Social.Nakama`), `com.cuvara.uitoolkit` v0.12.0
-(MVVM screens) and Shared.GameLogic sgl-v0.13.0 (`ChatHooks.Filter`).
+(MVVM screens) and Shared.GameLogic sgl-v0.14.0 (`ChatHooks.Filter`).
 
 ## What is registered where
 
