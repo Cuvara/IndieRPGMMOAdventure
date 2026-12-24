@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets
+  `NetworkSettings.EngineContract` to `Shared.GameLogic.SglIdentity.EngineContract` next to `SglId`, so the
+  `enter_world` request carries it and the gateway can refuse a server that does not serve it
+  (`engine_contract_mismatch`). It is read from the pinned package, never configured. EditMode test:
+  `ContainerResolutionTests.NetworkSettings_AdvertiseTheEngineContractTheClientWasCompiledWith`.
+
 - **`cloud-test` profile pins the stack's SGL id.** `BuildConfig/cloud-test.json` sets `backend.expectedSglId`
   to `sgl1-sha256:76940bea4dde2f61688823d5b1fa0333d298b3364f786f425eb87de757f896b5` (Shared.GameLogic
   sgl-v0.10.0, which the cloud test VM now runs), so a cloud-test build fails early when the client pin
@@ -153,6 +159,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.netcode` v0.53.0 -> v0.54.0**, DOTS Sample recopied from the tag (`.sample-source` updated; no sample
+  file differed from v0.53.0). Manifest and lock both move; the lock is what resolves. v0.54.0 adds the gateway
+  SGL/engine-contract check (`NetworkSettings.EngineContract`, `NetworkException.Refusal`, `IsEngineContractMismatch`,
+  `KickReasons.EngineContractMismatch`) and the typed command API (ADR-36), which is additive.
+- **`com.rpgmmo.shared-gamelogic` sgl-v0.10.0 -> sgl-v0.11.0**. Manifest and lock both move; the lock is what resolves.
+  sgl-v0.11.0 adds `SglIdentity.EngineContract` (`MAJOR.MINOR`), which the client now sends at join.
+- **`SessionFailureMapper` words both build-compatibility refusals.** `engine_contract_mismatch` (raised by the
+  gateway at `enter_world`) and `sgl_version_mismatch` (now also raised by the gateway, not only the game server)
+  show the same short text, "Your game version is out of date. Please update your client.", with no Retry. The
+  error log line names both builds: `[DOTSNet] SGL version mismatch: client=<id> server=<id>` or
+  `[DOTSNet] Engine contract mismatch: client=<MAJOR.MINOR> server=<MAJOR.MINOR> (client SGL id <id>)`; a missing
+  value reads `(none)`. New `FindBuildMismatch` and `FormatMismatch`; `FindSglMismatch`, `LogSglMismatch` and
+  `FormatSglMismatch` keep their names, and `LogSglMismatch` now also logs the engine contract line. EditMode tests:
+  `SessionFailureMapperTests`.
 - **`com.cuvara.uitoolkit` v0.10.0 → v0.12.0**. Manifest and lock both move; the lock is what resolves.
   0.11.0 only added samples and docs; 0.12.0 makes MVVM the primary screen pattern
   (`BaseScreenViewModel`, `BaseBindableView`, `ViewBindings`, `UICommand`, `BindableList`) and marks the MVP

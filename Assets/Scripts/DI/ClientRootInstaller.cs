@@ -56,6 +56,10 @@ namespace Scripts.DI
                 // prediction drift. It is read here, never configured: a flag or an environment
                 // variable for it would let a client claim a version it was not built with.
                 SglId = global::Shared.GameLogic.SglIdentity.Id,
+                // The engine contract (MAJOR.MINOR) of that same package, sent in enter_world so the
+                // gateway refuses a server that does not serve it (engine_contract_mismatch). Read
+                // from the pinned package, never configured, for the same reason as SglId.
+                EngineContract = global::Shared.GameLogic.SglIdentity.EngineContract,
             };
 
             // Realtime gameplay is KCP/UDP only. The transport factory is passed explicitly so the

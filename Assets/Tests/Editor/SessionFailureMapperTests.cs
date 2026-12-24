@@ -28,6 +28,27 @@ namespace Tests.Editor
             ClientId,
             ServerId);
 
+        private const string ClientContract = "0.2";
+        private const string ServerContract = "0.1";
+
+        // The gateway's enter_world refusal (Netcode v0.54.0): both contracts and the client SGL id.
+        private static NetworkException EngineMismatch() => new NetworkException(
+            "gateway refused the join: client engine contract " + ClientContract + ", server " + ServerContract,
+            KickReasons.EngineContractMismatch,
+            ClientId,
+            string.Empty,
+            ClientContract,
+            ServerContract);
+
+        // The gateway's enter_world SGL refusal: same error string, plus the contracts.
+        private static NetworkException GatewaySglMismatch() => new NetworkException(
+            "gateway refused the join: client " + ClientId + ", server " + ServerId + "; update the client",
+            KickReasons.SglVersionMismatch,
+            ClientId,
+            ServerId,
+            ClientContract,
+            ServerContract);
+
         private static SessionRecovery Recovery() =>
             new SessionRecovery(_ => Task.FromResult(new MainSessionFlow()), SessionFailureMapper.Describe);
 
@@ -165,6 +186,96 @@ namespace Tests.Editor
             SessionFailureMapper.LogSglMismatch(noEcho, lines.Add);
 
             Assert.That(lines[0], Does.Contain("server=(none)"));
+        }
+
+        [Test]
+        public void EngineContractMismatch_MapsToTheUpdateMessage_WithoutRetry()
+        {
+            var failure = SessionFailureMapper.Describe(EngineMismatch());
+
+            Assert.That(failure.Message, Is.EqualTo(ExpectedMessage));
+            Assert.That(failure.CanRetry, Is.False);
+        }
+
+        [Test]
+        public void EngineContractMismatch_WrappedByAnExhaustedReconnect_StillMapsToTheUpdateMessage()
+        {
+            var exhausted = new ReconnectExhaustedException(
+                "reconnect refused permanently after 1 attempt(s)", 1, TimeSpan.FromSeconds(1), EngineMismatch());
+
+            var failure = SessionFailureMapper.Describe(exhausted);
+
+            Assert.That(failure.Message, Is.EqualTo(ExpectedMessage));
+            Assert.That(failure.CanRetry, Is.False);
+        }
+
+        [Test]
+        public void GatewaySglVersionMismatch_MapsToTheUpdateMessage_WithoutRetry()
+        {
+            var failure = SessionFailureMapper.Describe(GatewaySglMismatch());
+
+            Assert.That(failure.Message, Is.EqualTo(ExpectedMessage));
+            Assert.That(failure.CanRetry, Is.False);
+        }
+
+        [Test]
+        public void FindSglMismatch_DoesNotTakeAnEngineContractRefusalForAnSglOne()
+        {
+            Assert.That(SessionFailureMapper.FindSglMismatch(EngineMismatch()), Is.Null);
+            Assert.That(SessionFailureMapper.FindBuildMismatch(EngineMismatch()), Is.Not.Null);
+            Assert.That(SessionFailureMapper.FindBuildMismatch(GatewaySglMismatch()), Is.Not.Null);
+        }
+
+        [Test]
+        public void Recovery_Failed_WithAnEngineContractMismatch_ShowsTheUpdateMessage_AndOffersNoRetry()
+        {
+            var recovery = Recovery();
+
+            recovery.Failed(EngineMismatch());
+
+            Assert.That(recovery.Status.Kind, Is.EqualTo(SessionStatusKind.Ended));
+            Assert.That(recovery.Status.Cause, Is.EqualTo(ExpectedMessage));
+            Assert.That(recovery.Status.CanRetry, Is.False);
+        }
+
+        [Test]
+        public void LogSglMismatch_ForAnEngineContractMismatch_WritesOneLine_NamingBothContracts()
+        {
+            var lines = new List<string>();
+
+            var logged = SessionFailureMapper.LogSglMismatch(EngineMismatch(), lines.Add);
+
+            Assert.That(logged, Is.True);
+            Assert.That(lines, Has.Count.EqualTo(1));
+            Assert.That(lines[0], Does.StartWith("[DOTSNet] Engine contract mismatch: "));
+            Assert.That(lines[0], Does.Contain("client=" + ClientContract));
+            Assert.That(lines[0], Does.Contain("server=" + ServerContract));
+            Assert.That(lines[0], Does.Contain(ClientId));
+        }
+
+        [Test]
+        public void LogSglMismatch_NamesAnEmptyServerEngineContract()
+        {
+            var lines = new List<string>();
+            var noEcho = new NetworkException(
+                "refused", KickReasons.EngineContractMismatch, ClientId, string.Empty, ClientContract, string.Empty);
+
+            SessionFailureMapper.LogSglMismatch(noEcho, lines.Add);
+
+            Assert.That(lines[0], Does.Contain("server=(none)"));
+        }
+
+        [Test]
+        public void LogSglMismatch_ForAGatewaySglMismatch_KeepsTheSglLine()
+        {
+            var lines = new List<string>();
+
+            SessionFailureMapper.LogSglMismatch(GatewaySglMismatch(), lines.Add);
+
+            Assert.That(lines, Has.Count.EqualTo(1));
+            Assert.That(lines[0], Does.StartWith("[DOTSNet] SGL version mismatch: "));
+            Assert.That(lines[0], Does.Contain("client=" + ClientId));
+            Assert.That(lines[0], Does.Contain("server=" + ServerId));
         }
 
         /// <summary>An endpoint whose connect step is refused with a given exception.</summary>

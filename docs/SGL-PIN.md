@@ -181,6 +181,18 @@ both ids, so support can see which build met which server:
 
 An id that is missing on a side reads `(none)`.
 
+**Gateway checks (Netcode v0.54.0 / sgl-v0.11.0).** The gateway compares the same ids at `enter_world`,
+before it hands out a game server address. `ClientRootInstaller` also sets `NetworkSettings.EngineContract` to
+`Shared.GameLogic.SglIdentity.EngineContract` (`MAJOR.MINOR`, read from the package, never configured), and the
+client sends it with `enter_world`. The gateway refuses with `sgl_version_mismatch` when the SGL ids differ, and
+with `engine_contract_mismatch` when the selected game server does not serve the client's contract (same MAJOR,
+server MINOR at least the client MINOR). Both reach the client as a `NetworkException` (`Refusal`), the player
+sees the same update message with no Retry, and the log line names both builds:
+
+```
+[DOTSNet] Engine contract mismatch: client=<MAJOR.MINOR> server=<MAJOR.MINOR> (client SGL id <id>); the player is told to update the client
+```
+
 ### 4.3 Stack side
 
 - Image label `io.cuvara.sgl.id`: the id the offline build verified. The labels `io.cuvara.sgl.tree-id`,
@@ -202,6 +214,7 @@ An id that is missing on a side reads `(none)`.
 | Server image build fails with `SGL_ID_STALE` | `SglIdentity.cs` was not regenerated after a `.cs` change | `python3 SglTools/sgl-identity.py --sgl-dir <package dir> --write`, commit, build again. |
 | Server image build fails with `SGL_ID_MISSING` | `SglIdentity.cs` is missing or declares no `Id` | Run the same regenerate command. |
 | Player sees "Your game version is out of date. Please update your client." | The server refused the join with `sgl_version_mismatch` | Read the log line `[DOTSNet] SGL version mismatch: client=<id> server=<id>`. Pin the client to the release that holds the server's id, rebuild, and ship it. |
+| Player sees the same message, and the log line says `Engine contract mismatch: client=<a> server=<b>` | The gateway found no game server that serves the client's engine contract | Ship a client built against a Shared.GameLogic whose `EngineContract` has the server's MAJOR and a MINOR not above the server's, or roll the fleet forward. |
 | The log line shows `client=(none)` | The client did not send `sgl_id` and the server runs `GAMESERVER_REQUIRE_SGL_ID=1` | Ship a client that sets `NetworkSettings.SglId`, or set the knob back to `0` while old clients exist. |
 | The same refusal, but the pin looks right | The stack runs another release than you think | Compare `/status` `sgl.id` of the server with the `sgl_id` of the release in the API. |
 | A mismatched client still joins | The server runs `GAMESERVER_SGL_MISMATCH=warn` | Check the knob in `/status` `sgl.sgl_mismatch`. Use `refuse` outside migrations. |
