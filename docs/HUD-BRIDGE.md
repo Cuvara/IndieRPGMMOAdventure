@@ -12,7 +12,7 @@ netcode mirrors                Assets/Scripts/UI/Hud/Ecs/            Assets/Scri
 NetworkEntity      ─┐
 NetworkEntityState ─┼─► HudStateSystem ─► HudState ─► HudBridgeSystem ─► HudSnapshot
 LocalTransform     ─┘   (SimulationGroup)  (singleton)  (PresentationGroup)     │
-                                                                     HudPresenter (sink)
+                                                                         HudSink (sink)
                                                                                 │
                                                               HudViewModel (BindableViewModel)
                                                                                 │  runtime data binding
@@ -20,8 +20,8 @@ LocalTransform     ─┘   (SimulationGroup)  (singleton)  (PresentationGroup) 
 ```
 
 Every arrow is one-way and each layer knows only the one below it. ECS code never touches a
-`VisualElement` (the contract in `docs/UI-ARCHITECTURE.md`); the binding is a View-internal
-detail per the uitoolkit package's `HYBRID-DATA-BINDING.md`, and the whole shape is the
+`VisualElement` (the contract in `docs/UI-ARCHITECTURE.md`); the View binds the ViewModel
+with the uitoolkit package's MVVM bindings (`Documentation~/MVVM.md`, 0.12), and the whole shape is the
 package's `Samples~/EcsHud` productionized against the real netcode world.
 
 ## What is actually bridged
@@ -36,7 +36,7 @@ package's `Samples~/EcsHud` productionized against the real netcode world.
 
 Nothing speculative: every field has a writer today (`NetworkViewCommandSystem` puts all three
 components on every mirror it spawns). Connection state is deliberately **absent** — it lives on
-the managed `NetworkClient`, not in ECS, so it belongs to a presenter subscribing to client
+the managed `NetworkClient`, not in ECS, so it belongs to a ViewModel subscribing to client
 events, not to this bridge; adding it here would mean polling managed state per frame.
 
 Hp reads `NetworkEntityState`, never `Cuvara.DOTS.Simulation.Health` — `Health` means "destroy
@@ -54,7 +54,7 @@ pure converter the package wants (`HudBridgeSystem` is a `Convert` override and 
 **The change contract, end to end.** The bridge's chunk change filter reports any write, equal
 or not — so `HudStateSystem` compares before it writes (`HudState : IEquatable`), and quantizes
 position to the 0.1 the HUD can display. A frame in which nothing shown changed therefore costs
-one query walk in the aggregator and *zero* work in the bridge, presenter, ViewModel, and
+one query walk in the aggregator and *zero* work in the bridge, sink, ViewModel, and
 binding system. There is no per-frame UI work anywhere in this path.
 
 ## Lifecycle
@@ -65,16 +65,16 @@ in spirit) composes everything:
 1. `Update` polls only until `World.DefaultGameObjectInjectionWorld` exists (same lazy pattern
    as `DotsWorldBridge`), then installs once and sets `enabled = false` — no per-frame cost after.
 2. Install: `HudView` from the serialized `VisualTreeAsset` into the `UIDocument`;
-   `HudPresenter(view, new HudViewModel())`; `HudEcsBootstrap.Install(world)` puts
+   `view.Bind(viewModel)` and `new HudSink(viewModel)` on one `HudViewModel`; `HudEcsBootstrap.Install(world)` puts
    `HudStateSystem` into `SimulationSystemGroup` and `HudBridgeSystem` into
    `PresentationSystemGroup` (both `[DisableAutoCreation]` — explicit install, same world
    `DotsWorldBridge` uses, and tests install into a throwaway one); then
-   `EcsSinkRegistration.Bind(bridge, presenter)` — registering is what enables the bridge and
+   `EcsSinkRegistration.Bind(bridge, sink)` — registering is what enables the bridge and
    arms its one-shot catch-up push.
 3. Teardown (`OnDestroy`), in reverse: **sink first** (a registered sink keeps
-   Presenter → ViewModel → visual tree alive — the standard silent UI leak), then
+   sink → ViewModel → visual tree alive — the standard silent UI leak), then
    `HudEcsBootstrap.Uninstall` (destroys both systems; `HudStateSystem.OnDestroy` takes its
-   singleton with it, so a reinstall catches up from fresh data, not stale), then the view.
+   singleton with it, so a reinstall catches up from fresh data, not stale), then the view (`DestroySelf` also unbinds it).
    Unlike the dots view systems, these are destroyed on scene teardown: they exist only for
    the HUD and the default world outlives the scene.
 
@@ -86,9 +86,9 @@ renders a frame behind the world, with no explicit ordering attributes against p
 
 The project registers no `ScreenManager`/screen flow anywhere (`GameLifetimeScope` wires
 networking, Nakama, dots — no uitoolkit registration), so there is no screen host to enroll a
-HUD presenter into. `HudWorldBridge` is therefore a lightweight `UIDocument` host, and it is
+HUD ViewModel into. `HudWorldBridge` is therefore a lightweight `UIDocument` host, and it is
 not VContainer-injected because it has no managed dependency to inject. When the screen flow
-stands up, the Presenter + `EcsSinkRegistration` move into a screen's child scope (the
+stands up, the ViewModel, sink + `EcsSinkRegistration` move into a screen's child scope (the
 registration snippet is in `EcsSinkRegistration`'s remarks) and this component reduces to the
 `UIDocument`. Nothing about the data path changes.
 
@@ -96,7 +96,7 @@ registration snippet is in `EcsSinkRegistration`'s remarks) and this component r
 `Assets/UI/Screens/<Name>/`. That tree does not exist yet, and the project's one UI assembly
 (`NDC.Scripts.UI`) roots at `Assets/Scripts/UI/` — so the HUD lives at
 `Assets/Scripts/UI/Hud/` (the per-screen file split is the contract's exactly: uxml, uss,
-`IHudView`, `HudView`, `HudViewModel`). If/when screens move to `Assets/UI/`, the HUD moves
+`HudView`, `HudViewModel`). If/when screens move to `Assets/UI/`, the HUD moves
 with them. A `.uxml-namespace` file pins the codegen namespace to `Scripts.UI.Hud` (folder
 convention) rather than the asmdef root `Scripts.UI`.
 
@@ -104,8 +104,8 @@ convention) rather than the asmdef root `Scripts.UI`.
 
 | Assembly | Where | Gated by | References |
 |---|---|---|---|
-| `NDC.Scripts.UI` (existing) | `Assets/Scripts/UI/Hud/*` — ViewModel, view interface, View, UXML/USS, generated bindings | nothing — compiles with no ECS installed | `Cuvara.UIToolkit`, UniTask |
-| `NDC.Scripts.UI.Hud.Ecs` (new) | `Assets/Scripts/UI/Hud/Ecs/` — state, systems, snapshot, presenter, bootstrap, host | `CUVARA_DOTS` + `CUVARA_NETCODE` (≥0.19.0) + `CUVARA_UITOOLKIT_ENTITIES` (com.unity.entities), each from its own `versionDefines` | both packages' assemblies + Entities |
+| `NDC.Scripts.UI` (existing) | `Assets/Scripts/UI/Hud/*` — ViewModel, View, UXML/USS, generated bindings | nothing — compiles with no ECS installed | `Cuvara.UIToolkit`, UniTask |
+| `NDC.Scripts.UI.Hud.Ecs` (new) | `Assets/Scripts/UI/Hud/Ecs/` — state, systems, snapshot, sink, bootstrap, host | `CUVARA_DOTS` + `CUVARA_NETCODE` (≥0.19.0) + `CUVARA_UITOOLKIT_ENTITIES` (com.unity.entities), each from its own `versionDefines` | both packages' assemblies + Entities |
 
 Game assemblies reference both packages; neither package references the other — the one-way
 arrows `docs/UI-ARCHITECTURE.md` and the vendor split require. `HudStateSystem` spells the
@@ -118,13 +118,13 @@ layer (the constant's own doc names the wire as the source of truth for the stri
 `HudView.uxml` is enrolled: `Generated/HudView.uxml.g.cs` is committed (byte-exact to the
 generator — verified against the codegen algorithm), the Editor regenerates it on every save of
 the UXML, and the package's drift-check CLI covers `Assets/` in CI. A renamed element fails
-compilation in `HudView.Bind`/`AssignQueries`, not silently at runtime.
+compilation in `HudView.OnBind`/`AssignQueries`, not silently at runtime.
 
 ## Tests
 
 - `Assets/Tests/Editor` (EditMode): `HudViewModelTests` (notify-on-change, plain C#),
   `HudSnapshotTests` (the pure conversion: formatting, clamping, invariant culture,
-  placeholders), `HudPresenterTests` (sink translation against a spy view; identical push is
+  placeholders), `HudSinkTests` (sink translation onto the ViewModel; identical push is
   silent), `HudEcsLifecycleTests` (throwaway world: install/idempotence, aggregation from
   synthetic mirror entities, catch-up push, the quiet-frame-pushes-nothing guarantee, teardown
   leaves no system and no singleton).

@@ -1,13 +1,11 @@
 namespace Scripts.UI.Hud
 {
-    using System;
     using Cuvara.UIToolkit.View;
-    using Unity.Properties;
     using UnityEngine.UIElements;
 
     /// <summary>
-    /// The gameplay HUD view: wires the UXML to <see cref="HudViewModel"/> with runtime
-    /// data binding, once, in <see cref="Bind"/>. The ONLY layer that knows UI Toolkit exists.
+    /// The gameplay HUD view: binds the UXML to <see cref="HudViewModel"/> with runtime data
+    /// binding, once, in <see cref="OnBind"/>. The ONLY layer that knows UI Toolkit exists.
     /// </summary>
     /// <remarks>
     /// <para>The other half of this <c>partial</c> is <c>Generated/HudView.uxml.g.cs</c>:
@@ -17,17 +15,18 @@ namespace Scripts.UI.Hud
     /// (the generated file's existence is the enrollment), so saving it regenerates the
     /// bindings and CI's drift check keeps the pair honest.</para>
     ///
-    /// <para>There is no <c>Render</c> method: after <see cref="Bind"/>, a property write
-    /// on the ViewModel reaches the elements through the binding system, on notification,
-    /// with no call into this class. All bindings are <see cref="BindingMode.ToTarget"/> —
-    /// data flows toward the UI only; this HUD has no commands, and if it grows any they
-    /// go on <c>ScreenSubscriptions</c>, never into a binding.</para>
+    /// <para>MVVM (com.cuvara.uitoolkit 0.12, <c>Documentation~/MVVM.md</c>): the host calls
+    /// <see cref="BaseBindableView{TViewModel}.Bind"/> once; after that a property write on
+    /// the ViewModel reaches the elements through the binding system, on notification, with
+    /// no call into this class. All bindings are ToTarget — this HUD has no inputs and no
+    /// commands. <see cref="BaseBindableView{TViewModel}.Unbind"/> (also run by
+    /// <c>DestroySelf</c>) releases every binding.</para>
     ///
     /// <para>The UI-type conversions live here, as converters on the bindings: the
     /// ViewModel exposes a plain 0..1 float and plain ints; <c>StyleLength</c> and the
     /// "Players N" label format never leak above the View.</para>
     /// </remarks>
-    public sealed partial class HudView : BaseUIToolkitView, IHudView
+    public sealed partial class HudView : BaseBindableView<HudViewModel>
     {
         public HudView(VisualTreeAsset visualTreeAsset) : base(visualTreeAsset)
         {
@@ -35,35 +34,16 @@ namespace Scripts.UI.Hud
             this.AssignQueries(this.Root);
         }
 
-        public void Bind(HudViewModel viewModel)
+        protected override void OnBind(HudViewModel viewModel, ViewBindings bindings)
         {
-            if (viewModel == null) throw new ArgumentNullException(nameof(viewModel));
-
-            this.Root.dataSource = viewModel;
-
-            this.HudHealthCaption.SetBinding(nameof(Label.text), ToTarget(nameof(HudViewModel.HealthCaption)));
-            this.HudPosition.SetBinding(nameof(Label.text), ToTarget(nameof(HudViewModel.PositionCaption)));
-
-            var fillBinding = ToTarget(nameof(HudViewModel.HealthFraction));
-            fillBinding.sourceToUiConverters.AddConverter((ref float fraction) => new StyleLength(Length.Percent(fraction * 100f)));
-            this.HudHealthFill.SetBinding("style.width", fillBinding);
-
-            var playersBinding = ToTarget(nameof(HudViewModel.PlayersVisible));
-            playersBinding.sourceToUiConverters.AddConverter((ref int count) => $"Players {count}");
-            this.HudPlayers.SetBinding(nameof(Label.text), playersBinding);
-
-            var entitiesBinding = ToTarget(nameof(HudViewModel.EntitiesVisible));
-            entitiesBinding.sourceToUiConverters.AddConverter((ref int count) => $"Entities {count}");
-            this.HudEntities.SetBinding(nameof(Label.text), entitiesBinding);
-        }
-
-        private static DataBinding ToTarget(string propertyName)
-        {
-            return new DataBinding
-            {
-                dataSourcePath = new PropertyPath(propertyName),
-                bindingMode = BindingMode.ToTarget,
-            };
+            bindings.Text(this.HudHealthCaption, nameof(HudViewModel.HealthCaption));
+            bindings.Text(this.HudPosition, nameof(HudViewModel.PositionCaption));
+            bindings.OneWay<float, StyleLength>(this.HudHealthFill, "style.width", nameof(HudViewModel.HealthFraction),
+                fraction => new StyleLength(Length.Percent(fraction * 100f)));
+            bindings.OneWay<int, string>(this.HudPlayers, nameof(Label.text), nameof(HudViewModel.PlayersVisible),
+                count => $"Players {count}");
+            bindings.OneWay<int, string>(this.HudEntities, nameof(Label.text), nameof(HudViewModel.EntitiesVisible),
+                count => $"Entities {count}");
         }
     }
 }

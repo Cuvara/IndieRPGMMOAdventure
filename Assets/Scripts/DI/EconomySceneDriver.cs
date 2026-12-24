@@ -69,9 +69,9 @@ namespace Scripts.DI
             this.navigating = true;
             try
             {
-                if (this.navigator.Top is ShopPresenter) await this.navigator.PopAsync();
+                if (this.navigator.Top is ShopViewModel) await this.navigator.PopAsync();
                 if (!this.disposed && vendor != null)
-                    await this.navigator.PushAsync<ShopPresenter, string>(vendor);
+                    await this.navigator.PushAsync<ShopViewModel, string>(vendor);
             }
             catch (Exception exception)
             {

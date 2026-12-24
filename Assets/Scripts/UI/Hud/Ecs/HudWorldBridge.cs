@@ -8,7 +8,7 @@ namespace Scripts.UI.Hud.Ecs
 
     /// <summary>
     /// The HUD's composition root: hosts the <see cref="UIDocument"/>, builds the
-    /// View → ViewModel → Presenter chain, installs the two HUD systems into the same
+    /// View → ViewModel ← sink chain (MVVM: the view binds the ViewModel, the sink writes it), installs the two HUD systems into the same
     /// world <c>DotsWorldBridge</c> uses, and joins the two lifetimes with an
     /// <see cref="EcsSinkRegistration{TComponent,TViewModel}"/>.
     /// </summary>
@@ -16,9 +16,9 @@ namespace Scripts.UI.Hud.Ecs
     /// <para><b>Why a UIDocument host and not a uitoolkit screen flow.</b> The project
     /// registers no <c>ScreenManager</c>/screen-flow anywhere — <c>GameLifetimeScope</c>
     /// wires networking, Nakama and dots only — so there is no screen host to enroll a
-    /// HUD presenter into. This component is the sample's <c>EcsHudBootstrap</c> shape,
+    /// HUD ViewModel into. This component is the sample's <c>EcsHudBootstrap</c> shape,
     /// productionized: when the project stands up the uitoolkit screen flow, the
-    /// Presenter/sink pair moves into a screen's child scope (see
+    /// ViewModel/sink pair moves into a screen's child scope (see
     /// <c>EcsSinkRegistration</c>'s remarks for the registration) and this component
     /// reduces to the UIDocument. Documented in <c>docs/HUD-BRIDGE.md</c>.</para>
     ///
@@ -32,7 +32,7 @@ namespace Scripts.UI.Hud.Ecs
     /// <c>World.DefaultGameObjectInjectionWorld</c> exists, then installs once and disables
     /// itself — after that this component costs nothing per frame; the data path is the
     /// change-driven bridge, never a poll. Teardown runs in reverse: sink unregistered
-    /// first (a sink left registered keeps Presenter → ViewModel → visual tree alive — the
+    /// first (a sink left registered keeps sink → ViewModel → visual tree alive — the
     /// standard silent UI leak), then the systems, then the view.</para>
     /// </remarks>
     [RequireComponent(typeof(UIDocument))]
@@ -83,13 +83,15 @@ namespace Scripts.UI.Hud.Ecs
             this.uiDocument.rootVisualElement.Add(this.view.Root);
             this.view.Show();
 
-            var presenter = new HudPresenter(this.view, new HudViewModel());
+            var viewModel = new HudViewModel();
+            this.view.Bind(viewModel);
+            var sink = new HudSink(viewModel);
             var bridge = HudEcsBootstrap.Install(this.world);
 
             // Registering is what enables the bridge — before this it is disabled and
             // costs the world nothing. It also arms the one-shot catch-up pass, so the
             // HUD shows the current state even if nothing changes for a while.
-            this.registration = EcsSinkRegistration.Bind(bridge, presenter);
+            this.registration = EcsSinkRegistration.Bind(bridge, sink);
         }
 
         private void OnDestroy()
