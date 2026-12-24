@@ -1,0 +1,23 @@
+{
+    "name": "NDC.Tests.Editor.Party",
+    "rootNamespace": "Tests.Editor.Party",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "NDC.Scripts.Nakama",
+        "NDC.Scripts.UI",
+        "Cuvara.UIToolkit",
+        "UniTask",
+        "Unity.Properties",
+        "VContainer"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "Nakama.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

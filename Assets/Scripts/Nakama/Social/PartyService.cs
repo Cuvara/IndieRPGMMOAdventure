@@ -37,6 +37,22 @@ namespace Scripts.Nakama.Social
             }
             return false;
         }
+
+        /// <summary>
+        /// Whether <paramref name="other"/> carries the same id, leader and members in the same
+        /// order. Member order is meaningful: the server transfers leadership to the
+        /// longest-standing member, which is the first one.
+        /// </summary>
+        public bool SameAs(PartyInfo other)
+        {
+            if (PartyId != other.PartyId || LeaderId != other.LeaderId) return false;
+            if (Members.Count != other.Members.Count) return false;
+            for (var i = 0; i < Members.Count; i++)
+            {
+                if (Members[i] != other.Members[i]) return false;
+            }
+            return true;
+        }
     }
 
     /// <summary>
@@ -45,7 +61,113 @@ namespace Scripts.Nakama.Social
     /// </summary>
     public sealed class PartyException : Exception
     {
-        public PartyException(string message, Exception inner = null) : base(message, inner) { }
+        public PartyException(string message, Exception inner = null) : this(message, -1, inner) { }
+
+        public PartyException(string message, int grpcStatusCode, Exception inner = null) : base(message, inner)
+        {
+            GrpcStatusCode = grpcStatusCode;
+        }
+
+        /// <summary>
+        /// The gRPC status code the server answered with (for example 9 FAILED_PRECONDITION for
+        /// "party is full", 10 ABORTED for contention that is worth retrying), or -1 when the
+        /// refusal was detected on the client, such as a reply that is not JSON.
+        /// </summary>
+        public int GrpcStatusCode { get; }
+    }
+
+    /// <summary>
+    /// The RPC seam <see cref="PartyService"/> calls through. Production uses
+    /// <see cref="NakamaPartyRpc"/>; tests supply a fake that records each call.
+    /// </summary>
+    /// <remarks>
+    /// The error contract every implementation must keep, because <see cref="PartyService"/>
+    /// passes exceptions through untouched:
+    /// <list type="bullet">
+    /// <item><see cref="PartyException"/> — the server answered and refused.</item>
+    /// <item><see cref="InvalidOperationException"/> — no session, or the call never got an
+    /// answer (transport failure, unreachable host).</item>
+    /// <item><see cref="OperationCanceledException"/> — the caller cancelled.</item>
+    /// </list>
+    /// </remarks>
+    public interface IPartyRpc
+    {
+        /// <summary>Calls <paramref name="rpcId"/> with a JSON <paramref name="payload"/> and returns the reply payload.</summary>
+        UniTask<string> CallAsync(string rpcId, string payload, CancellationToken ct);
+
+        /// <summary>The authenticated caller's Nakama user id, or null when not authenticated.</summary>
+        string UserId { get; }
+    }
+
+    /// <summary>
+    /// <see cref="IPartyRpc"/> over the current Nakama session of a <see cref="NakamaSessionService"/>.
+    /// </summary>
+    public sealed class NakamaPartyRpc : IPartyRpc
+    {
+        readonly NakamaSessionService _nakama;
+
+        public NakamaPartyRpc(NakamaSessionService nakama)
+        {
+            _nakama = nakama ?? throw new ArgumentNullException(nameof(nakama));
+        }
+
+        public string UserId => _nakama.Session?.UserId;
+
+        public async UniTask<string> CallAsync(string rpcId, string payload, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            ISession session = _nakama.Session;
+            if (session == null)
+            {
+                throw new InvalidOperationException(
+                    $"no Nakama session; authenticate before calling '{rpcId}'.");
+            }
+
+            IApiRpc result;
+            try
+            {
+                result = await _nakama.Client.RpcAsync(session, rpcId, payload, canceller: ct);
+            }
+            catch (OperationCanceledException)
+            {
+                // A cancel is a cancel, not a refusal by the server.
+                throw;
+            }
+            catch (ApiResponseException ex) when (IsServerAnswer(ex))
+            {
+                // The server answered and said no ("party is full", "already in a party", ...).
+                // Reported as a refusal so a caller does not retry a game rule as an outage.
+                throw new PartyException(
+                    $"Nakama RPC '{rpcId}' was refused: {ex.Message} " +
+                    $"(HTTP {ex.StatusCode}, gRPC {ex.GrpcStatusCode})",
+                    ex.GrpcStatusCode, ex);
+            }
+            catch (Exception ex)
+            {
+                // Deliberately NOT a PartyException: the server may never have seen this. A
+                // caller that cannot tell "the party is full" from "Nakama is unreachable"
+                // will either retry a refusal forever or report an outage as a game rule.
+                throw new InvalidOperationException(
+                    $"Nakama RPC '{rpcId}' failed. Verify the social module is registered on the " +
+                    $"Nakama server. Cause: {ex.Message}", ex);
+            }
+
+            return result?.Payload;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="ex"/> carries a 4xx reply, i.e. Nakama itself answered.
+        /// </summary>
+        /// <remarks>
+        /// Both Unity adapters (the stock one and <c>PinnedHttpAdapter</c>) raise
+        /// <see cref="ApiResponseException"/> for a network error too, built from the error
+        /// text alone, which leaves <see cref="ApiResponseException.StatusCode"/> at -1. A 5xx
+        /// is not counted as an answer either: a proxy in front of Nakama produces one without
+        /// Nakama having seen the call, and it is the retryable kind.
+        /// </remarks>
+        static bool IsServerAnswer(ApiResponseException ex) =>
+            ex.StatusCode >= 400 && ex.StatusCode < 500;
     }
 
     /// <summary>
@@ -72,6 +194,11 @@ namespace Scripts.Nakama.Social
     /// succeeds, so a client retrying after a timeout is not told it is already in a party
     /// about the party it just asked for.
     /// </para>
+    /// <para>
+    /// <b>One instance per process.</b> It is a container singleton, so a party created by the
+    /// session flow (<c>-cuvara-party-*</c> flags) is the <see cref="Current"/> party a screen
+    /// shows.
+    /// </para>
     /// </remarks>
     public sealed class PartyService
     {
@@ -82,30 +209,66 @@ namespace Scripts.Nakama.Social
         /// </summary>
         public const int MaxMembers = 4;
 
+        // The nakama-rpc contract: backend/nakama/social/party.go registers these names.
         const string CreateRpc = "party_create";
         const string JoinRpc = "party_join";
         const string LeaveRpc = "party_leave";
         const string GetRpc = "party_get";
 
-        readonly NakamaSessionService _nakama;
+        readonly IPartyRpc _rpc;
+        PartyInfo? _current;
 
+        /// <remarks>
+        /// <c>[Inject]</c> is load-bearing: with two public constructors VContainer takes the one
+        /// with the most parameters, and <see cref="IPartyRpc"/> is not registered.
+        /// </remarks>
+        [VContainer.Inject]
         public PartyService(NakamaSessionService nakama)
+            : this(new NakamaPartyRpc(nakama))
         {
-            _nakama = nakama ?? throw new ArgumentNullException(nameof(nakama));
         }
 
+        /// <param name="rpc">The RPC seam; tests pass a fake.</param>
+        public PartyService(IPartyRpc rpc)
+        {
+            _rpc = rpc ?? throw new ArgumentNullException(nameof(rpc));
+        }
+
+        /// <summary>
+        /// The party this client is in, as last reported by a call through this service, or
+        /// null when it is in none (or has not asked yet).
+        /// </summary>
+        /// <remarks>
+        /// A local view, not a subscription: another member joining or leaving shows here only
+        /// after the next <see cref="GetAsync"/> of this party.
+        /// </remarks>
+        public PartyInfo? Current => _current;
+
+        /// <summary>The authenticated caller's Nakama user id, or null when not authenticated.</summary>
+        public string UserId => _rpc.UserId;
+
+        /// <summary>Raised when <see cref="Current"/> changes value, and only then.</summary>
+        public event Action Changed;
+
         /// <summary>Creates a party with the caller as its leader and only member.</summary>
-        public UniTask<PartyInfo> CreateAsync(CancellationToken ct = default) =>
-            CallAsync(CreateRpc, "{}", ct);
+        public async UniTask<PartyInfo> CreateAsync(CancellationToken ct = default)
+        {
+            var info = await CallAsync(CreateRpc, "{}", ct);
+            SetCurrent(info);
+            return info;
+        }
 
         /// <summary>
         /// Joins <paramref name="partyId"/>. Fails if the party is full, gone, or if the
         /// caller is already in a different one.
         /// </summary>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="partyId"/> is empty. Thrown synchronously; nothing is sent.
+        /// </exception>
         public UniTask<PartyInfo> JoinAsync(string partyId, CancellationToken ct = default)
         {
             RequirePartyId(partyId);
-            return CallAsync(JoinRpc, Payload(partyId), ct);
+            return JoinCoreAsync(partyId, ct);
         }
 
         /// <summary>
@@ -120,16 +283,61 @@ namespace Scripts.Nakama.Social
         public async UniTask LeaveAsync(CancellationToken ct = default)
         {
             await RpcAsync(LeaveRpc, "{}", ct);
+            SetCurrent(null);
         }
 
-        /// <summary>Reads a party's leader and members.</summary>
+        /// <summary>
+        /// Reads a party's leader and members. Updates <see cref="Current"/> when it is the
+        /// current party, or when there is none and the caller is a member of this one.
+        /// </summary>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="partyId"/> is empty. Thrown synchronously; nothing is sent.
+        /// </exception>
         public UniTask<PartyInfo> GetAsync(string partyId, CancellationToken ct = default)
         {
             RequirePartyId(partyId);
-            return CallAsync(GetRpc, Payload(partyId), ct);
+            return GetCoreAsync(partyId, ct);
         }
 
         // ---- plumbing ------------------------------------------------------------------
+
+        async UniTask<PartyInfo> JoinCoreAsync(string partyId, CancellationToken ct)
+        {
+            var info = await CallAsync(JoinRpc, Payload(partyId), ct);
+            SetCurrent(info);
+            return info;
+        }
+
+        async UniTask<PartyInfo> GetCoreAsync(string partyId, CancellationToken ct)
+        {
+            var info = await CallAsync(GetRpc, Payload(partyId), ct);
+            var current = _current;
+            if (current.HasValue
+                    ? current.Value.PartyId == info.PartyId
+                    : IsCaller(info))
+            {
+                SetCurrent(info);
+            }
+            return info;
+        }
+
+        bool IsCaller(PartyInfo info)
+        {
+            var userId = _rpc.UserId;
+            return !string.IsNullOrEmpty(userId) && info.Contains(userId);
+        }
+
+        void SetCurrent(PartyInfo? next)
+        {
+            var previous = _current;
+            if (previous.HasValue == next.HasValue
+                && (!next.HasValue || previous.Value.SameAs(next.Value)))
+            {
+                return;
+            }
+            _current = next;
+            Changed?.Invoke();
+        }
 
         static void RequirePartyId(string partyId)
         {
@@ -182,34 +390,7 @@ namespace Scripts.Nakama.Social
         {
             ct.ThrowIfCancellationRequested();
 
-            ISession session = _nakama.Session;
-            if (session == null)
-            {
-                throw new InvalidOperationException(
-                    $"no Nakama session; authenticate before calling '{rpc}'.");
-            }
-
-            IApiRpc result;
-            try
-            {
-                result = await _nakama.Client.RpcAsync(session, rpc, payload, canceller: ct);
-            }
-            catch (OperationCanceledException)
-            {
-                // A cancel is a cancel, not a refusal by the server.
-                throw;
-            }
-            catch (Exception ex)
-            {
-                // Deliberately NOT a PartyException: the server may never have seen this. A
-                // caller that cannot tell "the party is full" from "Nakama is unreachable"
-                // will either retry a refusal forever or report an outage as a game rule.
-                throw new InvalidOperationException(
-                    $"Nakama RPC '{rpc}' failed. Verify the social module is registered on the " +
-                    $"Nakama server. Cause: {ex.Message}", ex);
-            }
-
-            string json = result?.Payload;
+            string json = await _rpc.CallAsync(rpc, payload, ct);
             if (string.IsNullOrEmpty(json))
             {
                 throw new PartyException($"Nakama RPC '{rpc}' returned an empty payload.");
