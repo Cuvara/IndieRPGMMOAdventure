@@ -22,6 +22,7 @@ namespace Scripts.Nakama.Social
         readonly ISocialClientFactory _factory;
         readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
         UniTaskCompletionSource<ISocialClient> _connectCompletion;
+        UniTaskCompletionSource<bool> _restoreCompletion;
         ISocialClient _client;
         bool _connecting;
         int _loginGeneration = -1;
@@ -72,7 +73,7 @@ namespace Scripts.Nakama.Social
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                if (!_session.IsSessionValid)
+                if (_session.Session == null)
                 {
                     if (_client != null)
                     {
@@ -83,7 +84,7 @@ namespace Scripts.Nakama.Social
                     continue;
                 }
 
-                if (_client == null || _loginGeneration != _session.LoginGeneration)
+                if (_client == null || !_session.IsSessionValid || _loginGeneration != _session.LoginGeneration)
                 {
                     try
                     {
@@ -116,9 +117,10 @@ namespace Scripts.Nakama.Social
             }
 
             _connecting = true;
-            _connectCompletion = new UniTaskCompletionSource<ISocialClient>();
-            ConnectCoreAsync(cancellationToken, _connectCompletion).Forget();
-            return _connectCompletion.Task;
+            var completion = new UniTaskCompletionSource<ISocialClient>();
+            _connectCompletion = completion;
+            ConnectCoreAsync(cancellationToken, completion).Forget();
+            return completion.Task;
         }
 
         async UniTaskVoid ConnectCoreAsync(
@@ -127,10 +129,22 @@ namespace Scripts.Nakama.Social
         {
             try
             {
-                if (!_session.IsSessionValid)
+                if (_session.Session == null)
                 {
                     throw new InvalidOperationException("Authenticate before connecting social services.");
                 }
+
+                if (!_session.IsSessionValid && !await RestoreSessionAsync(cancellationToken))
+                {
+                    if (_client != null)
+                    {
+                        await CloseAsync();
+                    }
+
+                    throw new InvalidOperationException(
+                        "Nakama session expired and could not be restored for social services.");
+                }
+
                 var loginGeneration = _session.LoginGeneration;
 
                 if (_client != null && _loginGeneration != _session.LoginGeneration)
@@ -180,18 +194,74 @@ namespace Scripts.Nakama.Social
             finally
             {
                 _connecting = false;
-                _connectCompletion = null;
+                if (ReferenceEquals(_connectCompletion, completion))
+                {
+                    _connectCompletion = null;
+                }
             }
         }
 
         async UniTask<ISession> RefreshSessionAsync(CancellationToken cancellationToken)
         {
-            if (!_session.IsSessionValid && !await _session.RestoreSessionAsync(cancellationToken))
+            if (_session.Session == null)
+            {
+                return null;
+            }
+
+            if (!_session.IsSessionValid && !await RestoreSessionAsync(cancellationToken))
             {
                 return null;
             }
 
             return _session.Session;
+        }
+
+        async UniTask<bool> RestoreSessionAsync(CancellationToken cancellationToken)
+        {
+            if (_restoreCompletion != null)
+            {
+                return await _restoreCompletion.Task;
+            }
+
+            var completion = new UniTaskCompletionSource<bool>();
+            _restoreCompletion = completion;
+            RestoreSessionCoreAsync(cancellationToken, completion).Forget();
+            return await completion.Task;
+        }
+
+        async UniTaskVoid RestoreSessionCoreAsync(
+            CancellationToken cancellationToken,
+            UniTaskCompletionSource<bool> completion)
+        {
+            try
+            {
+                var previous = _session.Session;
+                var previousVars = previous?.Vars;
+                var restored = await _session.RestoreSessionAsync(cancellationToken);
+                if (restored && previousVars != null && _session.Session?.Vars != null)
+                {
+                    foreach (var pair in previousVars)
+                    {
+                        if (!_session.Session.Vars.ContainsKey(pair.Key))
+                        {
+                            _session.Session.Vars[pair.Key] = pair.Value;
+                        }
+                    }
+                }
+
+                completion.TrySetResult(restored);
+            }
+            catch (Exception exception)
+            {
+                completion.TrySetException(exception);
+            }
+            finally
+            {
+                if (ReferenceEquals(_restoreCompletion, completion))
+                {
+                    _restoreCompletion = null;
+                }
+            }
         }
 
         /// <summary>Closes and disposes the social client in documented order.</summary>

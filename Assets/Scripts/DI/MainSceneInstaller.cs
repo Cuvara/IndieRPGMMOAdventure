@@ -58,7 +58,8 @@ namespace Scripts.DI
             builder.RegisterScreen<SocialChatViewModel, SocialChatView>(SocialChatView.AssetKey, ScreenOptions.Modal);
             builder.RegisterScreen<FriendsViewModel, FriendsView>(FriendsView.AssetKey, ScreenOptions.Modal);
             builder.RegisterScreen<GuildViewModel, GuildView>(GuildView.AssetKey, ScreenOptions.Modal);
-            // Transient, not scoped: a reconnect replaces SocialService's client, so a cached facade would go stale.
+            // Transient, not scoped: each newly pushed screen resolves the current SocialService client.
+            // A screen already open during reconnect keeps its original facade until the screen closes.
             builder.Register<IChatService>(resolver => resolver.Resolve<SocialService>().Chat, Lifetime.Transient);
             builder.Register<IFriendsService>(resolver => resolver.Resolve<SocialService>().Friends, Lifetime.Transient);
             builder.Register<IGuildService>(resolver => resolver.Resolve<SocialService>().Guild, Lifetime.Transient);

@@ -20,7 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `NDC.Tests.Editor.Social`. Chat shortcuts are ignored while a UI Toolkit text field has focus.
   Chat leaves its zone channel when closed and logs and swallows leave failures. Social reconnects
   safely after a failed connect, close, or new login generation, with EditMode coverage for each
-  path. Limitation: the `Social/Social*` UXML keys have no Addressable entry
+  path. A connect that completes or fails synchronously reports its real error, social
+  reconnects after the Nakama session expires and is restored, and the match-to-world bridge
+  cancels a pending enter only on disposal. Limitation: the `Social/Social*` UXML keys have no Addressable entry
   yet. See `docs/SOCIAL.md`.
 
 - **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets

@@ -70,6 +70,7 @@ namespace Scripts.UI.Social
                 await this.chat.JoinAsync(this.channel, cancellationToken);
                 var history = await this.chat.GetHistoryAsync(this.channel, 100, cancellationToken);
                 this.messages.ReplaceAll(history);
+                this.Error = string.Empty;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -117,6 +118,7 @@ namespace Scripts.UI.Social
             {
                 await this.chat.SendAsync(this.channel, text, this.Lifetime);
                 this.Input = string.Empty;
+                this.Error = string.Empty;
             }
             catch (OperationCanceledException) when (this.Lifetime.IsCancellationRequested)
             {

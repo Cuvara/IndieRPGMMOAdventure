@@ -84,6 +84,7 @@ namespace Scripts.UI.Social
                 this.details = await this.guild.GetMyGuildAsync(cancellationToken);
                 this.Members.ReplaceAll(this.details?.Members ?? Array.Empty<GuildMember>());
                 this.NotifyAlso(nameof(this.GuildName), nameof(this.HasGuild));
+                this.Error = string.Empty;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -125,6 +126,7 @@ namespace Scripts.UI.Social
             try
             {
                 await operation();
+                this.Error = string.Empty;
             }
             catch (OperationCanceledException) when (this.Lifetime.IsCancellationRequested)
             {

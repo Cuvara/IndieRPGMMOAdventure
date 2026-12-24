@@ -14,8 +14,9 @@ v0.56.0 (`Cuvara.Netcode.Social`, `Cuvara.Netcode.Social.Nakama`), `com.cuvara.u
 
 The three service facades are **transient on purpose**. A reconnect replaces the
 `NakamaSocialClient` inside `SocialService`, so a cached facade would point at a closed client.
-Each resolution reads the current one. Resolving a facade while `SocialService` is not connected
-throws `InvalidOperationException("Social services are not connected.")`.
+Each newly pushed screen reads the current one. A screen that remains open across a reconnect keeps
+the facade it resolved when it opened and must be closed before opening again. Resolving a facade
+while `SocialService` is not connected throws `InvalidOperationException("Social services are not connected.")`.
 
 Assemblies: the registration code lives in `NDC.Scripts.Nakama` (`Assets/Scripts/Nakama/Social`,
 `Assets/Scripts/Nakama/DI`), the screens in `NDC.Scripts.UI.Social` (`Assets/Scripts/UI/Social`),
@@ -26,12 +27,15 @@ and `SocialSceneDriver` in `NDC.Scripts.DI`. The UI talks only to `IChatService`
 
 `SocialService.Start` begins a poll loop (100 ms) over `NakamaSessionService`:
 
-1. No valid session: if a client exists, close it, then keep polling.
-2. Valid session and no client, or `LoginGeneration` changed (sign-out then login): connect.
-3. Connect requires the `game` session variable (ADR-33); without it connect throws
+1. No session: if a client exists, close it, then keep polling.
+2. An expired session is restored from Nakama's persisted refresh token; the restored login
+   generation then reconnects social with a fresh client. A failed restore is retried with the
+   normal backoff.
+3. Valid session and no client, or `LoginGeneration` changed (sign-out, refresh, then login): connect.
+4. Connect requires the `game` session variable (ADR-33); without it connect throws
    `InvalidOperationException`. The loop logs the exception and backs off 5 s (placeholder, no
    reconnect policy yet).
-4. Connect builds a `NakamaSocialClient` with `NakamaSocial.Create`, passing a
+5. Connect builds a `NakamaSocialClient` with `NakamaSocial.Create`, passing a
    `ChatSendGuard` over the registered `IChatFilter`, connects the socket, records the login
    generation and raises `Connected`.
 
@@ -54,7 +58,9 @@ connected it listens to `IMatchmakingService.MatchFound`:
 
 `PartyIdForEnterWorld` is `m:<match id>` (ADR-37 decision 5), so players of one match share a
 `party_id` and land in the same instance. It is not a Nakama party id and is not produced by
-`PartyService`. On `Closed` the handler is removed and an in-flight connect is cancelled.
+`PartyService`. On `Closed` the handler is removed. An in-flight enter-world connect continues
+because it uses the gameplay network path and does not depend on the social socket; it is cancelled
+only when the bridge is disposed.
 Failures are logged and swallowed; the bridge returns to idle either way.
 
 ## Chat filter is advisory

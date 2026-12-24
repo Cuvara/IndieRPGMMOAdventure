@@ -54,7 +54,6 @@ namespace Scripts.Nakama.Social
 
             _social.Matchmaking.MatchFound -= OnMatchFound;
             _attached = false;
-            _connectCancellation?.Cancel();
         }
 
         void OnMatchFound(MatchFound match)
@@ -92,12 +91,13 @@ namespace Scripts.Nakama.Social
             }
         }
 
-        /// <summary>Detaches handlers and cancels an in-flight call.</summary>
+        /// <summary>Detaches handlers and cancels an in-flight call during disposal.</summary>
         public void Dispose()
         {
             _social.Connected -= Attach;
             _social.Closed -= Detach;
             Detach();
+            _connectCancellation?.Cancel();
         }
     }
 }

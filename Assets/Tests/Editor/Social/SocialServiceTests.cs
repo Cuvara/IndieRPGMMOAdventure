@@ -1,17 +1,44 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Cuvara.Netcode.Social;
 using Cysharp.Threading.Tasks;
 using Nakama;
 using NUnit.Framework;
 using Scripts.Nakama;
 using Scripts.Nakama.Social;
+using UnityEngine;
 
 namespace Tests.Editor.Social
 {
     public sealed class SocialServiceTests
     {
+        const string AuthTokenKey = "nakama.auth_token";
+        const string RefreshTokenKey = "nakama.refresh_token";
+        string savedAuthToken;
+        string savedRefreshToken;
+
+        [SetUp]
+        public void SaveSessionPrefs()
+        {
+            this.savedAuthToken = PlayerPrefs.GetString(AuthTokenKey, null);
+            this.savedRefreshToken = PlayerPrefs.GetString(RefreshTokenKey, null);
+            PlayerPrefs.DeleteKey(AuthTokenKey);
+            PlayerPrefs.DeleteKey(RefreshTokenKey);
+        }
+
+        [TearDown]
+        public void RestoreSessionPrefs()
+        {
+            PlayerPrefs.DeleteKey(AuthTokenKey);
+            PlayerPrefs.DeleteKey(RefreshTokenKey);
+            if (!string.IsNullOrEmpty(this.savedAuthToken)) PlayerPrefs.SetString(AuthTokenKey, this.savedAuthToken);
+            if (!string.IsNullOrEmpty(this.savedRefreshToken)) PlayerPrefs.SetString(RefreshTokenKey, this.savedRefreshToken);
+            PlayerPrefs.Save();
+        }
+
         [Test]
         public void ConstructionDoesNotConnect()
         {
@@ -39,6 +66,61 @@ namespace Tests.Editor.Social
             using (var service = new SocialService(session, new SharedChatFilter(), new FakeFactory()))
             {
                 Assert.ThrowsAsync<InvalidOperationException>(async () => await service.ConnectAsync());
+            }
+        }
+
+        [Test]
+        public void ConnectWithoutGameVariableThrows()
+        {
+            using (var session = AuthenticatedSession())
+            {
+                session.Session.Vars.Remove("game");
+                using (var service = new SocialService(session, new SharedChatFilter(), new FakeFactory()))
+                {
+                    Assert.ThrowsAsync<InvalidOperationException>(async () => await service.ConnectAsync());
+                }
+            }
+        }
+
+        [Test]
+        public void SynchronouslyFailingFactoryThrowsOriginalException()
+        {
+            using (var session = AuthenticatedSession())
+            using (var service = new SocialService(
+                session,
+                new SharedChatFilter(),
+                new FakeFactory { Failure = new InvalidOperationException("connect_failed") }))
+            {
+                var exception = Assert.ThrowsAsync<InvalidOperationException>(async () => await service.ConnectAsync());
+                Assert.That(exception.Message, Is.EqualTo("connect_failed"));
+            }
+        }
+
+        [Test]
+        public void ExpiredSessionRestoresAndConnectsAgain()
+        {
+            var expiredToken = FakeJwt("user-1", TimeSpan.FromHours(-1));
+            var refreshToken = FakeJwt("user-1", TimeSpan.FromHours(24));
+            var restoredToken = FakeJwt("user-1", TimeSpan.FromHours(1));
+            PlayerPrefs.SetString(AuthTokenKey, expiredToken);
+            PlayerPrefs.SetString(RefreshTokenKey, refreshToken);
+            PlayerPrefs.Save();
+
+            var http = new RefreshingHttp(restoredToken);
+            using (var session = new NakamaSessionService(new NakamaSettings(), http))
+            {
+                var expired = global::Nakama.Session.Restore(expiredToken, refreshToken);
+                expired.Vars["game"] = "game-1";
+                SetSession(session, expired);
+                var factory = new FakeFactory();
+                using (var service = new SocialService(session, new SharedChatFilter(), factory))
+                {
+                    service.ConnectAsync().GetAwaiter().GetResult();
+                    Assert.That(factory.CreateCalls, Is.EqualTo(1));
+                    Assert.That(service.IsConnected, Is.True);
+                    Assert.That(session.IsSessionValid, Is.True);
+                    Assert.That(http.RefreshCalls, Is.EqualTo(1));
+                }
             }
         }
 
@@ -108,6 +190,11 @@ namespace Tests.Editor.Social
             var token = FakeJwt("user-1");
             var session = global::Nakama.Session.Restore(token, token);
             session.Vars["game"] = "game-1";
+            SetSession(service, session);
+        }
+
+        private static void SetSession(NakamaSessionService service, ISession session)
+        {
             typeof(NakamaSessionService).GetProperty(nameof(NakamaSessionService.Session), BindingFlags.Instance | BindingFlags.Public)
                 .SetValue(service, session, null);
         }
@@ -141,6 +228,39 @@ namespace Tests.Editor.Social
                 }
 
                 return UniTask.FromResult<ISocialClient>(new FakeClient());
+            }
+        }
+
+        private sealed class RefreshingHttp : IHttpAdapter
+        {
+            private readonly string token;
+
+            public RefreshingHttp(string token)
+            {
+                this.token = token;
+            }
+
+            public int RefreshCalls { get; private set; }
+
+            public ILogger Logger { get; set; }
+
+            public TransientExceptionDelegate TransientExceptionDelegate => _ => false;
+
+            public Task<string> SendAsync(
+                string method,
+                Uri uri,
+                IDictionary<string, string> headers,
+                byte[] body,
+                int timeout,
+                CancellationToken? cancellationToken)
+            {
+                if (uri.AbsolutePath.IndexOf("/session/refresh", StringComparison.Ordinal) >= 0)
+                {
+                    this.RefreshCalls++;
+                    return Task.FromResult("{\"token\":\"" + this.token + "\",\"refresh_token\":\"" + this.token + "\"}");
+                }
+
+                throw new InvalidOperationException("unscripted Nakama request: " + method + " " + uri);
             }
         }
 

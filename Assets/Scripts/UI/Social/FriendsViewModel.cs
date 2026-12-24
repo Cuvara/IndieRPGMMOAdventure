@@ -16,6 +16,7 @@ namespace Scripts.UI.Social
         private readonly IFriendsService friends;
         private string userId = string.Empty;
         private string error = string.Empty;
+        private int refreshGeneration;
 
         /// <summary>Creates the friends screen.</summary>
         public FriendsViewModel(IFriendsService friends)
@@ -68,32 +69,48 @@ namespace Scripts.UI.Social
                 this.friends.FriendChanged -= this.OnFriendChanged;
                 this.friends.PresenceChanged -= this.OnPresenceChanged;
             });
-            this.RefreshAsync(cancellationToken).Forget();
+            this.RequestRefresh(cancellationToken);
             return UniTask.CompletedTask;
         }
 
         private void OnFriendChanged(Friend friend)
         {
-            this.RefreshAsync(this.Lifetime).Forget();
+            this.RequestRefresh(this.Lifetime);
         }
 
         private void OnPresenceChanged(string friendId, bool online)
         {
-            this.RefreshAsync(this.Lifetime).Forget();
+            this.RequestRefresh(this.Lifetime);
         }
 
-        private async UniTask RefreshAsync(CancellationToken cancellationToken)
+        private void RequestRefresh(CancellationToken cancellationToken)
+        {
+            var generation = ++this.refreshGeneration;
+            this.RefreshAsync(cancellationToken, generation).Forget();
+        }
+
+        private async UniTask RefreshAsync(CancellationToken cancellationToken, int generation)
         {
             try
             {
-                this.Items.ReplaceAll(await this.friends.ListAsync(cancellationToken));
+                var items = await this.friends.ListAsync(cancellationToken);
+                if (generation != this.refreshGeneration || cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                this.Items.ReplaceAll(items);
+                this.Error = string.Empty;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
             catch (Exception exception)
             {
-                this.Error = exception.Message;
+                if (generation == this.refreshGeneration)
+                {
+                    this.Error = exception.Message;
+                }
             }
         }
 
@@ -148,6 +165,7 @@ namespace Scripts.UI.Social
             try
             {
                 await operation();
+                this.Error = string.Empty;
             }
             catch (OperationCanceledException) when (this.Lifetime.IsCancellationRequested)
             {
