@@ -17,6 +17,7 @@ namespace Scripts.DI
     using Scripts.UI.Hud.Currency;
     using Scripts.UI.Shop;
     using Scripts.UI.Inventory;
+    using Scripts.UI.Party;
     using Scripts.UI.Login;
     using Scripts.UI.Account;
     using Scripts.UI.Characters;
@@ -98,6 +99,15 @@ namespace Scripts.DI
             builder.Register<IFriendsService>(resolver => resolver.Resolve<SocialService>().Friends, Lifetime.Transient);
             builder.Register<IGuildService>(resolver => resolver.Resolve<SocialService>().Guild, Lifetime.Transient);
             builder.RegisterEntryPoint<SocialSceneDriver>();
+
+            // The party screen (docs/UI-ARCHITECTURE.md "Party screen"): a modal over the root's
+            // PartyService through the NakamaPartyClient adapter (the one PartyService, so a party the
+            // session flow created is the one the screen shows), the toggle, and the P-key driver.
+            builder.RegisterScreen<PartyViewModel, PartyView>(PartyView.AssetKey, ScreenOptions.Modal);
+            builder.Register<NakamaPartyClient>(Lifetime.Singleton).As<IPartyClient>();
+            builder.Register<PartyScreenToggle>(Lifetime.Singleton).As<IPartyScreenToggle>();
+            builder.RegisterEntryPoint<PartySceneDriver>();
+
             builder.RegisterEntryPoint<EconomySceneDriver>();
 
             // The character picker (docs/UI-ARCHITECTURE.md "Character picker"): the roster seam

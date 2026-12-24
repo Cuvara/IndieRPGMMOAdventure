@@ -379,6 +379,103 @@ Tests: `Assets/Tests/Editor/Inventory/` (`InventoryViewModelTests` for the serve
 commands, the empty state and refusals; `InventoryScreenToggleTests` for push, pop, busy skip,
 logging and the registration), plus `InventoryTests` for the service and the gameplay panel.
 
+## Party screen
+
+The in-world party screen: create a party, join one by its party id, see its members (the
+leader marked, the player marked "you"), refresh, and leave. Files: `Assets/UI/Party/Party.uxml` +
+`Party.uss` (Addressables key `Party`, `PartyView.AssetKey`), `Assets/Scripts/UI/Party/`
+(`PartyViewModel`, `PartyView`, `PartyMemberRow`, `PartyMemberRowView`, `PartySnapshot`,
+`IPartyClient`, `PartyClientException`, `IPartyScreenToggle`, `PartyScreenToggle`), and the wiring
+in `Assets/Scripts/DI/PartySceneDriver.cs` (`PartySceneDriver`, `NakamaPartyClient`) and
+`MainSceneInstaller`.
+
+**MVVM.** `PartyViewModel : BaseScreenViewModel` holds the member rows, the party id, the
+"n/4" count, the join field, the busy and error lines, and the Create / Join / Leave / Refresh /
+Close commands; it knows no UI Toolkit type. `PartyView : BaseBindableView<PartyViewModel>` binds
+the `ListView` (one `PartyMemberRowView` per row), the labels and the buttons. Opening the screen
+subscribes to `IPartyClient.Changed` on the screen's `ScreenSubscriptions`, shows
+`IPartyClient.Current`, and, when the player is in a party, reads it again once
+(`GetAsync`) without awaiting it; closing it unsubscribes and cancels every pending call.
+
+**Server-authoritative.** The rendered party changes only from the server's answer: the
+snapshot a create, join or refresh returns, `Current` after a leave, or `Changed`. Nothing on
+the client adds, removes or reorders a member. Members appear in server order, which matters:
+the server hands leadership to the longest-standing member, the first one.
+
+**Max 4 is a label.** `PartyViewModel.PartyMaxMembers` and `PartyService.MaxMembers` mirror the
+server cap for the "n/4" count only. The screen renders every member the server sends and never
+refuses a join because a party looks full; the server enforces the cap and refuses the join.
+Create and Join are disabled while the player is already in a party (one party per player).
+
+**The seam.** The UI assembly does not reference the Nakama assembly, so the screen talks to
+`IPartyClient`. In MainScene that is `NakamaPartyClient` over the root's one `PartyService`: it
+maps `PartyInfo` to `PartySnapshot`, and passes `Current`, `UserId` and `Changed` through from the
+service. Because there is one `PartyService` per process, the current party is shared with
+`MainSessionDriver`: a party the session flow created or joined from `-cuvara-party create|<id>`
+(or `CUVARA_PARTY`) before entering the world is the party the screen shows on open.
+
+**Refusal versus unreachable.** `PartyService`'s failures keep two kinds apart, and the screen
+shows them differently:
+
+| Failure | Thrown by `PartyService` | `NakamaPartyClient` maps it to | The screen shows |
+|---|---|---|---|
+| The server answered and refused (party full, no such party, already in a party; a 4xx `ApiResponseException`, or a reply that is not a party) | `PartyException` | `PartyClientException(refused: true)` | the server's message, shortened to one line |
+| No session, or the call never got an answer (network, 5xx, unreachable host) | `InvalidOperationException` | `PartyClientException(refused: false)` | `PartyViewModel.UnreachableText` |
+| Cancelled (the screen closed) | `OperationCanceledException` | unchanged | nothing |
+
+**Registration.** `MainSceneInstaller` registers, right after the social screens,
+`RegisterScreen<PartyViewModel, PartyView>(PartyView.AssetKey, ScreenOptions.Modal)`,
+`NakamaPartyClient` as `IPartyClient` (scene singleton), `PartyScreenToggle` as
+`IPartyScreenToggle` (scene singleton), and `RegisterEntryPoint<PartySceneDriver>()`. The social
+screens and `SocialSceneDriver` are unchanged.
+
+**The P key.** `PartySceneDriver.Tick()` reads `Keyboard.current.pKey.wasPressedThisFrame` and
+calls `IPartyScreenToggle.Toggle()`, which pops the party screen when it is `IScreenNavigator.Top`
+and otherwise pushes `PartyViewModel`. A press is skipped while a UI Toolkit text field on the
+top screen has focus (the same check as the social shortcuts,
+`SocialSceneDriver.ShouldIgnoreShortcuts` / `IsTextFieldFocused`, so typing a "p" into the
+party-id field or a chat line does not close the screen) and while the navigator `IsBusy`. The
+toggle also skips a press while its own previous push or pop runs, ignores a cancellation and
+logs any other failure once (`[Party] party screen did not open|close (<exception type>)`). No
+other driver binds P.
+
+Tests: `Assets/Tests/Editor/Party/` (assembly `NDC.Tests.Editor.Party`): `PartyServiceTests` and
+`NakamaPartyRpcTests` for the service and its RPC seam (the `party_create` / `party_join` /
+`party_leave` / `party_get` names and JSON are the nakama-rpc contract, not test data),
+`PartyViewModelTests` for the screen, `PartyScreenToggleTests` for the toggle,
+`NakamaPartyClientTests` for the adapter's mapping, `PartySceneDriverTests` for the P key, and the
+opt-in `PartyServiceCloudTests` below.
+
+### The CloudTest case
+
+`PartyServiceCloudTests` (category `CloudTest`) runs `PartyService` against a live Nakama: two
+fresh device accounts; the first creates a party, the second joins it, the first reads it (two
+members, leader unchanged), both leave, and reading the deleted party must be a refusal
+(`PartyException`), not a transport failure. It reads the server only from the environment,
+never from a file:
+
+| Variable | Meaning |
+|---|---|
+| `CUVARA_CLOUDTEST_NAKAMA_HOST` | Nakama host |
+| `CUVARA_CLOUDTEST_NAKAMA_PORT` | Nakama HTTP port |
+| `CUVARA_CLOUDTEST_NAKAMA_KEY` | Nakama server key (never logged) |
+| `CUVARA_CLOUDTEST_NAKAMA_SCHEME` | optional, `http` (default) or `https` |
+
+With any of the first three unset, every test in the class reports **Ignored** and nothing
+touches the network; that is how CI and the normal EditMode suite run it. To run it, export the
+variables in the shell that starts Unity (a Windows `Unity.exe` does not inherit a WSL shell's
+environment) and filter on the category:
+
+```bash
+export CUVARA_CLOUDTEST_NAKAMA_HOST=<host> CUVARA_CLOUDTEST_NAKAMA_PORT=<port> CUVARA_CLOUDTEST_NAKAMA_KEY=<key>
+"C:/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe" -batchmode -nographics \
+  -projectPath <project> -runTests -testPlatform EditMode -testCategory CloudTest \
+  -testResults <results.xml> -logFile <editmode.log>
+```
+
+Do not pass `-quit` with `-runTests`. Never write a real host, address or key into this document,
+a script or any tracked file.
+
 ## Testability
 
 A ViewModel must be testable as a plain C# class, with no scene, no `UIDocument`, no

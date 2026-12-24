@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Party screen (MVVM).** `PartyViewModel`/`PartyView`/`PartyMemberRowView` on `com.cuvara.uitoolkit`
+  (`Assets/Scripts/UI/Party/`, `Assets/UI/Party/`, Addressables key `Party`) create a party, join one by
+  its party id, list its members in server order (leader and "you" marked, an "n/4" count) and leave it.
+  The screen talks only to an `IPartyClient` seam and renders only the server's answer; the 4-member cap
+  is a label, the server enforces it. A refusal shows the server's message on one line, an unreachable
+  service a fixed line. `MainSceneInstaller` registers it next to the social screens (which are
+  unchanged): `RegisterScreen<PartyViewModel, PartyView>(PartyView.AssetKey, ScreenOptions.Modal)`,
+  `NakamaPartyClient` as `IPartyClient`, `PartyScreenToggle` as `IPartyScreenToggle`, and the new
+  `PartySceneDriver` entry point, which toggles the screen on the **P** key unless a text field has focus
+  or the navigator is busy. `NakamaPartyClient` (in `Assets/Scripts/DI/PartySceneDriver.cs`) adapts the
+  one `PartyService`, so a party created from `-cuvara-party` is the one the screen shows, and maps
+  `PartyException` to `PartyClientException(refused: true)` and `InvalidOperationException` to
+  `PartyClientException(refused: false)`. See `docs/UI-ARCHITECTURE.md` "Party screen".
+- **`PartyService` RPC seam, current-party tracking and tests.** `PartyService` now calls through an
+  `IPartyRpc` seam (production `NakamaPartyRpc` over the Nakama session) and tracks the `Current` party
+  with a `Changed` event and the caller's `UserId`. The `party_*` RPC names and JSON are unchanged
+  (nakama-rpc contract). EditMode tests in `Assets/Tests/Editor/Party/` (assembly
+  `NDC.Tests.Editor.Party`): `PartyServiceTests`, `NakamaPartyRpcTests`, `PartyViewModelTests`,
+  `PartyScreenToggleTests`, `NakamaPartyClientTests` and `PartySceneDriverTests`.
+- **Opt-in CloudTest of `PartyService` against a live Nakama.** `PartyServiceCloudTests` (category
+  `CloudTest`) runs create, join, get and leave with two fresh device accounts. It reads the server only
+  from `CUVARA_CLOUDTEST_NAKAMA_HOST`, `CUVARA_CLOUDTEST_NAKAMA_PORT` and `CUVARA_CLOUDTEST_NAKAMA_KEY`
+  (optional `CUVARA_CLOUDTEST_NAKAMA_SCHEME`); without them it reports Ignored, so CI stays offline. Run it
+  with `-runTests -testPlatform EditMode -testCategory CloudTest` (docs/UI-ARCHITECTURE.md "The CloudTest
+  case").
+
 - **Inventory screen (MVVM).** `InventoryViewModel`/`InventoryView`/`InventoryItemView` on
   `com.cuvara.uitoolkit` (`Assets/Scripts/UI/Inventory/`, `Assets/UI/Inventory/`, Addressables key
   `Inventory`) show the server's inventory view as a list with the selected item's details. Use (opcode 5,
@@ -441,6 +467,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Party refusals from the server are reported as refusals.** A Nakama `ApiResponseException` with a 4xx
+  status (party full, no such party, already in a party) used to reach `PartyService` callers as an
+  `InvalidOperationException`, the type that means "the call never got an answer", so a game rule read
+  like an outage. `NakamaPartyRpc` now throws `PartyException` (carrying the gRPC status code) for it; a
+  network error (status -1) or a 5xx stays `InvalidOperationException`.
 - **The Shop screen UXML is now addressable.** `Assets/UI/Shop/Shop.uxml` had no Addressables entry (a
   defect already on `develop`), so pushing the Shop screen, from the in-game vendor or from the TestLab
   screen capture, failed with `KeyNotFoundException: Addressables failed for key 'Shop'`. The entry

@@ -6,6 +6,7 @@
         "UnityEditor.TestRunner",
         "NDC.Scripts.Nakama",
         "NDC.Scripts.UI",
+        "NDC.Scripts.DI",
         "Cuvara.UIToolkit",
         "UniTask",
         "Unity.Properties",
