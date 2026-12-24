@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **EditMode guard for the Penpot bridge output.** `PenpotBridgeUxmlTests` (`Assets/Tests/Editor/PenpotBridge/`)
+  loads each `Assets/UI/PenpotTest/<Screen>/<Screen>.uxml` (MainMenu, UseConfirm, Inventory, KitchenSinkSupported,
+  CrossfadeDemo), clones it, and asserts that every element named by the screen's `*.bindings.g.cs`
+  `Require<T>` calls exists with a compatible type and that every `<Style src>` and USS `url(...)` (sprites,
+  fonts) resolves. A folder guard fails when a screen is added without a case.
+
 - **The client advertises the engine contract it was built with.** `ClientRootInstaller` sets
   `NetworkSettings.EngineContract` to `Shared.GameLogic.SglIdentity.EngineContract` next to `SglId`, so the
   `enter_world` request carries it and the gateway can refuse a server that does not serve it
