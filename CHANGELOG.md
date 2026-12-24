@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **MainScene Login screen (MVVM) and the automatic-login rule.** A person who launches the player by hand
+  now sees a Login screen before the gateway hop: "Play as guest" (device authentication) or "Sign in with
+  email" (existing accounts only, `create: false`), plus a disabled "Forgot password / recover account" hook
+  for the account-recovery task. `LoginViewModel`/`LoginView` on `com.cuvara.uitoolkit` 0.12
+  (`Assets/Scripts/UI/Login/`, `Assets/UI/Login/`, Addressables key `Login`) are registered with
+  `RegisterScreen<LoginViewModel, LoginView>(LoginView.AssetKey, ScreenOptions.None)` on the scene's one
+  navigator; `NakamaLoginService` implements `ILoginService` over `NakamaSessionService`, and the screen's
+  error line uses the session overlay's wording (`SessionFailureMapper.Describe`). `MainSessionDriver` waits
+  on `LoginGate` for the choice, logs `[DOTSNet] login: waiting for the login screen` and
+  `[DOTSNet] login: <Guest|Email> chosen`, and then runs the unchanged `MainSessionFlow` without a second
+  device authentication, so an email login is never replaced by a guest one and the `Auth OK` / `IN WORLD`
+  markers are unchanged. `LoginPolicy.ShouldAutoLogin` keeps the automatic device login, logged as
+  `[DOTSNet] login: automatic (<reason>)`, for an explicit `-cuvara-auto-login` / `-autoLogin` /
+  `CUVARA_AUTO_LOGIN` value, a testlab build, a batchmode player and an explicit device id (the
+  multi-client harness), so testlab S01, `run-clients.sh` and `verify-multiclient.sh` need no change;
+  `-cuvara-auto-login 0` shows the screen on purpose. A screen that cannot open falls back to the automatic
+  login with an error line. EditMode tests: `LoginPolicyTests`, `LoginViewModelTests`, `LoginDriverTests`.
+  See `docs/UI-ARCHITECTURE.md` "Login screen" and `docs/ACCOUNT-RECOVERY.md`.
+
 - **TestLab screen capture (`-testlab-open-screens`, plan action `open_screen`).** In a player built with
   `CUVARA_TESTLAB`, the runner can push registered screens by asset key through `IScreenNavigator`
   (for example `Shop`), wait a frame, take a labelled screenshot (`shots/c<client>-<frame>-screen-<key>.png`)

@@ -73,9 +73,12 @@ silent new account. Use it. `AuthenticateEmailAsync` is for a deliberate sign-up
 
 ## What is still missing
 
-**There is no UI for any of this**, and that is the remaining gap. The client has no login
-screen, no settings screen, and no way for a player to type an email address —
-`Assets/Scripts/` holds DI wiring, Nakama auth and an Addressables loader, nothing else.
+**There is a login screen, but no recovery UI yet.** MainScene shows a Login screen (see
+`docs/UI-ARCHITECTURE.md`, "Login screen") with "Play as guest" and "Sign in with email". Its
+email sign-in calls `AuthenticateEmailAsync(email, password, create: false)` through
+`NakamaLoginService`, so an unknown email is already a loud failure on that screen and never a
+new account. What a player still cannot do is attach a recovery email or run a dedicated
+recovery flow.
 
 So the honest status is: the mechanism exists and is reachable from code; account recovery is
 not yet a feature a player can use. Two screens close that, both buildable on
@@ -88,3 +91,31 @@ not yet a feature a player can use. Two screens close that, both buildable on
 Prompting for the link at a natural milestone rather than at first launch is the usual
 pattern — a player who has invested nothing will decline, and a player who has invested
 something has a reason to say yes.
+
+## The disabled Recover hook on the Login screen
+
+The Login screen already carries the entry point for the second screen: a "Forgot password /
+recover account" button (`recover` in `Assets/UI/Login/Login.uxml`) bound to `LoginViewModel.Recover`, a
+`UICommand` whose can-execute is always false. The button therefore renders and stays disabled.
+It is a placeholder, not a feature, and it must not be wired to anything that creates an
+account.
+
+What the `client-account-recovery` task must do to turn it on:
+
+1. **Give the command a real action.** Replace `new UICommand(() => { }, () => false)` with a
+   command that pushes a Recover screen through the scene's `IScreenNavigator`
+   (`RegisterScreen<RecoverViewModel, RecoverView>(...)` in `MainSceneInstaller`, never a second
+   navigator), enabled while the Login screen is idle.
+2. **Recover through `RecoverWithEmailAsync`**, which pins `create` to `false`. Add it to the
+   authentication seam (`ILoginService` or a sibling seam) so the ViewModel stays free of Nakama
+   types and testable with a fake.
+3. **Complete the same `LoginGate`** on success (`LoginMethod.Email` is right: the recovered
+   session is an email session), then pop both screens. The session driver already waits on
+   that gate and will not run a device login after it.
+4. **Word the failures** with the table above: an unknown email is "No account found for that
+   email", never a silent new account.
+5. **Add the link half** (add recovery email after login) in a settings or profile screen;
+   without it there is nothing to recover.
+6. **Tests:** ViewModel tests with a fake seam (success completes the gate, unknown email shows
+   the error and leaves the gate open, cancel completes nothing), and a guard that `Recover` is
+   executable once wired.

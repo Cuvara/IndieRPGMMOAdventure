@@ -11,6 +11,8 @@ namespace Scripts.DI
     using Scripts.Nakama.Social;
     using Scripts.Session;
     using Scripts.Gameplay.Economy;
+    using Scripts.UI.Login;
+    using Cuvara.UIToolkit.Flow;
     using UnityEngine;
     using VContainer.Unity;
 
@@ -48,6 +50,15 @@ namespace Scripts.DI
     /// start on their own once <c>NetworkClient.State</c> reaches <c>InWorld</c> and the bridge's
     /// prewarm completes. Reconnects are the client's policy; the bridge hooks <c>Reconnected</c>.
     /// </para>
+    /// <para>
+    /// <b>Login.</b> <see cref="LoginPolicy.ShouldAutoLogin"/> decides, once, at <see cref="Start"/>.
+    /// Automatic (testlab, batchmode, the multi-client harness, an explicit <c>-autoLogin</c>):
+    /// exactly the device-auth flow this driver has always run. Otherwise the driver pushes the
+    /// Login screen, waits on <see cref="LoginGate"/>, and runs the same flow with an endpoint that
+    /// returns the user id the screen already authenticated instead of authenticating the device
+    /// again (an email login must not be overwritten by a device login). The flow's markers are
+    /// unchanged either way. See <c>docs/UI-ARCHITECTURE.md</c> "Login screen".
+    /// </para>
     /// </remarks>
     public sealed class MainSessionDriver : IStartable, ITickable, IDisposable
     {
@@ -68,7 +79,14 @@ namespace Scripts.DI
         private IDisposable overlay;
         private bool disposed;
         private readonly IResourceService resources;
+        private readonly LoginGate loginGate;
+        private readonly Func<string> autoLoginReason;
+        private readonly Func<CancellationToken, UniTask> showLogin;
         private GameSessionClient economyLoadedFor;
+        private LoginResult login;
+
+        /// <summary>How long the Login screen may wait for the scene's UI layers before giving up.</summary>
+        private const float LoginHostTimeoutSeconds = 10f;
 
         [VContainer.Inject]
         public MainSessionDriver(
@@ -78,7 +96,10 @@ namespace Scripts.DI
             PartyService party,
             CharacterService characters,
             CharacterSelectionState characterSelection,
-            IResourceService resources)
+            IResourceService resources,
+            LoginGate loginGate,
+            IScreenNavigator navigator,
+            EconomyUiHost uiHost)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             this.nakama = nakama ?? throw new ArgumentNullException(nameof(nakama));
@@ -87,9 +108,15 @@ namespace Scripts.DI
             this.characters = characters ?? throw new ArgumentNullException(nameof(characters));
             this.characterSelection = characterSelection ?? throw new ArgumentNullException(nameof(characterSelection));
             this.resources = resources ?? throw new ArgumentNullException(nameof(resources));
+            this.loginGate = loginGate ?? throw new ArgumentNullException(nameof(loginGate));
+            if (navigator == null) throw new ArgumentNullException(nameof(navigator));
+            if (uiHost == null) throw new ArgumentNullException(nameof(uiHost));
             this.endpointFactory = () => new Endpoint(
                 this.client, this.nakama, this.party, this.characters, this.characterSelection,
                 this.backend.Value.Character);
+            this.autoLoginReason = () => AutoLoginReason(
+                this.backend.Value, LoginPolicy.TestLabBuild, Application.isBatchMode);
+            this.showLogin = ct => ShowLoginScreenAsync(navigator, uiHost, ct);
         }
 
         /// <summary>
@@ -108,7 +135,46 @@ namespace Scripts.DI
             this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
             this.endpointFactory = endpointFactory ?? throw new ArgumentNullException(nameof(endpointFactory));
             this.statusView = statusView;
+            this.autoLoginReason = () => "test seam";
         }
+
+        /// <summary>
+        /// Test seam for the login decision: the driver above plus the gate the screen completes,
+        /// the automatic-login decision and the action that would push the Login screen.
+        /// </summary>
+        internal MainSessionDriver(
+            NetworkClient client,
+            BackendSettings backend,
+            Func<MainSessionFlow.IEndpoint> endpointFactory,
+            ISessionStatusView statusView,
+            LoginGate loginGate,
+            Func<bool> autoLogin,
+            Func<CancellationToken, UniTask> showLogin)
+            : this(client, backend, endpointFactory, statusView)
+        {
+            this.loginGate = loginGate ?? throw new ArgumentNullException(nameof(loginGate));
+            if (autoLogin == null) throw new ArgumentNullException(nameof(autoLogin));
+            this.autoLoginReason = () => autoLogin() ? "test seam" : null;
+            this.showLogin = showLogin ?? throw new ArgumentNullException(nameof(showLogin));
+        }
+
+        /// <summary>
+        /// Why <see cref="LoginPolicy.ShouldAutoLogin"/> chose the automatic login, or null when it
+        /// chose the Login screen. The decision is the policy's; this only names the clause for the
+        /// log line, in the policy's order.
+        /// </summary>
+        internal static string AutoLoginReason(in BackendCommandLine.Settings settings, bool testLabBuild, bool isBatchMode)
+        {
+            if (!LoginPolicy.ShouldAutoLogin(settings, testLabBuild, isBatchMode)) return null;
+            if (settings.AutoLogin.HasValue) return "auto-login flag";
+            if (testLabBuild) return "testlab build";
+            if (isBatchMode) return "batchmode";
+            if (!string.IsNullOrEmpty(settings.DeviceId)) return "explicit device id";
+            return "policy";
+        }
+
+        /// <summary>The Login screen's choice; null on the automatic path and until the player chooses.</summary>
+        public LoginResult Login => this.login;
 
         /// <summary>
         /// What the player is told about the connection; null until <see cref="Start"/>. Retry
@@ -152,8 +218,81 @@ namespace Scripts.DI
 
         private async UniTaskVoid RunAsync(CancellationToken cancellationToken)
         {
+            var reason = this.autoLoginReason();
+            if (reason != null)
+            {
+                Debug.Log($"{MainSessionFlow.Tag} login: automatic ({reason})");
+            }
+            else if (!await this.WaitForLoginAsync(cancellationToken))
+            {
+                return;
+            }
+
             var flow = await this.RunFlowAsync(cancellationToken);
             this.Recovery.FlowFinished(flow);
+        }
+
+        /// <summary>
+        /// Pushes the Login screen and waits for its choice. False when the scope ended first. A
+        /// screen that cannot open falls back to the automatic device login, loudly, rather than
+        /// leaving the player in an empty scene.
+        /// </summary>
+        private async UniTask<bool> WaitForLoginAsync(CancellationToken cancellationToken)
+        {
+            Debug.Log($"{MainSessionFlow.Tag} login: waiting for the login screen");
+            try
+            {
+                await this.showLogin(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    $"{MainSessionFlow.Tag} login: the login screen could not open ({exception.Message}); " +
+                    "falling back to the automatic device login");
+                Debug.Log($"{MainSessionFlow.Tag} login: automatic (login screen unavailable)");
+                return true;
+            }
+
+            LoginResult result;
+            try
+            {
+                result = await this.loginGate.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            this.login = result;
+            Debug.Log($"{MainSessionFlow.Tag} login: {result.Method} chosen");
+            return true;
+        }
+
+        /// <summary>
+        /// Waits for the scene's UI layers (<see cref="EconomyUiHost.CanShowScreens"/>), then pushes
+        /// the Login screen on the scene's one navigator.
+        /// </summary>
+        private static async UniTask ShowLoginScreenAsync(
+            IScreenNavigator navigator, EconomyUiHost host, CancellationToken cancellationToken)
+        {
+            var deadline = Time.realtimeSinceStartup + LoginHostTimeoutSeconds;
+            while (!host.CanShowScreens)
+            {
+                if (Time.realtimeSinceStartup > deadline)
+                {
+                    throw new TimeoutException(
+                        $"the scene's UI layers were not attached within {LoginHostTimeoutSeconds:0} s " +
+                        $"(Resources/{GameplayPanelDriver.PanelSettingsResource} missing?)");
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
+            }
+
+            await navigator.PushAsync<LoginViewModel>();
         }
 
         public void Tick()
@@ -181,8 +320,17 @@ namespace Scripts.DI
         {
             var flow = new MainSessionFlow();
             this.Flow = flow;
+            var endpoint = this.endpointFactory();
+            var chosen = this.login;
+            if (chosen != null)
+            {
+                // The screen authenticated already, and NakamaSessionService holds that session.
+                // Authenticating the device here would replace an email login with a guest one.
+                endpoint = new ScreenAuthenticatedEndpoint(endpoint, chosen.UserId);
+            }
+
             await flow.RunAsync(
-                this.endpointFactory(),
+                endpoint,
                 this.backend.DeviceId,
                 this.backend.Value.MapId,
                 this.backend.Value.CreatesParty,
@@ -278,6 +426,43 @@ namespace Scripts.DI
 
             // Last: nothing listens any more, and Disconnect() above cannot reach a destroyed view.
             this.overlay?.Dispose();
+        }
+
+        /// <summary>
+        /// The flow's endpoint after the Login screen authenticated: device authentication returns
+        /// the screen's user id (the session is already held), everything else is the inner endpoint.
+        /// A Retry runs a fresh flow over the same held session.
+        /// </summary>
+        private sealed class ScreenAuthenticatedEndpoint : MainSessionFlow.IEndpoint
+        {
+            private readonly MainSessionFlow.IEndpoint inner;
+            private readonly string userId;
+
+            public ScreenAuthenticatedEndpoint(MainSessionFlow.IEndpoint inner, string userId)
+            {
+                this.inner = inner;
+                this.userId = userId;
+            }
+
+            public string UserId => this.inner.UserId;
+
+            public Task<string> AuthenticateDeviceAsync(string deviceId, CancellationToken cancellationToken)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return Task.FromResult(this.userId);
+            }
+
+            public Task ConnectAsync(string mapId, CancellationToken cancellationToken) =>
+                this.inner.ConnectAsync(mapId, cancellationToken);
+
+            public Task<string> EnsurePartyAsync(bool create, string partyIdToJoin, CancellationToken cancellationToken) =>
+                this.inner.EnsurePartyAsync(create, partyIdToJoin, cancellationToken);
+
+            public Task<CharacterChoice> SelectCharacterAsync(string userId, CancellationToken cancellationToken) =>
+                this.inner.SelectCharacterAsync(userId, cancellationToken);
+
+            public Task ConnectToDungeonAsync(string contentId, string partyId, CancellationToken cancellationToken) =>
+                this.inner.ConnectToDungeonAsync(contentId, partyId, cancellationToken);
         }
 
         /// <summary>Adapts the Nakama service and the netcode client to the flow's seam.</summary>
@@ -408,6 +593,36 @@ namespace Scripts.DI
                 // remembers the party id alongside the map.
                 await this.client.ConnectToDungeonAsync(contentId, partyId, cancellationToken);
             }
+        }
+    }
+
+    /// <summary>
+    /// The Login screen's <see cref="ILoginService"/> over <see cref="NakamaSessionService"/>:
+    /// guest = device authentication with this process's device id, email = sign-in to an
+    /// existing account only (<c>create: false</c>). The service keeps the session, which the
+    /// session driver then uses for the gateway hop.
+    /// </summary>
+    public sealed class NakamaLoginService : ILoginService
+    {
+        private readonly NakamaSessionService nakama;
+        private readonly BackendSettings backend;
+
+        public NakamaLoginService(NakamaSessionService nakama, BackendSettings backend)
+        {
+            this.nakama = nakama ?? throw new ArgumentNullException(nameof(nakama));
+            this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        }
+
+        public async Task<string> AuthenticateGuestAsync(CancellationToken cancellationToken)
+        {
+            var session = await this.nakama.AuthenticateDeviceAsync(this.backend.DeviceId, cancellationToken);
+            return session.UserId;
+        }
+
+        public async Task<string> AuthenticateEmailAsync(string email, string password, CancellationToken cancellationToken)
+        {
+            var session = await this.nakama.AuthenticateEmailAsync(email, password, create: false, ct: cancellationToken);
+            return session.UserId;
         }
     }
 }

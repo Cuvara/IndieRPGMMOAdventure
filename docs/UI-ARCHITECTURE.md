@@ -197,6 +197,62 @@ because it is a fact about what the game *registers* at runtime rather than abou
 references. A grep for `RegisterScreenManager` in `Assets/` returning nothing is the check, and
 it is a human one.
 
+## Login screen
+
+The first screen a person sees in MainScene, and the template for a pre-authentication screen.
+Files: `Assets/UI/Login/Login.uxml` + `Login.uss` (Addressables key `Login`),
+`Assets/Scripts/UI/Login/` (`LoginViewModel`, `LoginView`, `LoginGate`, `ILoginService`,
+`LoginResult`, `LoginMethod`), the decision in `Assets/Scripts/Session/LoginPolicy.cs`, the
+wiring in `MainSceneInstaller` and `MainSessionDriver`.
+
+**MVVM, no model.** `LoginViewModel : BaseScreenViewModel` holds `Email`, `Password`, `Error`,
+`Busy`/`Idle` and three commands: `PlayAsGuest` (device authentication), `SignInWithEmail`
+(email and password, existing accounts only: `create: false`) and `Recover`, a command that can
+never execute (the hook for account recovery, see `docs/ACCOUNT-RECOVERY.md`). `LoginView :
+BaseBindableView<LoginViewModel>` is the only login type that knows UI Toolkit. The
+ViewModel authenticates through `ILoginService`, which the DI assembly implements over
+`NakamaSessionService` (`NakamaLoginService`), so the ViewModel never sees a Nakama type and the
+tests drive it with a fake.
+
+**Registration.** `MainSceneInstaller` registers `LoginGate` (scene singleton),
+`NakamaLoginService` as `ILoginService`, the error wording as a `Func<Exception, string>`
+instance (`MainSceneInstaller.DescribeLoginFailure`, which is `SessionFailureMapper.Describe`
+with a fallback for an empty message) and `RegisterScreen<LoginViewModel, LoginView>(LoginView.AssetKey,
+ScreenOptions.None)`: a full screen in the show layer of the scene's one `ScreenNavigator`,
+below the Shop modal. The `Func` is registered on purpose: VContainer resolves every constructor
+parameter and does not honour the ViewModel's optional `describe = null`, so without it the
+screen would fail to open. No second navigator, no GameFoundation screen flow.
+
+**The gate.** A successful sign-in completes `LoginGate` with a `LoginResult` (method and user
+id) and pops the screen. A failure stays on the screen's `Error` line and leaves the gate open,
+so the player can try again. Closing the screen cancels a pending request.
+
+**Who waits, and the auto-login rule.** `MainSessionDriver.Start` asks
+`LoginPolicy.ShouldAutoLogin(settings, LoginPolicy.TestLabBuild, Application.isBatchMode)`
+once. The first clause that applies decides:
+
+1. an explicit `-cuvara-auto-login` / `-autoLogin` / `CUVARA_AUTO_LOGIN` value, true or false;
+2. a testlab build (`CUVARA_TESTLAB`): automatic;
+3. a batchmode player: automatic;
+4. an explicit device id (`-cuvara-device`, which `run-clients.sh` and `verify-multiclient.sh`
+   always pass): automatic;
+5. otherwise the Login screen.
+
+Automatic logs `[DOTSNet] login: automatic (<reason>)` and runs exactly the device-auth flow the
+driver always ran. The screen path logs `[DOTSNet] login: waiting for the login screen`, waits
+for the scene's UI layers (`EconomyUiHost.CanShowScreens`, at most 10 s), pushes `LoginViewModel`,
+awaits the gate, logs `[DOTSNet] login: <Guest|Email> chosen`, and then runs the same
+`MainSessionFlow`. In that flow, device authentication returns the screen's user id instead of
+authenticating again, because `NakamaSessionService` already holds the session and a device
+login would replace an email login. The `Authenticating` / `Auth OK` / `IN WORLD` markers are
+therefore printed as before, and a Retry from the session overlay reuses the held session. Errors
+after the choice (gateway, game server, kicks) surface through the existing SessionStatus
+overlay. A Login screen that cannot open (no UI layers, push failed) logs an error and falls back
+to the automatic device login rather than leaving the player in an empty scene.
+
+Tests: `Assets/Tests/Editor/Login/` (`LoginPolicyTests`, `LoginViewModelTests`,
+`LoginDriverTests`).
+
 ## Testability
 
 A ViewModel must be testable as a plain C# class, with no scene, no `UIDocument`, no
