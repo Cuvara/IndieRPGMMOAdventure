@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Submodules `Packages/com.gdk.core` (GameFoundation) and `Packages/com.gdk.3rd` (ThirdPartyServices)**, with their
+  `.gitmodules` entries and lock-only dependencies (`com.frostbun.unit.*` x5, `org.nuget.sylvan.data.csv`). The client
+  does not use GameFoundation. `org.nuget.r3` 1.3.0 is promoted to a direct manifest dependency because
+  `com.cysharp.r3` and `com.ivanmurzak.unity.mcp` reference `R3.dll`. Reason: `com.gdk.core` tests referenced
+  `BaseUIToolkitItemPresenter` / `BaseUIToolkitItemView`, removed in com.cuvara.uitoolkit 0.13 (PR #200 01-ci run
+  51764853811). Docs and the `PrimitiveViewAssetProvider` comments no longer present GameFoundation as a route.
+
 ### Changed
+
+- **`GameVersion` namespace** is now `BuildScripts.Runtime` (was `GameFoundation.BuildScripts.Runtime`); it has no callers.
 
 - **Merged `develop` (3ea529d, PR #199) into the uitoolkit v0.14.0 topic.** The pins are now
   com.cuvara.uitoolkit v0.14.0 (topic), com.cuvara.netcode v0.57.1 and unity-build-workflows v7.5.0 (develop),

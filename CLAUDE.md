@@ -462,10 +462,10 @@ which is what the netcode-sample and benchmark players use.
 
 ## Architecture
 
-### Git Submodules (3)
-- `Packages/com.gdk.core` — GameFoundation (NightHowlGames) — core game systems framework
-- `Packages/com.gdk.3rd` — ThirdPartyServices (NightHowlGames) — analytics/ads integrations
+### Git Submodules (1)
 - `unity-build-workflows` — CI/CD toolkit (Cuvara)
+
+GameFoundation (`com.gdk.core`) and ThirdPartyServices (`com.gdk.3rd`) were removed on 2026-12-25: the client does not use them.
 
 Run `git submodule update --init --recursive` after clone.
 

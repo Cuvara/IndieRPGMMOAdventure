@@ -173,20 +173,15 @@ a second navigation system** beside the one that already exists. Follow the exis
 `com.cuvara.uitoolkit` owns screen navigation. `IScreenNavigator` is the single abstraction;
 there is no second one and there must not be.
 
-This needs saying explicitly, because the reading depends on a fact that is true today and is
-written in no file: **GameFoundation's screen flow is never wired in this project.** `Assets/`
-has zero references to `GameFoundationVContainer`, `RegisterGameFoundation`,
-`RegisterScreenManager` or `IScreenManager` — measured on 2026-08-21, not assumed. The fork
-`Packages/com.gdk.core` is frozen and read-only to us; its `ScreenManager`,
-screen backend and back navigation are orphaned and must stay that way. None of it is a
-second MVVM base: screens use the package's ViewModel and View types below.
+GameFoundation is not part of this client. `Packages/com.gdk.core` (and `Packages/com.gdk.3rd`)
+were removed on 2026-12-25; before that its screen flow was never wired here. No second MVVM
+base exists: screens use the package's ViewModel and View types below.
 
 So:
 
-- **Do not call `RegisterScreenManager()`**, or otherwise install GameFoundation's screen flow,
-  in this project. It would be a perfectly reasonable thing to do — the code is right there in
-  `Packages/` and it works — which is exactly why it is written down here. Doing it makes the
-  count two, and this section is the only thing standing between a contributor and that.
+- **Do not bring in a second screen-flow system** (for example GameFoundation's `ScreenManager`
+  via `RegisterScreenManager()`). Doing it makes the navigator count two, and this section is
+  the only thing standing between a contributor and that.
 - New screens are a package `BaseScreenViewModel` plus a `BaseBindableView`, are registered with
   `RegisterScreen<TViewModel, TView>(key)`, and are opened through `IScreenNavigator`
   (`PushAsync<TViewModel, TModel>(model)`). The package's earlier presenter bases were

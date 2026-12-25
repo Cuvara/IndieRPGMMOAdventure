@@ -55,13 +55,13 @@ resolve `IPublisher<T>` at container build. MessagePipe's `RegisterMessagePipe()
 first thing `RegisterDots` does. This is also the project's first `RegisterMessagePipe` call:
 future consumers add brokers to it, never a second `RegisterMessagePipe`.
 
-### View provider: primitive fallback, not GameFoundation — deliberately
+### View provider: primitive fallback
 
 The package ships `RegisterGameFoundationViewProvisioning()`, which resolves GameFoundation's
-`IAssetsManager` + `IObjectPoolManager`. **This project's container registers neither** —
-`GameLifetimeScope` never calls `RegisterGameFoundation()`, and standing up the whole
-GameFoundation service stack (audio, pooling, asset management) to feed the view layer is a
-project decision, not DOTS wiring. Until then, `PrimitiveViewAssetProvider` (adapted from the
+`IAssetsManager` + `IObjectPoolManager`. **GameFoundation is not part of this client**
+(`Packages/com.gdk.core` was removed on 2026-12-25), so that route does not exist here. The
+replacement route is an Addressables-backed provider fed by the DOTS view library (see
+CLAUDE.md, "DOTS view library"). Until then, `PrimitiveViewAssetProvider` (adapted from the
 package's NetworkedPrediction sample) pools capsules/spheres for real, so the recycle path is
 exercised. The swap instructions live on that class; the test
 `ViewAssetProvider_IsThePrimitiveFallback` is the assertion to flip when it happens.

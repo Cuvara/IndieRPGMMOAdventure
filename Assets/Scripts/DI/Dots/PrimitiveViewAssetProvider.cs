@@ -13,16 +13,11 @@ namespace Scripts.DI.Dots
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Why this and not <c>GameFoundationViewAssetProvider</c>.</b> The GameFoundation-backed
-    /// provider resolves <c>IAssetsManager</c> + <c>IObjectPoolManager</c>, which
-    /// <c>RegisterGameFoundation()</c> registers — and this project's <c>GameLifetimeScope</c>
-    /// never calls that. Wiring the whole GameFoundation service stack into the container just to
-    /// feed the view layer is a project decision (audio, pooling and asset management all come
-    /// with it), not something to smuggle in with the DOTS wiring. When that decision is made,
-    /// replace the <c>IViewAssetProvider</c> registration in
-    /// <see cref="DotsRegistration.RegisterDots"/> with
-    /// <c>builder.RegisterGameFoundationViewProvisioning()</c> after
-    /// <c>RegisterGameFoundation()</c> and delete this class.
+    /// <b>Why a primitive provider.</b> No authored view art or asset pipeline backs this provider.
+    /// GameFoundation is not part of this client, so it is not a route. The replacement route is
+    /// an Addressables-backed provider fed by the DOTS view library (see CLAUDE.md, "DOTS view
+    /// library"). When that provider exists, replace the <c>IViewAssetProvider</c> registration in
+    /// <see cref="DotsRegistration.RegisterDots"/> and delete this class.
     /// </para>
     /// <para>
     /// Adapted from the package's <c>Samples~/NetworkedPrediction/PrimitiveViewProvider</c>. It
