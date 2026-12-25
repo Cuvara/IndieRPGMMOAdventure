@@ -13,7 +13,7 @@ namespace Scripts.DI
     using Scripts.UI;
     using Scripts.UI.Shop;
     using Cuvara.UIToolkit.Core;
-    using ServiceImplementation.IAPServices;
+    using Scripts.Nakama.Economy.Purchase.Store;
     using UnityEngine;
     using VContainer;
     using VContainer.Unity;

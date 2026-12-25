@@ -14,7 +14,7 @@ namespace Scripts.UI.Shop
     using WireShopView = Shared.GameLogic.Gameplay.ShopView;
 
     /// <summary>
-    /// The vendor shop screen's ViewModel (MVVM, com.cuvara.uitoolkit 0.12): projects the
+    /// The vendor shop screen's ViewModel (MVVM, com.cuvara.uitoolkit): projects the
     /// server's shop and inventory snapshots into rows and sends identifier-only intents.
     /// The model is the vendor id (<c>PushAsync&lt;ShopViewModel, string&gt;(vendorId)</c>).
     /// </summary>

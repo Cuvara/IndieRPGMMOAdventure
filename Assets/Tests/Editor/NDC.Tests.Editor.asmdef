@@ -35,8 +35,7 @@
         "NDC.Scripts.Session",
         "NDC.Scripts.Gameplay",
         "UniTask",
-        "NDC.Scripts.Nakama.Economy",
-        "3rd.IAP"
+        "NDC.Scripts.Nakama.Economy"
     ],
     "includePlatforms": [
         "Editor"

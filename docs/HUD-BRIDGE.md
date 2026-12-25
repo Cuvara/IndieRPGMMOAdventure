@@ -21,7 +21,7 @@ LocalTransform     ─┘   (SimulationGroup)  (singleton)  (PresentationGroup) 
 
 Every arrow is one-way and each layer knows only the one below it. ECS code never touches a
 `VisualElement` (the contract in `docs/UI-ARCHITECTURE.md`); the View binds the ViewModel
-with the uitoolkit package's MVVM bindings (`Documentation~/MVVM.md`, 0.12), and the whole shape is the
+with the uitoolkit package's MVVM bindings (`Documentation~/MVVM.md`), and the whole shape is the
 package's `Samples~/EcsHud` productionized against the real netcode world.
 
 ## What is actually bridged
@@ -73,8 +73,11 @@ in spirit) composes everything:
    arms its one-shot catch-up push.
 3. Teardown (`OnDestroy`), in reverse: **sink first** (a registered sink keeps
    sink → ViewModel → visual tree alive — the standard silent UI leak), then
-   `HudEcsBootstrap.Uninstall` (destroys both systems; `HudStateSystem.OnDestroy` takes its
-   singleton with it, so a reinstall catches up from fresh data, not stale), then the view (`DestroySelf` also unbinds it).
+   `HudEcsBootstrap.Uninstall` (removes each system from its group's update list and re-sorts the group,
+   then destroys both systems — `World.DestroySystem` alone leaves the destroyed handle in the group's list,
+   and the next `SortSystems` throws a `NullReferenceException` in `GenerateMasterUpdateList`;
+   `HudStateSystem.OnDestroy` takes its singleton with it, so a reinstall catches up from fresh data, not stale),
+   then the view (`DestroySelf` also unbinds it).
    Unlike the dots view systems, these are destroyed on scene teardown: they exist only for
    the HUD and the default world outlives the scene.
 

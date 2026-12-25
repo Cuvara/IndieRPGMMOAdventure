@@ -9,7 +9,7 @@ Where this file and a habit disagree, this file wins.
 
 | Kind of UI | Technology |
 |---|---|
-| Screen / application UI | UI Toolkit — UXML + USS + MVP + VContainer |
+| Screen / application UI | UI Toolkit — UXML + USS + MVVM + VContainer |
 | World-space and combat UI | Prefab / uGUI |
 
 UI Toolkit is the **default** for screens. Do not create a Canvas + GameObject + prefab
@@ -45,7 +45,7 @@ network calls, no ECS queries, no state mutation, no domain rules.
 backgrounds, states, shared component and theme styles. Prefer reusable classes over
 duplicated blocks. No logic of any kind.
 
-**View** — the adapter between UI Toolkit and the ViewModel (MVVM, com.cuvara.uitoolkit 0.12,
+**View** — the adapter between UI Toolkit and the ViewModel (MVVM, com.cuvara.uitoolkit,
 `Documentation~/MVVM.md`). It derives `BaseBindableView<TViewModel>`, knows `VisualElement`,
 `Button`, `Label`, `ListView`, the UXML structure and the USS classes, and declares its
 bindings once in `OnBind(vm, b)`: `b.Text`, `b.Visible`, `b.OneWay` (with converters for UI
@@ -62,6 +62,10 @@ hosted outside the navigator derives `BindableViewModel` and its host calls `vie
 It must **not** depend on `UIDocument`, `VisualElement`, `Button`, `Label`, UXML or USS, and it
 has no reference to its view. Never inject a `UIDocument` into a ViewModel; that type belongs
 to the View boundary.
+
+The client pins `com.cuvara.uitoolkit` v0.14.0, which adds the opt-in `[ObservableProperty]` /
+`[UICommand]` source generator. The client's ViewModels do not use it: their properties and
+commands are hand-written.
 
 **Service** — application and gameplay logic. Knows nothing about UI Toolkit. May talk to
 ECS, repositories, the network layer and persistence.
@@ -169,24 +173,20 @@ a second navigation system** beside the one that already exists. Follow the exis
 `com.cuvara.uitoolkit` owns screen navigation. `IScreenNavigator` is the single abstraction;
 there is no second one and there must not be.
 
-This needs saying explicitly, because the reading depends on a fact that is true today and is
-written in no file: **GameFoundation's screen flow is never wired in this project.** `Assets/`
-has zero references to `GameFoundationVContainer`, `RegisterGameFoundation`,
-`RegisterScreenManager` or `IScreenManager` — measured on 2026-08-21, not assumed. The fork
-`Packages/com.gdk.core` is frozen and read-only to us; its `ScreenManager`,
-`BaseUIToolkitScreenPresenter`, `UIToolkitScreenViewBackend` and `UIToolkitBackNavigation` are
-orphaned and must stay that way.
+GameFoundation is not part of this client. `Packages/com.gdk.core` (and `Packages/com.gdk.3rd`)
+were removed on 2026-12-25; before that its screen flow was never wired here. No second MVVM
+base exists: screens use the package's ViewModel and View types below.
 
 So:
 
-- **Do not call `RegisterScreenManager()`**, or otherwise install GameFoundation's screen flow,
-  in this project. It would be a perfectly reasonable thing to do — the code is right there in
-  `Packages/` and it works — which is exactly why it is written down here. Doing it makes the
-  count two, and this section is the only thing standing between a contributor and that.
+- **Do not bring in a second screen-flow system** (for example GameFoundation's `ScreenManager`
+  via `RegisterScreenManager()`). Doing it makes the navigator count two, and this section is
+  the only thing standing between a contributor and that.
 - New screens are a package `BaseScreenViewModel` plus a `BaseBindableView`, are registered with
   `RegisterScreen<TViewModel, TView>(key)`, and are opened through `IScreenNavigator`
-  (`PushAsync<TViewModel, TModel>(model)`). The package's MVP presenter bases are obsolete
-  since 0.12 and removed in 0.13; the client has no screen left on them.
+  (`PushAsync<TViewModel, TModel>(model)`). The package's earlier presenter bases were
+  deprecated in 0.12 and removed in 0.13 (see its `MIGRATION-0.13.md`); MVVM is the only screen
+  pattern and the client has no screen left on the old one.
   The social screens (zone chat, friends, guild) are registered this way in `MainSceneInstaller`;
   see `docs/SOCIAL.md`.
 - Nothing in the package may reference GameFoundation. `check_standalone.py` enforces that
@@ -514,6 +514,7 @@ UI architecture per screen.
 
 ## Design workflow
 
-Figma is the design source: Figma → UXML + USS → View → MVP. Generated UXML/USS is a
+Figma is the design source: Figma → UXML + USS → View → ViewModel. Generated UXML/USS is a
 starting point only — normalise names, drop dead elements, extract reusable components,
-clean the USS, and keep the MVP boundaries intact. Do not trust a generated tree as shipped.
+clean the USS, and keep the MVVM boundaries intact (the View queries elements and binds; the
+ViewModel never sees it). Do not trust a generated tree as shipped.

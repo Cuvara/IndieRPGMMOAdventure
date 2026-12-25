@@ -122,7 +122,7 @@ namespace Tests.Editor
 
         // ---- the model type a screen takes ---------------------------------------------------
 
-        private abstract class FakePresenter : IUIToolkitScreenPresenter
+        private abstract class FakeScreen : IUIToolkitScreen
         {
             public ScreenLifecycleState State => default;
 
@@ -131,48 +131,48 @@ namespace Tests.Editor
             public IUIToolkitView View => null;
         }
 
-        private sealed class NoModelPresenter : FakePresenter
+        private sealed class NoModelScreen : FakeScreen
         {
         }
 
-        private sealed class StringModelPresenter : FakePresenter, IUIToolkitScreenPresenter<string>
+        private sealed class StringModelScreen : FakeScreen, IUIToolkitScreen<string>
         {
         }
 
-        private sealed class IntModelPresenter : FakePresenter, IUIToolkitScreenPresenter<int>
+        private sealed class IntModelScreen : FakeScreen, IUIToolkitScreen<int>
         {
         }
 
-        private sealed class ObjectModelPresenter : FakePresenter, IUIToolkitScreenPresenter<object>
+        private sealed class ObjectModelScreen : FakeScreen, IUIToolkitScreen<object>
         {
         }
 
         [Test]
-        public void Model_StringAndBaseTypePresenters_AcceptAStringModel()
+        public void Model_StringAndBaseTypeScreens_AcceptAStringModel()
         {
-            Assert.That(ScreenModelCheck.TryAcceptString(typeof(StringModelPresenter), "Shop", out var error), Is.True);
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(StringModelScreen), "Shop", out var error), Is.True);
             Assert.That(error, Is.Null);
 
-            // IUIToolkitScreenPresenter<in TModel> is contravariant, so PushAsync<T, string> is valid for it.
-            Assert.That(ScreenModelCheck.TryAcceptString(typeof(ObjectModelPresenter), "Any", out error), Is.True);
+            // IUIToolkitScreen<in TModel> is contravariant, so PushAsync<T, string> is valid for it.
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(ObjectModelScreen), "Any", out error), Is.True);
         }
 
         [Test]
-        public void Model_NonStringPresenter_IsRefusedAndNamesTheModelType()
+        public void Model_NonStringScreen_IsRefusedAndNamesTheModelType()
         {
-            Assert.That(ScreenModelCheck.TryAcceptString(typeof(IntModelPresenter), "Quest", out var error), Is.False);
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(IntModelScreen), "Quest", out var error), Is.False);
             Assert.That(error, Does.Contain("Quest").And.Contain("Int32").And.Contain("not string"));
         }
 
         [Test]
-        public void Model_PresenterWithoutAModel_IsRefusedAndSaysSo()
+        public void Model_ScreenWithoutAModel_IsRefusedAndSaysSo()
         {
-            Assert.That(ScreenModelCheck.TryAcceptString(typeof(NoModelPresenter), "Menu", out var error), Is.False);
+            Assert.That(ScreenModelCheck.TryAcceptString(typeof(NoModelScreen), "Menu", out var error), Is.False);
             Assert.That(error, Does.Contain("Menu").And.Contain("takes no model"));
         }
 
         [Test]
-        public void Model_NullPresenter_Throws()
+        public void Model_NullScreen_Throws()
         {
             Assert.Throws<ArgumentNullException>(() => ScreenModelCheck.TryAcceptString(null, "x", out _));
         }

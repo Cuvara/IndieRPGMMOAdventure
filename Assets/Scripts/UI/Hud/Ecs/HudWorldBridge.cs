@@ -65,22 +65,36 @@ namespace Scripts.UI.Hud.Ecs
                 return;
             }
 
-            this.Install();
+            if (this.uiDocument == null)
+            {
+                this.uiDocument = this.GetComponent<UIDocument>();
+            }
+
+            this.Install(this.world, this.uiDocument.rootVisualElement);
 
             // Installed. From here the bridge system is the data path; this component has
             // no per-frame job and switches itself off (OnDestroy still runs).
             this.enabled = false;
         }
 
-        private void Install()
+        /// <summary>The view this bridge hosts; null before <see cref="Install"/> and after teardown.</summary>
+        internal HudView View => this.view;
+
+        /// <summary>
+        /// Builds the view under <paramref name="parent"/>, binds it to a new ViewModel and enrolls the
+        /// sink in <paramref name="target"/>. Binds at most once: a second call while installed is a
+        /// no-op, so a re-entered install cannot leave a second view bound to a second ViewModel.
+        /// </summary>
+        internal void Install(World target, VisualElement parent)
         {
-            if (this.uiDocument == null)
+            if (this.view != null)
             {
-                this.uiDocument = this.GetComponent<UIDocument>();
+                return;
             }
 
+            this.world = target;
             this.view = new HudView(this.hudAsset);
-            this.uiDocument.rootVisualElement.Add(this.view.Root);
+            parent.Add(this.view.Root);
             this.view.Show();
 
             var viewModel = new HudViewModel();

@@ -7,8 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Submodules `Packages/com.gdk.core` (GameFoundation) and `Packages/com.gdk.3rd` (ThirdPartyServices)**, with their
+  `.gitmodules` entries and lock-only dependencies (`com.frostbun.unit.*` x5, `org.nuget.sylvan.data.csv`). The client
+  does not use GameFoundation. `org.nuget.r3` 1.3.0 is promoted to a direct manifest dependency because
+  `com.cysharp.r3` and `com.ivanmurzak.unity.mcp` reference `R3.dll`. Reason: `com.gdk.core` tests referenced
+  `BaseUIToolkitItemPresenter` / `BaseUIToolkitItemView`, removed in com.cuvara.uitoolkit 0.13 (PR #200 01-ci run
+  51764853811). Docs and the `PrimitiveViewAssetProvider` comments no longer present GameFoundation as a route.
+  Also removed: `Assets/Resources/SceneToolBarExtend.asset` (its script was `com.gdk.core`'s `SceneToolBarExtend`) and
+  `Assets/Packages/com.gdk.core` (Odin `TypeRegistryUserConfig` left over from `com.gdk.core`).
+
 ### Changed
 
+- **`IIapServices`, `DummyIapServices`, `IAPModel`, `ProductType` and `ProductData` are now client-owned**
+  (`Assets/Scripts/Nakama/Economy/Purchase/Store/`, namespace `Scripts.Nakama.Economy.Purchase.Store`), a minimal
+  port of the `3rd.IAP` adapter of the removed `com.gdk.3rd` with the same type names and member signatures. No
+  asmdef references `3rd.IAP` any more. Behaviour is unchanged: only `DummyIapServices` validates (store `fake`).
+
+- **`GameVersion` namespace** is now `BuildScripts.Runtime` (was `GameFoundation.BuildScripts.Runtime`); it has no callers.
+
+- **Merged `develop` (3ea529d, PR #199) into the uitoolkit v0.14.0 topic.** The pins are now
+  com.cuvara.uitoolkit v0.14.0 (topic), com.cuvara.netcode v0.57.1 and unity-build-workflows v7.5.0 (develop),
+  dots v0.35.1; manifest and lock agree. netcode v0.57.1 only adds `WorldState.CountRemotePlayers(selfId)`, so
+  the topic's client code needs no change. Only `Packages/manifest.json` and this file conflicted.
+- **Merged `develop` (4e802cf, PR #198) into the uitoolkit v0.14.0 topic and moved its new code to the 0.13 names.**
+  develop's party screen toggle, inventory toggle, `MainSessionDriver` and TestLab screen capture used
+  `IUIToolkitScreenPresenter` / `ScreenRegistry.PresenterTypes`, removed in com.cuvara.uitoolkit 0.13; they now use
+  `IUIToolkitScreen` / `ScreenTypes` (MIGRATION-0.13.md). No behaviour change; the pins stay uitoolkit v0.14.0,
+  dots v0.35.1, netcode v0.57.0.
 - **`unity-build-workflows` pinned to the exact tag `v7.5.0`** (was the moving `@v7` = v7.1.2) in every caller
   (`01-ci`, `10-build-development`, `11-build-release`, `20-release-android`, `22-release-webgl`,
   `23-release-windows`, `24-release-linux`: the `uses:` line and `toolkit-ref`) and in the submodule gitlink
@@ -53,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **PlayMode binding tests for the gameplay panel and the shop, and bind-once tests.** `Tests.Runtime.GameplayPanelViewBindingTests` binds `GameplayPanelView` over its enrolled UXML to a real ViewModel (captions follow the ViewModel, rows appear in the `ListView`, a row button runs the command with that row, `Unbind` leaves no live binding). `Tests.Runtime.ShopViewBindingTests` opens `ShopView` through the real `ScreenNavigator` with fake services (offers and bag lists, error text, the close command). `NDC.Tests.Runtime.asmdef` gains the references they need. EditMode `Tests.Editor.BindOnce.HudWorldBridgeBindOnceTests` and `Tests.Editor.BindOnce.GameplayPanelDriverBindOnceTests` assert that `HudWorldBridge` and `GameplayPanelDriver` bind their view to one ViewModel exactly once.
 - **Android builds in `docs/BUILDS.md`.** Records `10-build-development.yml` `platform=Android`: run 51697055678
   (`environment=development`, failed at environment branch protection) and run 51697275609
   (`environment=cloud-test`, success, 63644324-byte APK zip, validation 9 of 9 checks, EditMode 3504/3505 passed,
@@ -366,6 +394,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.uitoolkit` v0.13.0 -> v0.14.0.** Manifest and lock both move; the lock is what resolves. v0.14.0 adds the opt-in `[ObservableProperty]` / `[UICommand]` source generator (shipped as an analyzer DLL; the LoadingFlow sample uses it); its dependencies are unchanged. The client does not adopt the generator, so no client code change. The `0.12` version mentions in UI doc comments and docs are dropped.
+- **`com.cuvara.uitoolkit` v0.12.0 -> v0.13.0.** Manifest and lock both move; the lock is what resolves. v0.13.0 removes the MVP presenter bases (`BaseUIToolkit*Presenter*`, the presenter item adapters) and renames `IUIToolkitScreenPresenter` to `IUIToolkitScreen`; the client already uses MVVM, so no client code change was needed. Docs: MVP guidance is removed from `docs/UI-ARCHITECTURE.md` and `docs/SESSION-RECOVERY.md`, and two test comments name the ViewModel.
 - **The Login screen's "Forgot password / recover account" button is enabled.** `LoginViewModel.Recover`
   was a command that could never execute; it now pushes the "Recover your account" screen while the Login
   screen is idle (`LoginViewModelTests` updated). `docs/ACCOUNT-RECOVERY.md` describes the shipped flow,
@@ -532,6 +562,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`HudEcsBootstrap.Uninstall` left the destroyed HUD systems in their groups' update lists.** `World.DestroySystem` /
+  `DestroySystemManaged` do not remove a system from its parent `ComponentSystemGroup`, so the next `SortSystems` of
+  `SimulationSystemGroup` resolved the destroyed `HudStateSystem` handle and threw a `NullReferenceException` in
+  `ComponentSystemGroup.GenerateMasterUpdateList` (PR #200 01-ci run 51794128670,
+  `HudWorldBridgeBindOnceTests.Install_AfterTeardown_BindsOneFreshView`). The same defect broke a MainScene reload in
+  the long-lived default world. `Uninstall` now calls `RemoveSystemFromUpdateList` and `SortSystems` on
+  `SimulationSystemGroup` / `PresentationSystemGroup` (skipped when absent) before destroying each system.
+- **`CountingInventory` in `GameplayPanelDriverBindOnceTests` now models real event remove semantics.** The fake
+  kept a hand counter that went negative when `Dispose` removed a handler that was never added, so
+  `Dispose_ReleasesTheBinding_AndAStartAfterItBindsNothing` failed with `Expected: 0 But was: -1` (run 51794128670).
+  `Subscribers` is now derived from the delegate (`GetInvocationList().Length`), like a real `event`, where removing an
+  absent handler is a no-op (commit f4401d7). Test-only change, no production code.
+- **`HudWorldBridge` and `GameplayPanelDriver` can no longer bind a second view.** `HudWorldBridge.Install` is a no-op while a view exists, and `GameplayPanelDriver.Start` runs once (and not after `Dispose`), so a re-entered call cannot leave a second view bound to a second ViewModel or leak the first one's inventory subscription.
 - **Party refusals from the server are reported as refusals.** A Nakama `ApiResponseException` with a 4xx
   status (party full, no such party, already in a party) used to reach `PartyService` callers as an
   `InvalidOperationException`, the type that means "the call never got an answer", so a game rule read

@@ -9,7 +9,7 @@ namespace Scripts.UI.Gameplay
     /// </summary>
     /// <remarks>
     /// The other half of this <c>partial</c> is <c>Resources/Generated/GameplayPanelView.uxml.g.cs</c>,
-    /// regenerated from the UXML by the uitoolkit codegen. MVVM (com.cuvara.uitoolkit 0.12,
+    /// regenerated from the UXML by the uitoolkit codegen. MVVM (com.cuvara.uitoolkit,
     /// <c>Documentation~/MVVM.md</c>): <see cref="BaseBindableView{TViewModel}.Bind"/> wires
     /// everything once and <see cref="BaseBindableView{TViewModel}.Unbind"/> (also run by
     /// <c>DestroySelf</c>) releases it. The inventory is a virtualized <see cref="ListView"/>

@@ -190,7 +190,7 @@ Acceptance: improvements lower measured p95/p99 frame cost or allocations in the
 
 Evidence: client DotsRegistration currently chooses PrimitiveViewAssetProvider and builds view config in code.
 
-- Select the production provider: existing GameFoundation pool or package pooled provider with a host asset loader. Avoid two owners for the same instances.
+- Select the production provider: package pooled provider with a host asset loader (GameFoundation is not part of this client; removed 2026-12-25). Avoid two owners for the same instances.
 - Define Addressables handle leases and scope lifetime; load once where appropriate, release only after all dependent views/pool instances are done.
 - Replace primitive-only acceptance with at least one representative animated prefab and one effect prefab.
 - Author ViewConfig/library assets and validate missing/mismatched keys in the build workflow.

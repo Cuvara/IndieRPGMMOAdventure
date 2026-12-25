@@ -154,7 +154,7 @@ namespace Tests.Editor.Inventory
 
             public int Depth => this.Top == null ? 0 : 1;
 
-            public IUIToolkitScreenPresenter Top { get; set; }
+            public IUIToolkitScreen Top { get; set; }
 
             public bool IsBusy { get; set; }
 
@@ -166,33 +166,33 @@ namespace Tests.Editor.Inventory
                 remove { }
             }
 
-            public event Action<IUIToolkitScreenPresenter> ScreenActivated
+            public event Action<IUIToolkitScreen> ScreenActivated
             {
                 add { }
                 remove { }
             }
 
-            public event Action<IUIToolkitScreenPresenter> ScreenDeactivated
+            public event Action<IUIToolkitScreen> ScreenDeactivated
             {
                 add { }
                 remove { }
             }
 
-            public async UniTask<TPresenter> PushAsync<TPresenter>() where TPresenter : class, IUIToolkitScreenPresenter
+            public async UniTask<TScreen> PushAsync<TScreen>() where TScreen : class, IUIToolkitScreen
             {
-                this.Pushed.Add(typeof(TPresenter));
+                this.Pushed.Add(typeof(TScreen));
                 await this.Complete();
                 return null;
             }
 
-            public UniTask<TPresenter> PushAsync<TPresenter, TModel>(TModel model)
-                where TPresenter : class, IUIToolkitScreenPresenter<TModel> => throw new NotSupportedException();
+            public UniTask<TScreen> PushAsync<TScreen, TModel>(TModel model)
+                where TScreen : class, IUIToolkitScreen<TModel> => throw new NotSupportedException();
 
-            public UniTask<TPresenter> ReplaceAsync<TPresenter>()
-                where TPresenter : class, IUIToolkitScreenPresenter => throw new NotSupportedException();
+            public UniTask<TScreen> ReplaceAsync<TScreen>()
+                where TScreen : class, IUIToolkitScreen => throw new NotSupportedException();
 
-            public UniTask<TPresenter> ReplaceAsync<TPresenter, TModel>(TModel model)
-                where TPresenter : class, IUIToolkitScreenPresenter<TModel> => throw new NotSupportedException();
+            public UniTask<TScreen> ReplaceAsync<TScreen, TModel>(TModel model)
+                where TScreen : class, IUIToolkitScreen<TModel> => throw new NotSupportedException();
 
             public async UniTask PopAsync()
             {
@@ -204,7 +204,7 @@ namespace Tests.Editor.Inventory
 
             public UniTask PopAllAsync() => throw new NotSupportedException();
 
-            public ScreenLifecycleState? StateOf<TPresenter>() where TPresenter : class, IUIToolkitScreenPresenter =>
+            public ScreenLifecycleState? StateOf<TScreen>() where TScreen : class, IUIToolkitScreen =>
                 throw new NotSupportedException();
 
             public bool HandleBack() => false;
@@ -217,7 +217,7 @@ namespace Tests.Editor.Inventory
         }
 
         /// <summary>A screen that is not the inventory screen.</summary>
-        private sealed class OtherScreen : IUIToolkitScreenPresenter
+        private sealed class OtherScreen : IUIToolkitScreen
         {
             public ScreenLifecycleState State => default;
 
