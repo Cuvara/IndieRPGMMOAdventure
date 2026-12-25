@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Merged `develop` (4e802cf, PR #198) into the uitoolkit v0.14.0 topic and moved its new code to the 0.13 names.**
+  develop's party screen toggle, inventory toggle, `MainSessionDriver` and TestLab screen capture used
+  `IUIToolkitScreenPresenter` / `ScreenRegistry.PresenterTypes`, removed in com.cuvara.uitoolkit 0.13; they now use
+  `IUIToolkitScreen` / `ScreenTypes` (MIGRATION-0.13.md). No behaviour change; the pins stay uitoolkit v0.14.0,
+  dots v0.35.1, netcode v0.57.0.
 - **`com.cuvara.netcode` v0.56.0 → v0.57.0**, DOTS Sample recopied from the tag (`.sample-source`
   updated; the sample files are byte-identical to v0.56.0). Manifest and lock both move; the lock is what
   resolves. No wire change; the package's own CI moved to the current sgl pin and the E2ECertification

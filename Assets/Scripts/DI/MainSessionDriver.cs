@@ -360,7 +360,7 @@ namespace Scripts.DI
         /// </summary>
         private static async UniTask ShowScreenAsync<TViewModel>(
             IScreenNavigator navigator, EconomyUiHost host, CancellationToken cancellationToken)
-            where TViewModel : class, IUIToolkitScreenPresenter
+            where TViewModel : class, IUIToolkitScreen
         {
             var deadline = Time.realtimeSinceStartup + ScreenHostTimeoutSeconds;
             while (!host.CanShowScreens)

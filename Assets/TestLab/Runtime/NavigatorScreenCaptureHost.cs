@@ -12,18 +12,18 @@ namespace TestLab
     /// <summary>
     /// The game side of <see cref="ScreenCaptureSequence"/>: pushes and pops the main scene's
     /// <see cref="IScreenNavigator"/> screens by the asset key they were registered with
-    /// (<c>RegisterScreen&lt;TPresenter, TView&gt;(key)</c>). Resolves the navigator lazily from
+    /// (<c>RegisterScreen&lt;TViewModel, TView&gt;(key)</c>). Resolves the navigator lazily from
     /// <see cref="MainSceneScope"/>, the same way the runner resolves its network services.
     /// </summary>
     /// <remarks>
-    /// The navigator pushes by presenter type, so a key is first mapped to its presenter through
+    /// The navigator pushes by screen type, so a key is first mapped to its screen through
     /// <see cref="ScreenRegistry"/> and the generic <c>PushAsync&lt;T&gt;()</c> is closed over it by
     /// reflection. That needs the closed generic to exist at run time: fine on the Mono player
     /// the testlab builds, not guaranteed under IL2CPP stripping. A screen that needs a model is
     /// opened without one (its default), which is what a capture of the empty layout wants. A key
     /// may carry a string model (<c>Shop=vendor_01</c>): then the screen is pushed through
-    /// <c>PushAsync&lt;TPresenter, string&gt;(model)</c>, which needs the presenter to implement
-    /// <c>IUIToolkitScreenPresenter&lt;string&gt;</c>; a screen that takes another model type is reported, not guessed at.
+    /// <c>PushAsync&lt;TScreen, string&gt;(model)</c>, which needs the screen to implement
+    /// <c>IUIToolkitScreen&lt;string&gt;</c>; a screen that takes another model type is reported, not guessed at.
     /// </remarks>
     internal sealed class NavigatorScreenCaptureHost : IScreenCaptureHost
     {
@@ -88,9 +88,9 @@ namespace TestLab
                 return false;
             }
 
-            Type presenter = null;
+            Type screen = null;
             string known = string.Empty;
-            foreach (Type type in this.registry.PresenterTypes)
+            foreach (Type type in this.registry.ScreenTypes)
             {
                 if (!this.registry.TryGet(type, out var registration))
                 {
@@ -100,17 +100,17 @@ namespace TestLab
                 known += (known.Length == 0 ? string.Empty : ", ") + registration.AssetKey;
                 if (string.Equals(registration.AssetKey, key, StringComparison.Ordinal))
                 {
-                    presenter = type;
+                    screen = type;
                 }
             }
 
-            if (presenter == null)
+            if (screen == null)
             {
                 error = $"no registered screen with key '{key}' (registered: {(known.Length == 0 ? "none" : known)})";
                 return false;
             }
 
-            if (model != null && !ScreenModelCheck.TryAcceptString(presenter, key, out error))
+            if (model != null && !ScreenModelCheck.TryAcceptString(screen, key, out error))
             {
                 return false;
             }
@@ -118,8 +118,8 @@ namespace TestLab
             try
             {
                 this.operation = model == null
-                    ? (UniTask)PushOfMethod.MakeGenericMethod(presenter).Invoke(null, new object[] { this.navigator })
-                    : (UniTask)PushWithModelOfMethod.MakeGenericMethod(presenter).Invoke(null, new object[] { this.navigator, model });
+                    ? (UniTask)PushOfMethod.MakeGenericMethod(screen).Invoke(null, new object[] { this.navigator })
+                    : (UniTask)PushWithModelOfMethod.MakeGenericMethod(screen).Invoke(null, new object[] { this.navigator, model });
             }
             catch (TargetInvocationException ex)
             {
@@ -128,7 +128,7 @@ namespace TestLab
             }
             catch (ArgumentException ex)
             {
-                error = "cannot close PushAsync over " + presenter.Name + ": " + ex.Message;
+                error = "cannot close PushAsync over " + screen.Name + ": " + ex.Message;
                 return false;
             }
 
@@ -190,16 +190,16 @@ namespace TestLab
         /// <summary>Set by the runner: takes the screenshot through <c>TestLabRunner.Screenshot</c>.</summary>
         internal Action<string> onCapture;
 
-        private static async UniTask PushOf<TPresenter>(IScreenNavigator navigator)
-            where TPresenter : class, IUIToolkitScreenPresenter
+        private static async UniTask PushOf<TScreen>(IScreenNavigator navigator)
+            where TScreen : class, IUIToolkitScreen
         {
-            await navigator.PushAsync<TPresenter>();
+            await navigator.PushAsync<TScreen>();
         }
 
-        private static async UniTask PushWithModelOf<TPresenter>(IScreenNavigator navigator, string model)
-            where TPresenter : class, IUIToolkitScreenPresenter<string>
+        private static async UniTask PushWithModelOf<TScreen>(IScreenNavigator navigator, string model)
+            where TScreen : class, IUIToolkitScreen<string>
         {
-            await navigator.PushAsync<TPresenter, string>(model);
+            await navigator.PushAsync<TScreen, string>(model);
         }
     }
 }

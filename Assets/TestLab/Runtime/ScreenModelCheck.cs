@@ -8,26 +8,26 @@ namespace TestLab
     public static class ScreenModelCheck
     {
         /// <summary>
-        /// Whether a presenter of this type can be pushed with a string model. False, with an error
-        /// that names the model type the presenter does take (or says it takes none).
+        /// Whether a screen of this type can be pushed with a string model. False, with an error
+        /// that names the model type the screen does take (or says it takes none).
         /// </summary>
-        public static bool TryAcceptString(Type presenter, string key, out string error)
+        public static bool TryAcceptString(Type screen, string key, out string error)
         {
             error = null;
-            if (presenter == null)
+            if (screen == null)
             {
-                throw new ArgumentNullException(nameof(presenter));
+                throw new ArgumentNullException(nameof(screen));
             }
 
             var modeled = new List<string>();
-            foreach (Type iface in presenter.GetInterfaces())
+            foreach (Type iface in screen.GetInterfaces())
             {
-                if (!iface.IsGenericType || iface.GetGenericTypeDefinition() != typeof(IUIToolkitScreenPresenter<>))
+                if (!iface.IsGenericType || iface.GetGenericTypeDefinition() != typeof(IUIToolkitScreen<>))
                 {
                     continue;
                 }
 
-                // The interface is contravariant (in TModel): a presenter of a base type accepts a string too.
+                // The interface is contravariant (in TModel): a screen of a base type accepts a string too.
                 Type model = iface.GetGenericArguments()[0];
                 if (model.IsAssignableFrom(typeof(string)))
                 {
@@ -38,8 +38,8 @@ namespace TestLab
             }
 
             error = modeled.Count == 0
-                ? $"screen '{key}' ({presenter.Name}) takes no model, so '=<model>' cannot be given"
-                : $"screen '{key}' ({presenter.Name}) takes a model of type {string.Join(", ", modeled)}, not string; only a string model can be given";
+                ? $"screen '{key}' ({screen.Name}) takes no model, so '=<model>' cannot be given"
+                : $"screen '{key}' ({screen.Name}) takes a model of type {string.Join(", ", modeled)}, not string; only a string model can be given";
             return false;
         }
     }

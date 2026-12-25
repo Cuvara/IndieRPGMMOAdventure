@@ -309,10 +309,10 @@ Shows a new screen in a rendered player: the runner opens a registered screen, t
   - One-shot. It fires once when the scenario clock reaches `t0` and queues the key.
   - An empty `screen` is a plan error (`action 'open_screen' needs a non-empty 'screen' key`).
   - The key is the screen's registered asset key, for example `ShopView.AssetKey`.
-- **Screen model.** A screen whose presenter takes a model gets none by default. Its view model then reads a null model and may fail on it (the Shop screen throws `id must not be empty`, because `ShopViewModel` needs a vendor id). Give the model with the key:
+- **Screen model.** A screen that takes a model gets none by default. Its view model then reads a null model and may fail on it (the Shop screen throws `id must not be empty`, because `ShopViewModel` needs a vendor id). Give the model with the key:
   - Command line: `Shop=<vendorId>`. The text is split at the first `=`, so the model may contain `=`. Spaces around the key and the model are trimmed. The model cannot contain a comma, the list separator.
   - Plan action: the `model` field. An empty `model` means none.
-  - The screen is then pushed with `IScreenNavigator.PushAsync<TPresenter, string>(model)`. That needs a presenter that implements `IUIToolkitScreenPresenter<string>`.
+  - The screen is then pushed with `IScreenNavigator.PushAsync<TScreen, string>(model)`. That needs a screen that implements `IUIToolkitScreen<string>`.
   - A model for a screen that takes another model type, or none, is a `screen_error` that names the type. It is not guessed or converted.
   - An empty model (`Shop=`) or an empty key (`=x`) is a `screen_error`. The screen is not opened without its model.
   - The model is an id, so the screenshot label stays `screen-<key>`. The model is not in the file name.
