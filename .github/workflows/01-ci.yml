@@ -34,6 +34,18 @@
 # run 51687404168). A dispatched run validates the project and runs the
 # EditMode and PlayMode tests. It builds no player. See docs/CI.md.
 #
+# Why 'environment' is cloud-test on a dispatch: the toolkit defaults it to
+# 'production', and the production GitHub Environment accepts deployments only
+# from main and release-*; development accepts only develop, staging only
+# staging. A dispatch from a topic branch under any of them is rejected in
+# Resolve Build Config. 'cloud-test' is the only Environment with no branch
+# policy and no protection rules. All secrets (UNITY_LICENSE, DISCORD_WEBHOOK_URL)
+# are repository-level, so nothing is lost. Push and pull_request runs pass
+# 'production', which is the toolkit's own default: they are unchanged, because
+# on those events the toolkit derives the environment from the branch and ignores
+# this input. A dispatched run has platform 'None' and builds no player, so
+# BuildConfig/cloud-test.json (placeholder host) is never read for a build.
+#
 # Reading the result: the real EditMode/PlayMode counts are in the run of
 # "CI / Validate & Test" (job "CI / Unity Tests / All"). The ~2 s check with
 # the same name on a PR that touches only docs/markdown is NOT this workflow:
@@ -68,5 +80,6 @@ jobs:
       project-path: '.'
       toolkit-ref: 'v7.5.0'
       platform: 'None'
+      environment: ${{ github.event_name == 'workflow_dispatch' && 'cloud-test' || 'production' }}
       run-tests: true
       build-addressables: false

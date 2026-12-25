@@ -49,6 +49,8 @@ gh workflow run 01-ci.yml --ref <branch>
 
 This works since toolkit v7.2.0, whose `resolve_build_flow.sh` accepts platform `None` on `workflow_dispatch`. Before that, the first attempt (run `51687404168`, `--ref feat/client/s14-client-mvp`) failed in `CI / Select Environment` with `Unknown platform 'None'`, and the trigger was reverted until the toolkit was fixed.
 
+A dispatched run passes `environment: cloud-test` (push and `pull_request` runs pass `production`, the toolkit default, and the toolkit ignores the input there because it derives the environment from the branch). Reason: with no `environment`, the toolkit defaults to `production`, and the `production` GitHub Environment accepts deployments only from `main` and `release-*` (`development` only from `develop`, `staging` only from `staging`), so a dispatch from a topic branch is rejected in Resolve Build Config. `cloud-test` is the only Environment with no branch policy and no protection rules. All secrets (`UNITY_LICENSE`, `DISCORD_WEBHOOK_URL`) are repository-level and every Environment holds none, so nothing is lost. With platform `None` no player is built, so `BuildConfig/cloud-test.json` (placeholder host) is never read for a build and the placeholder-host check of `BackendProfileBaker` does not run.
+
 `01-ci-docs.yml` has no dispatch trigger and must not gain one: it is only a shim for docs-only PRs. The concurrency group of `01-ci.yml` contains `github.event_name`, so a dispatched run does not cancel a `push` or `pull_request` run of the same ref.
 
 ## Toolkit pin

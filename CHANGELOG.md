@@ -19,7 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CUVARA_NAKAMA_HOST` from the **repository** variables `CLOUD_TEST_GATEWAY_HOST` and
   `CLOUD_TEST_NAKAMA_HOST`; development and staging get no variables); `01-ci.yml` has `workflow_dispatch`
   again (toolkit >= v7.2.0 accepts platform `None`), so `gh workflow run 01-ci.yml --ref <branch>` runs the
-  EditMode and PlayMode suites with no player build. Docs: `docs/CI.md`, `docs/BACKEND-PROFILE.md`,
+  EditMode and PlayMode suites with no player build, and passes `environment: cloud-test` on a dispatch
+  (`production`, the toolkit default, on push and pull request) because the `production`, `development` and
+  `staging` GitHub Environments reject a dispatch from a topic branch and `cloud-test` has no branch policy.
+  Docs: `docs/CI.md`, `docs/BACKEND-PROFILE.md`,
   `docs/BUILDS.md`.
 - **`com.cuvara.netcode` v0.57.0 → v0.57.1**, DOTS Sample recopied from the tag (`.sample-source` updated; the
   sample files are byte-identical to v0.57.0). Manifest and lock both move; the lock is what resolves. No wire
