@@ -1,0 +1,33 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="ReportPlayer.uss" />
+    <ui:VisualElement class="report-screen">
+        <ui:VisualElement class="report-panel">
+            <ui:VisualElement class="report-header">
+                <ui:Label text="Report player" class="report-title" />
+            </ui:VisualElement>
+            <ui:VisualElement name="form" class="report-section">
+                <ui:VisualElement class="report-target-row">
+                    <ui:Label text="Player" class="report-caption" />
+                    <ui:Label name="target" class="report-target" />
+                </ui:VisualElement>
+                <ui:Label name="message-note" text="About a chat message." class="report-caption" />
+                <ui:DropdownField name="reason" label="Reason" class="report-field" />
+                <ui:TextField name="note" label="Note (optional)" class="report-field report-note" />
+                <ui:Label name="note-counter" class="report-caption report-counter" />
+                <ui:Label name="validation" class="report-validation" />
+                <ui:VisualElement class="report-actions">
+                    <ui:Button name="submit" text="Send report" class="report-button report-button--primary" />
+                    <ui:Button name="cancel" text="Cancel" class="report-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="done" class="report-section">
+                <ui:Label name="result" class="report-result" />
+                <ui:VisualElement class="report-actions">
+                    <ui:Button name="close" text="Close" class="report-button report-button--primary" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="busy" text="Please wait..." class="report-busy" />
+            <ui:Label name="error" class="report-error" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
