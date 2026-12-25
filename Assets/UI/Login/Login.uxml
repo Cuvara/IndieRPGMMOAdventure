@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Login.uss" />
+    <ui:VisualElement class="login-screen">
+        <ui:VisualElement class="login-panel">
+            <ui:Label text="Cuvara" class="login-title" />
+            <ui:Button name="guest" text="Play as guest" class="login-button login-button--primary" />
+            <ui:Label text="or sign in to your account" class="login-caption" />
+            <ui:TextField name="email" label="Email" class="login-field" />
+            <ui:TextField name="password" label="Password" password="true" class="login-field" />
+            <ui:Button name="sign-in" text="Sign in with email" class="login-button" />
+            <ui:Button name="recover" text="Forgot password / recover account" class="login-link" />
+            <ui:Label name="busy" text="Signing in..." class="login-busy" />
+            <ui:Label name="error" class="login-error" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

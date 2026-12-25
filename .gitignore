@@ -144,3 +144,8 @@ Packages/com.cuvara.uitoolkit/
 # Backend profile baked during a player build (holds build-time keys; deleted after the build)
 /Assets/BuildScripts/BakedProfile/
 /Assets/BuildScripts/BakedProfile.meta
+
+# Machine-local BuildConfig overlay (BuildConfig/<environment>.local.json): merged after
+# <environment>.json by BackendProfileBaker, and the place a developer puts the real
+# backend host. Never committed; CI supplies the host through CUVARA_GATEWAY_HOST / CUVARA_NAKAMA_HOST.
+/BuildConfig/*.local.json

@@ -40,6 +40,61 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 98ec21690a2a4316967fcd83a8402150
+    m_Address: Shop
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 80ad00d0da25450ba938d155f5b0fd7f
+    m_Address: Login
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b5a678af872741a58e1a519ff3d998f4
+    m_Address: SecureAccount
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8a2eef8bdc4d4821adab2f2f100b7770
+    m_Address: AccountEntry
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f4c0850c37bb48d482d0d14ffc046afc
+    m_Address: RecoverAccount
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e958ef1a3ab24174a18c26c2a763eb2c
+    m_Address: CharacterPicker
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 471cae9b1d4b4087b032408c9e5e4b74
+    m_Address: Inventory
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 46fcdee191d247a6af05c46e2f922435
+    m_Address: Party
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e956aa74ae2a451d8ed529be98207817
+    m_Address: Social/SocialChat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 70665b1574694a5297512b7b2e534eb0
+    m_Address: Social/SocialFriends
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 268f353ab7794c84982925135be1461b
+    m_Address: Social/SocialGuild
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   m_ReadOnly: 0
   m_Settings: {fileID: 11400000, guid: f062ee21a5b55b448aaa486766242d9d, type: 2}
   m_SchemaSet:

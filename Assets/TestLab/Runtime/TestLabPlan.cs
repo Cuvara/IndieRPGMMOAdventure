@@ -93,6 +93,11 @@ namespace TestLab
                 {
                     throw new FormatException($"testlab plan: unknown action kind '{action.kind}'");
                 }
+
+                if (action.kind == TestLabAction.OpenScreen && string.IsNullOrWhiteSpace(action.screen))
+                {
+                    throw new FormatException("testlab plan: action 'open_screen' needs a non-empty 'screen' key");
+                }
             }
 
             return plan;
@@ -167,6 +172,13 @@ namespace TestLab
         /// <summary>One-shot: drop the gameplay link so netcode's own automatic reconnect runs.</summary>
         public const string Reconnect = "reconnect";
 
+        /// <summary>
+        /// One-shot: open the registered screen with key <see cref="screen"/> through the screen
+        /// navigator (with <see cref="model"/> when set), wait a frame, take a screenshot labelled
+        /// <c>screen-&lt;key&gt;</c>, close it.
+        /// </summary>
+        public const string OpenScreen = "open_screen";
+
         public float t0;
         public float t1;
         public string kind = CastNearestEnemy;
@@ -185,11 +197,21 @@ namespace TestLab
         /// <summary><see cref="Stall"/>: how long to block, milliseconds.</summary>
         public int ms = 250;
 
+        /// <summary><see cref="OpenScreen"/>: the screen's registered asset key, e.g. <c>ShopView.AssetKey</c>.</summary>
+        public string screen = string.Empty;
+
+        /// <summary>
+        /// <see cref="OpenScreen"/>: the string model to open the screen with (a vendor id for Shop);
+        /// empty means none. A screen whose model is not a string cannot be given one.
+        /// </summary>
+        public string model = string.Empty;
+
         public static bool IsKnownKind(string kind) =>
             kind == CastNearestEnemy || kind == CastForward || kind == Jump ||
             kind == CastAtPoint || kind == CastSpam || IsOneShot(kind);
 
         /// <summary>Fired once by the runner, never by the input planner.</summary>
-        public static bool IsOneShot(string kind) => kind == Stall || kind == Quit || kind == Reconnect;
+        public static bool IsOneShot(string kind) =>
+            kind == Stall || kind == Quit || kind == Reconnect || kind == OpenScreen;
     }
 }

@@ -12,8 +12,10 @@ namespace Tests.Editor
         private static readonly string Other = "sgl1-sha256:" + new string('a', 64);
         private static readonly string Third = "sgl1-sha256:" + new string('b', 64);
 
-        private static Func<string, string> Configs(string baseJson, string overlayJson, string environment = "stack") =>
-            name => name == "base" ? baseJson : name == environment ? overlayJson : null;
+        private static Func<string, string> Configs(string baseJson, string overlayJson, string environment = "stack",
+            string localJson = null) =>
+            name => name == "base" ? baseJson : name == environment ? overlayJson :
+                name == environment + ".local" ? localJson : null;
 
         private static string Metadata(string expected) =>
             "{\"metadata\":{\"backend.gatewayHost\":\"gateway.example.com\",\"backend.expectedSglId\":\"" + expected + "\"}}";
@@ -97,6 +99,36 @@ namespace Tests.Editor
             var overlayWins = SglIdentityBuildCheck.Check(new[] { "Unity.exe" }, "stack", Actual, Version,
                 Configs(Metadata(Other), Metadata(Actual)));
             Assert.That(overlayWins.Outcome, Is.EqualTo(SglIdentityBuildCheck.Outcome.Match));
+        }
+
+        [Test]
+        public void Check_LocalOverlayKey_WinsOverTheEnvironmentOverlay()
+        {
+            // <env>.json says Other (would mismatch); the local overlay says the real id.
+            var result = SglIdentityBuildCheck.Check(new[] { "Unity.exe" }, "stack", Actual, Version,
+                Configs("{\"metadata\":{}}", Metadata(Other), "stack", Metadata(Actual)));
+            Assert.That(result.Outcome, Is.EqualTo(SglIdentityBuildCheck.Outcome.Match));
+
+            // And the other way round: <env>.json is right, the local overlay overrides it wrongly.
+            var mismatch = SglIdentityBuildCheck.Check(new[] { "Unity.exe" }, "stack", Actual, Version,
+                Configs("{\"metadata\":{}}", Metadata(Actual), "stack", Metadata(Other)));
+            Assert.That(mismatch.Outcome, Is.EqualTo(SglIdentityBuildCheck.Outcome.Mismatch));
+        }
+
+        [Test]
+        public void Check_AbsentLocalOverlay_KeepsTheEnvironmentOverlayBehaviour()
+        {
+            var requested = new List<string>();
+            Func<string, string> read = name =>
+            {
+                requested.Add(name);
+                return Configs("{\"metadata\":{}}", Metadata(Actual))(name);
+            };
+
+            var result = SglIdentityBuildCheck.Check(new[] { "Unity.exe" }, "stack", Actual, Version, read);
+
+            Assert.That(result.Outcome, Is.EqualTo(SglIdentityBuildCheck.Outcome.Match));
+            CollectionAssert.Contains(requested, "stack.local", "the check must look for the local overlay");
         }
 
         [Test]
@@ -229,6 +261,15 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void ExpectedSglId_LocalOverlayWinsOverOverlayAndBase_AndEmptyIsAbsent()
+        {
+            Assert.That(BackendProfileBaker.ExpectedSglId(Metadata(Other), Metadata(Third), Metadata(Actual)), Is.EqualTo(Actual));
+            Assert.That(BackendProfileBaker.ExpectedSglId(Metadata(Other), Metadata(Third), Metadata("")), Is.Null);
+            Assert.That(BackendProfileBaker.ExpectedSglId(Metadata(Other), Metadata(Third), NoKey), Is.EqualTo(Third));
+            Assert.That(BackendProfileBaker.ExpectedSglId(Metadata(Other), Metadata(Third), null), Is.EqualTo(Third));
+        }
+
+        [Test]
         public void ExpectedSglId_Malformed_Throws_NamingTheKey()
         {
             var error = Assert.Throws<InvalidOperationException>(() =>
@@ -247,7 +288,8 @@ namespace Tests.Editor
                 if (!System.IO.File.Exists(path)) continue;
                 string overlayJson = System.IO.File.ReadAllText(path);
                 Assert.DoesNotThrow(() => SglIdentityBuildCheck.Check(
-                    new[] { "Unity.exe" }, environment, Actual, Version, name => name == "base" ? baseJson : overlayJson),
+                    new[] { "Unity.exe" }, environment, Actual, Version,
+                        name => name == "base" ? baseJson : name == environment ? overlayJson : null),
                     environment);
             }
         }

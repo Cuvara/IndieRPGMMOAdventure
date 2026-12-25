@@ -1,0 +1,10 @@
+.secure-account-scrim { flex-grow: 1; align-items: center; justify-content: center; background-color: rgba(0, 0, 0, 0.6); color: var(--cuvara-color-on-surface, white); }
+.secure-account-panel { width: 400px; max-width: 90%; padding: var(--cuvara-space-xl, 24px); border-radius: var(--cuvara-radius-md, 8px); background-color: var(--cuvara-color-surface-raised, rgb(44, 48, 58)); }
+.secure-account-title { -unity-font-style: bold; font-size: 24px; -unity-text-align: middle-center; margin-bottom: var(--cuvara-space-md, 12px); }
+.secure-account-caption { font-size: var(--cuvara-font-size-sm, 12px); white-space: normal; -unity-text-align: middle-center; margin-bottom: var(--cuvara-space-md, 12px); }
+.secure-account-status { white-space: normal; -unity-text-align: middle-center; margin-bottom: var(--cuvara-space-md, 12px); }
+.secure-account-field { margin-bottom: var(--cuvara-space-sm, 8px); }
+.secure-account-button { height: 40px; margin-top: var(--cuvara-space-sm, 8px); font-size: var(--cuvara-font-size-md, 14px); border-radius: var(--cuvara-radius-sm, 4px); }
+.secure-account-button--primary { background-color: var(--cuvara-color-primary, rgb(64, 120, 220)); color: var(--cuvara-color-on-primary, white); }
+.secure-account-busy { -unity-text-align: middle-center; margin-top: var(--cuvara-space-sm, 8px); }
+.secure-account-error { color: rgb(255, 140, 140); white-space: normal; margin-top: var(--cuvara-space-sm, 8px); }

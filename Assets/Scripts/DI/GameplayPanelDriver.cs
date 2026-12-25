@@ -55,6 +55,7 @@ namespace Scripts.DI
         private readonly GameContentService content;
         private readonly BackendSettings backend;
         private readonly IGameplayInputSource input;
+        private readonly Scripts.UI.Inventory.IInventoryScreenToggle inventoryScreen;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
 
         private readonly IInventoryService inventory;
@@ -68,13 +69,16 @@ namespace Scripts.DI
         private PlayerStatsSnapshot lastStats = PlayerStatsSnapshot.Absent;
 
         public GameplayPanelDriver(NetworkClient client, GameContentService content, BackendSettings backend,
-            IGameplayInputSource input, IInventoryService inventory)
+            IGameplayInputSource input, IInventoryService inventory,
+            Scripts.UI.Inventory.IInventoryScreenToggle inventoryScreen = null)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             this.content = content ?? throw new ArgumentNullException(nameof(content));
             this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
             this.input = input ?? throw new ArgumentNullException(nameof(input));
             this.inventory = inventory ?? throw new ArgumentNullException(nameof(inventory));
+            // Null keeps the panel's own inventory section toggle (no navigator in the scope).
+            this.inventoryScreen = inventoryScreen;
         }
 
         /// <summary>The scene-owned inventory service, shared with the shop.</summary>
@@ -132,7 +136,7 @@ namespace Scripts.DI
 
             if (this.viewModel != null)
             {
-                if (this.input.InventoryTogglePressed()) this.viewModel.ToggleInventory();
+                if (this.input.InventoryTogglePressed()) { if (this.inventoryScreen != null) this.inventoryScreen.Toggle(); else this.viewModel.ToggleInventory(); }
                 if (this.input.PickupPressed()) this.viewModel.Pickup.Execute();
                 this.PushStats();
             }

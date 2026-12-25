@@ -62,6 +62,9 @@ namespace Tests.Editor
     /// </remarks>
     public sealed class ContainerResolutionTests
     {
+        private static readonly Type ChatFilterType =
+            Type.GetType("Cuvara.Netcode.Social.IChatFilter, Cuvara.Netcode.Social", throwOnError: true);
+
         private IObjectResolver root;
         private IObjectResolver scene;
 
@@ -147,6 +150,11 @@ namespace Tests.Editor
             Assert.That(this.root.Resolve<CharacterSelectionState>(), Is.Not.Null);
             Assert.That(this.root.Resolve<CharacterService>(), Is.Not.Null);
             Assert.That(this.root.Resolve<PartyService>(), Is.Not.Null);
+            // By name: NDC.Tests.Editor does not reference Cuvara.Netcode.Social, the assembly of IChatFilter.
+            Assert.That(this.root.Resolve(ChatFilterType), Is.Not.Null);
+            Assert.That(this.root.Resolve<SocialService>(), Is.SameAs(this.root.Resolve<ISocialMatchSource>()));
+            Assert.That(this.root.Resolve<ISocialWorldConnector>(), Is.Not.Null);
+            Assert.That(this.root.Resolve<MatchEnterWorldBridge>(), Is.Not.Null);
             Assert.That(this.root.Resolve<GameContentService>(), Is.Not.Null);
         }
 
@@ -295,6 +303,14 @@ namespace Tests.Editor
             Assert.That(this.scene.Resolve<IEnumerable<ITickable>>().Select(t => t.GetType()), Does.Contain(typeof(GameplayPanelDriver)));
             Assert.That(this.scene.Resolve<IEnumerable<ITickable>>().Select(t => t.GetType()), Does.Contain(typeof(MainSessionDriver)));
             Assert.That(this.scene.Resolve<IEnumerable<ITickable>>().Select(t => t.GetType()), Does.Contain(typeof(EconomySceneDriver)));
+            Assert.That(this.scene.Resolve<IEnumerable<ITickable>>().Select(t => t.GetType()), Does.Contain(typeof(SocialSceneDriver)));
+        }
+
+        [Test]
+        public void SocialShortcuts_AreBlockedByTextFocusProbe()
+        {
+            Assert.That(SocialSceneDriver.ShouldIgnoreShortcuts(() => true), Is.True);
+            Assert.That(SocialSceneDriver.ShouldIgnoreShortcuts(() => false), Is.False);
         }
 
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER
@@ -337,6 +353,8 @@ namespace Tests.Editor
                 typeof(CharacterSelectionState),
                 typeof(CharacterService),
                 typeof(PartyService),
+                ChatFilterType, typeof(SocialService), typeof(ISocialMatchSource),
+                typeof(ISocialWorldConnector), typeof(MatchEnterWorldBridge),
                 typeof(GameContentService),
                 typeof(ICatalogSource), typeof(GameServerCatalogSource), typeof(NakamaCatalogSource),
                 typeof(IAccountWalletSource), typeof(NakamaWalletSource),
@@ -367,6 +385,7 @@ namespace Tests.Editor
                 typeof(MainSessionDriver),
                 typeof(GameplayPanelDriver),
                 typeof(EconomySceneDriver),
+                typeof(SocialSceneDriver),
                 typeof(IGameplayCommandChannel), typeof(NetworkClientCommandChannel),
                 typeof(IInventoryService), typeof(InventoryService),
                 typeof(IResourceService), typeof(ResourceService),

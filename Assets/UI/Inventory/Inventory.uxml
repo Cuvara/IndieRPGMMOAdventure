@@ -1,0 +1,34 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Inventory.uss" />
+    <ui:VisualElement class="inventory-screen">
+        <ui:VisualElement class="inventory-panel">
+            <ui:VisualElement class="inventory-header">
+                <ui:Label text="Inventory" class="inventory-title" />
+                <ui:Button name="refresh" text="Refresh" class="inventory-button inventory-button--small" />
+                <ui:Button name="close" text="Close" class="inventory-button inventory-button--small" />
+            </ui:VisualElement>
+            <ui:VisualElement class="inventory-body">
+                <ui:VisualElement class="inventory-list-section">
+                    <ui:ListView name="items" class="inventory-list" />
+                    <ui:Label name="empty" class="inventory-empty" />
+                </ui:VisualElement>
+                <ui:VisualElement class="inventory-detail-section">
+                    <ui:Label name="details-hint" text="Select an item to see what you can do with it." class="inventory-hint" />
+                    <ui:VisualElement name="details" class="inventory-details">
+                        <ui:Label name="item-name" class="inventory-item-name" />
+                        <ui:Label name="item-quantity" class="inventory-item-line" />
+                        <ui:Label name="item-slot" class="inventory-item-line" />
+                        <ui:Label name="item-id" class="inventory-item-id" />
+                        <ui:VisualElement class="inventory-actions">
+                            <ui:Button name="use" text="Use" class="inventory-button inventory-button--primary" />
+                            <ui:Button name="equip" text="Equip" class="inventory-button" />
+                            <ui:Button name="unequip" text="Unequip" class="inventory-button" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="busy" text="Please wait..." class="inventory-busy" />
+            <ui:Label name="error" class="inventory-error" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

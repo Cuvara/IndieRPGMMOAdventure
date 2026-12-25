@@ -1,0 +1,26 @@
+.inventory-screen { flex-grow: 1; align-items: center; justify-content: center; background-color: var(--cuvara-color-scrim, rgba(0, 0, 0, 0.6)); color: var(--cuvara-color-on-surface, white); }
+.inventory-panel { width: 90%; max-width: 900px; height: 80%; max-height: 640px; padding: var(--cuvara-space-lg, 16px); border-radius: var(--cuvara-radius-md, 8px); background-color: var(--cuvara-color-surface, rgb(32, 35, 42)); }
+.inventory-header { flex-direction: row; align-items: center; margin-bottom: var(--cuvara-space-md, 12px); }
+.inventory-title { flex-grow: 1; -unity-font-style: bold; font-size: 24px; }
+.inventory-body { flex-grow: 1; flex-direction: row; flex-wrap: wrap; }
+.inventory-list-section { flex-grow: 3; flex-basis: 0; min-width: 240px; min-height: 160px; margin-right: var(--cuvara-space-md, 12px); }
+.inventory-list { flex-grow: 1; }
+.inventory-empty { flex-grow: 1; -unity-text-align: middle-center; font-size: var(--cuvara-font-size-md, 14px); }
+.inventory-detail-section { flex-grow: 2; flex-basis: 0; min-width: 200px; padding: var(--cuvara-space-md, 12px); border-radius: var(--cuvara-radius-sm, 4px); background-color: var(--cuvara-color-surface-raised, rgb(44, 48, 58)); }
+.inventory-hint { white-space: normal; font-size: var(--cuvara-font-size-sm, 12px); -unity-text-align: middle-center; flex-grow: 1; }
+.inventory-details { flex-grow: 1; }
+.inventory-item-name { -unity-font-style: bold; font-size: 20px; white-space: normal; margin-bottom: var(--cuvara-space-sm, 8px); }
+.inventory-item-line { font-size: var(--cuvara-font-size-md, 14px); margin-bottom: var(--cuvara-space-xs, 4px); }
+.inventory-item-id { font-size: var(--cuvara-font-size-sm, 12px); opacity: 0.6; margin-bottom: var(--cuvara-space-md, 12px); }
+.inventory-actions { flex-direction: row; flex-wrap: wrap; margin-top: auto; }
+.inventory-button { height: 40px; min-width: 88px; flex-grow: 1; margin: var(--cuvara-space-xs, 4px); font-size: var(--cuvara-font-size-md, 14px); border-radius: var(--cuvara-radius-sm, 4px); }
+.inventory-button--small { flex-grow: 0; height: 32px; }
+.inventory-button--primary { background-color: var(--cuvara-color-primary, rgb(64, 120, 220)); color: var(--cuvara-color-on-primary, white); }
+.inventory-row { flex-grow: 1; padding-top: 2px; padding-bottom: 2px; }
+.inventory-row__button { flex-grow: 1; flex-direction: row; align-items: center; margin: 0; padding-left: var(--cuvara-space-md, 12px); padding-right: var(--cuvara-space-md, 12px); border-radius: var(--cuvara-radius-sm, 4px); }
+.inventory-row--selected > .inventory-row__button { border-width: 2px; border-color: var(--cuvara-color-primary, rgb(64, 120, 220)); }
+.inventory-row__name { flex-grow: 1; -unity-text-align: middle-left; }
+.inventory-row__worn { font-size: var(--cuvara-font-size-sm, 12px); color: var(--cuvara-color-primary, rgb(64, 120, 220)); margin-right: var(--cuvara-space-sm, 8px); }
+.inventory-row__quantity { -unity-font-style: bold; -unity-text-align: middle-right; }
+.inventory-busy { -unity-text-align: middle-center; margin-top: var(--cuvara-space-sm, 8px); }
+.inventory-error { color: rgb(255, 140, 140); white-space: normal; margin-top: var(--cuvara-space-sm, 8px); }

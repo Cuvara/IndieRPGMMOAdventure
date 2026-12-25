@@ -1,0 +1,9 @@
+.recover-account-screen { flex-grow: 1; align-items: center; justify-content: center; background-color: var(--cuvara-color-surface, rgb(32, 35, 42)); color: var(--cuvara-color-on-surface, white); }
+.recover-account-panel { width: 400px; max-width: 90%; padding: var(--cuvara-space-xl, 24px); border-radius: var(--cuvara-radius-md, 8px); background-color: var(--cuvara-color-surface-raised, rgb(44, 48, 58)); }
+.recover-account-title { -unity-font-style: bold; font-size: 24px; -unity-text-align: middle-center; margin-bottom: var(--cuvara-space-md, 12px); }
+.recover-account-caption { font-size: var(--cuvara-font-size-sm, 12px); white-space: normal; -unity-text-align: middle-center; margin-bottom: var(--cuvara-space-md, 12px); }
+.recover-account-field { margin-bottom: var(--cuvara-space-sm, 8px); }
+.recover-account-button { height: 40px; margin-top: var(--cuvara-space-sm, 8px); font-size: var(--cuvara-font-size-md, 14px); border-radius: var(--cuvara-radius-sm, 4px); }
+.recover-account-button--primary { background-color: var(--cuvara-color-primary, rgb(64, 120, 220)); color: var(--cuvara-color-on-primary, white); }
+.recover-account-busy { -unity-text-align: middle-center; margin-top: var(--cuvara-space-sm, 8px); }
+.recover-account-error { color: rgb(255, 140, 140); white-space: normal; margin-top: var(--cuvara-space-sm, 8px); }

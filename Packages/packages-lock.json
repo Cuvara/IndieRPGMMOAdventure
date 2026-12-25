@@ -10,7 +10,7 @@
       "hash": "9dbe0f559943dfaac5e6b452072fe1e7195e0a39"
     },
     "com.cuvara.dots": {
-      "version": "https://github.com/Cuvara/UnityDots.git#v0.35.0",
+      "version": "https://github.com/Cuvara/UnityDots.git#v0.35.1",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -19,10 +19,10 @@
         "com.unity.collections": "6.6.0",
         "com.unity.mathematics": "1.4.0"
       },
-      "hash": "1807fae6746dae131d3ec075378f224e1f494024"
+      "hash": "1f87b692791e3697aab82b02ecc8ba9f8b1bde00"
     },
     "com.cuvara.netcode": {
-      "version": "https://github.com/Cuvara/Netcode.git#v0.54.0",
+      "version": "https://github.com/Cuvara/Netcode.git#v0.57.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -31,7 +31,7 @@
         "com.unity.modules.unitywebrequest": "1.0.0",
         "com.unity.modules.physics": "1.0.0"
       },
-      "hash": "483e626b36a7bbe9195faaa23e3531c762015d3a"
+      "hash": "804ae2f1cfd7afd44f03255f1cf962260aeb4d35"
     },
     "com.cuvara.uitoolkit": {
       "version": "https://github.com/Cuvara/UIToolkit.git#v0.14.0",
@@ -168,11 +168,11 @@
       "url": "https://package.openupm.com"
     },
     "com.rpgmmo.shared-gamelogic": {
-      "version": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.11.0",
+      "version": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "0ea3ddfa03ed09a55b69524fb26c521f7c2d013e"
+      "hash": "763e2c1570eaf72fa09b071926dd7a23c5882339"
     },
     "com.unity.addressables": {
       "version": "2.11.2",

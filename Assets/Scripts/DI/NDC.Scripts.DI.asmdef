@@ -28,6 +28,8 @@
         "UniTask",
         "NDC.Scripts.Gameplay",
         "NDC.Scripts.UI",
+        "NDC.Scripts.UI.Social",
+        "Cuvara.Netcode.Social",
         "Cuvara.UIToolkit",
         "Cuvara.UIToolkit.VContainer",
         "NDC.Scripts.Integration.Dots",

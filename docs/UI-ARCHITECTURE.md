@@ -192,6 +192,8 @@ So:
   (`PushAsync<TViewModel, TModel>(model)`). The package's earlier presenter bases were
   deprecated in 0.12 and removed in 0.13 (see its `MIGRATION-0.13.md`); MVVM is the only screen
   pattern and the client has no screen left on the old one.
+  The social screens (zone chat, friends, guild) are registered this way in `MainSceneInstaller`;
+  see `docs/SOCIAL.md`.
 - Nothing in the package may reference GameFoundation. `check_standalone.py` enforces that
   direction in CI; nothing enforces the direction described here, so it is a review
   responsibility.
@@ -201,6 +203,290 @@ The reverse — this project quietly acquiring a second navigation system — ha
 because it is a fact about what the game *registers* at runtime rather than about what any file
 references. A grep for `RegisterScreenManager` in `Assets/` returning nothing is the check, and
 it is a human one.
+
+## Login screen
+
+The first screen a person sees in MainScene, and the template for a pre-authentication screen.
+Files: `Assets/UI/Login/Login.uxml` + `Login.uss` (Addressables key `Login`),
+`Assets/Scripts/UI/Login/` (`LoginViewModel`, `LoginView`, `LoginGate`, `ILoginService`,
+`LoginResult`, `LoginMethod`), the decision in `Assets/Scripts/Session/LoginPolicy.cs`, the
+wiring in `MainSceneInstaller` and `MainSessionDriver`.
+
+**MVVM, no model.** `LoginViewModel : BaseScreenViewModel` holds `Email`, `Password`, `Error`,
+`Busy`/`Idle` and three commands: `PlayAsGuest` (device authentication), `SignInWithEmail`
+(email and password, existing accounts only: `create: false`) and `Recover`, which pushes the
+"Recover your account" screen (`RecoverAccountViewModel`) over the Login screen and is enabled
+while no request is in flight (see `docs/ACCOUNT-RECOVERY.md`). `LoginView :
+BaseBindableView<LoginViewModel>` is the only login type that knows UI Toolkit. The
+ViewModel authenticates through `ILoginService`, which the DI assembly implements over
+`NakamaSessionService` (`NakamaLoginService`), so the ViewModel never sees a Nakama type and the
+tests drive it with a fake.
+
+**Registration.** `MainSceneInstaller` registers `LoginGate` (scene singleton),
+`NakamaLoginService` as `ILoginService`, the error wording as a `Func<Exception, string>`
+instance (`MainSceneInstaller.DescribeLoginFailure`, which is `SessionFailureMapper.Describe`
+with a fallback for an empty message) and `RegisterScreen<LoginViewModel, LoginView>(LoginView.AssetKey,
+ScreenOptions.None)`: a full screen in the show layer of the scene's one `ScreenNavigator`,
+below the Shop modal. The `Func` is registered on purpose: VContainer resolves every constructor
+parameter and does not honour the ViewModel's optional `describe = null`, so without it the
+screen would fail to open. No second navigator, no GameFoundation screen flow.
+
+**The gate.** A successful sign-in completes `LoginGate` with a `LoginResult` (method and user
+id) and pops the screen. A failure stays on the screen's `Error` line and leaves the gate open,
+so the player can try again. Closing the screen cancels a pending request.
+
+**Who waits, and the auto-login rule.** `MainSessionDriver.Start` asks
+`LoginPolicy.ShouldAutoLogin(settings, LoginPolicy.TestLabBuild, Application.isBatchMode)`
+once. The first clause that applies decides:
+
+1. an explicit `-cuvara-auto-login` / `-autoLogin` / `CUVARA_AUTO_LOGIN` value, true or false;
+2. a testlab build (`CUVARA_TESTLAB`): automatic;
+3. a batchmode player: automatic;
+4. an explicit device id (`-cuvara-device`, which `run-clients.sh` and `verify-multiclient.sh`
+   always pass): automatic;
+5. otherwise the Login screen.
+
+Automatic logs `[DOTSNet] login: automatic (<reason>)` and runs exactly the device-auth flow the
+driver always ran. The screen path logs `[DOTSNet] login: waiting for the login screen`, waits
+for the scene's UI layers (`EconomyUiHost.CanShowScreens`, at most 10 s), pushes `LoginViewModel`,
+awaits the gate, logs `[DOTSNet] login: <Guest|Email> chosen`, and then runs the same
+`MainSessionFlow`. In that flow, device authentication returns the screen's user id instead of
+authenticating again, because `NakamaSessionService` already holds the session and a device
+login would replace an email login. The `Authenticating` / `Auth OK` / `IN WORLD` markers are
+therefore printed as before, and a Retry from the session overlay reuses the held session. Errors
+after the choice (gateway, game server, kicks) surface through the existing SessionStatus
+overlay. A Login screen that cannot open (no UI layers, push failed) logs an error and falls back
+to the automatic device login rather than leaving the player in an empty scene.
+
+Tests: `Assets/Tests/Editor/Login/` (`LoginPolicyTests`, `LoginViewModelTests`,
+`LoginDriverTests`).
+
+## Character picker
+
+The screen between the Login screen and the gateway token: the player picks, creates or deletes
+a roster character (ADR-31) and the session plays the one picked. Files:
+`Assets/UI/Characters/CharacterPicker.uxml` + `CharacterPicker.uss` (Addressables key
+`CharacterPicker`), `Assets/Scripts/UI/Characters/` (`CharacterPickerViewModel`,
+`CharacterPickerView`, `CharacterPickerGate`, `ICharacterRosterService`, `CharacterRosterEntry`,
+`CharacterRosterSnapshot`, `CharacterPickResult`, `CharacterNameRules`, `CharacterRow`,
+`CharacterRowView`), the wiring in `MainSceneInstaller` and `MainSessionDriver`.
+
+**Flow position.** `MainSessionFlow` authenticates (`Auth OK`), then runs its character step,
+then asks for the gateway token and connects. On the interactive path the character step is the
+picker: the driver logs `[DOTSNet] character picker: waiting for the player`, waits for the
+scene's UI layers (at most 10 s, as the Login screen does), pushes `CharacterPickerViewModel`
+and awaits `CharacterPickerGate`. The token is minted only after the gate completes, so it
+carries the picked `cid`. The flow's own `[DOTSNet] character: ...` marker is printed as before;
+the driver adds one line naming the choice, `[DOTSNet] character picker: <picked|created|reusing>
+'<name>' (<id>)`.
+
+**The seam.** The ViewModel calls `ICharacterRosterService` (`ListAsync`, `CreateAsync`,
+`DeleteAsync`) and never sees a Nakama type. `MainSceneInstaller.NakamaCharacterRosterService`
+implements it over `Scripts.Nakama.Characters.CharacterService` on the session the Login screen
+authenticated; create takes the lowest free slot. Every failure except a cancellation leaves as
+a `CharacterException` whose message is the player-facing line
+(`MainSceneInstaller.DescribeRosterFailure`): the character module's refusals (invalid name,
+roster full, character not found, rate limited, concurrent change, unauthenticated) are worded
+for a player, a transport failure asks to check the connection, and any other refusal keeps the
+server's text. The ViewModel's `describe` parameter resolves to the scene's
+`Func<Exception, string>` (the Login screen's), which passes that message through.
+
+**Registration.** `MainSceneInstaller` registers `CharacterPickerGate` (scene singleton),
+`NakamaCharacterRosterService` as `ICharacterRosterService` and
+`RegisterScreen<CharacterPickerViewModel, CharacterPickerView>(CharacterPickerView.AssetKey,
+ScreenOptions.None)`: a full screen in the Login screen's layer of the scene's one navigator.
+
+**The gate.** `CharacterPickerGate` has `LoginGate`'s semantics: the screen completes it once
+(`Play`, with a `CharacterPickResult`), every waiter sees that result, continuations run
+asynchronously, and a cancelled wait ends that wait only. The driver applies the result exactly as
+the automatic selection does (`MainSessionDriver.ApplyCharacter`): the same id in
+`CharacterSelectionState.CharacterId` (the token's `cid`) and `NetworkClient.CharacterId` (the
+enter-world `character_id`), or the gateway answers `character_mismatch`, and the id becomes the
+account's last-used character on this device. The driver never calls `Reset`: the completed gate
+is the held choice, so a Retry from the session overlay finds it completed, reuses the character
+and does not show the picker again. `Reset` on an open gate changes nothing, so no waiter is
+orphaned; it exists for returning to the picker later (for example after signing out).
+
+**Skip rules.** The picker shows only when both hold (`MainSessionDriver.ShowsCharacterPicker`):
+
+1. the Login screen authenticated (the interactive path: `LoginPolicy` chose the screen and the
+   screen opened);
+2. no character was requested explicitly (`-cuvara-character` / `CUVARA_CHARACTER` empty).
+
+The automatic login (testlab, batchmode, the multi-client harness, `-autoLogin`) and the flag
+path keep `CharacterSelection.Decide` unchanged and never push the picker; the flag path on the
+interactive login logs `[DOTSNet] character picker: skipped (character '<name>' requested
+explicitly)`. A Login screen that fell back to the automatic login is the automatic path. A
+picker that cannot open (no UI layers, push failed) logs an error and falls back to
+`CharacterSelection.Decide`; later Retries stay on that fallback.
+
+**Delete semantics.** Delete asks first (`ConfirmDialog`, through the View) and then removes the
+**roster entry only**, per ADR-31: Nakama owns the roster and the game server owns the character,
+so the character's state, bag and equipment stay in the game-state database. A failed create or
+delete stays on the screen's `Error` line and leaves the gate open.
+
+Tests: `Assets/Tests/Editor/Characters/` (`CharacterPickerViewModelTests`,
+`CharacterNameRulesTests`, `CharacterPickerWiringTests`), plus `CharacterSelectionTests` for the
+automatic selection.
+
+## Inventory screen
+
+The in-world inventory: the server's inventory view as a list, the selected item's details, and
+Use / Equip / Unequip. Files: `Assets/UI/Inventory/Inventory.uxml` + `Inventory.uss`
+(Addressables key `Inventory`, `InventoryView.AssetKey`), `Assets/Scripts/UI/Inventory/`
+(`InventoryViewModel`, `InventoryView`, `InventoryItemView`, `IInventoryScreenToggle`,
+`InventoryScreenToggle`), and the wiring in `MainSceneInstaller` and `GameplayPanelDriver`. The
+Penpot test `Assets/UI/PenpotTest/` inventory layout is a test asset and a visual reference
+only; nothing loads it.
+
+**MVVM.** `InventoryViewModel : BaseScreenViewModel` holds the rows, the selection, the
+empty-state, busy and error lines, and the commands; it knows no UI Toolkit type.
+`InventoryView : BaseBindableView<InventoryViewModel>` binds the `ListView` (one
+`InventoryItemView` per row), the detail panel and the buttons. Opening the screen subscribes to
+`IInventoryService.Changed` and the content download on the screen's `ScreenSubscriptions` and
+asks the server for a fresh view (opcode 1) without awaiting it; closing it unsubscribes and
+cancels every pending request.
+
+**Server view only (ADR-10).** Rows come from `InventoryRows.Build(service.Current, content)`,
+and they change only when the server's new view arrives (the opcode 1 answer, or push 100 after
+equip, unequip or use). Every command calls the matching `IInventoryService` method, which sends
+it over `IGameplayCommandChannel` (Use opcode 5, Equip 3, Unequip 4, Refresh 1); nothing on the
+client changes a count or applies an effect. The row's `Can*` flags only enable buttons; the
+server decides whether a request succeeds, and a refusal shows as a short line
+(`InventoryViewModel.DescribeError`).
+
+**Use asks first.** Use consumes the stack, so it opens the package's `ConfirmDialog`
+("Use <name>?") through the View before it sends anything. Without a bound View the ViewModel
+declines every confirmation, so a consume is never sent unconfirmed.
+
+**No Drop.** The gameplay protocol has no drop opcode (`GameplayOpcodes` 1-8: inventory,
+pickup, equip, unequip, use, shop list, buy, sell), so the screen has no Drop button and the
+client fakes none. A drop needs a server opcode first (wire-contract).
+
+**Registration.** `MainSceneInstaller` registers
+`RegisterScreen<InventoryViewModel, InventoryView>(InventoryView.AssetKey, ScreenOptions.Modal)`
+next to the Shop (same modal layer of the scene's one navigator) and
+`InventoryScreenToggle` as `IInventoryScreenToggle` (scene singleton). The ViewModel resolves
+the scene's `IInventoryService` and the root's `GameContentService`.
+
+**The toggle path.** The **I** key (`IGameplayInputSource.InventoryTogglePressed`) is read in
+`GameplayPanelDriver.Tick()`. With an `IInventoryScreenToggle` injected, the driver calls
+`Toggle()`; `InventoryScreenToggle` pops the screen when `IScreenNavigator.Top` is the
+`InventoryViewModel`, and otherwise pushes `InventoryViewModel`. A press while the navigator
+`IsBusy`, or while the toggle's own previous push or pop runs, is skipped, not queued. A
+cancellation is ignored; any other failure is logged once (`[Inventory] inventory screen did not
+open|close (<exception type>)`) and never thrown into the tick. With no toggle injected the driver
+keeps the gameplay panel's own inventory section toggle (`GameplayPanelViewModel.ToggleInventory`).
+When another screen covers the inventory screen, a press pushes the inventory screen again
+rather than reaching under the cover.
+
+Tests: `Assets/Tests/Editor/Inventory/` (`InventoryViewModelTests` for the server view, the
+commands, the empty state and refusals; `InventoryScreenToggleTests` for push, pop, busy skip,
+logging and the registration), plus `InventoryTests` for the service and the gameplay panel.
+
+## Party screen
+
+The in-world party screen: create a party, join one by its party id, see its members (the
+leader marked, the player marked "you"), refresh, and leave. Files: `Assets/UI/Party/Party.uxml` +
+`Party.uss` (Addressables key `Party`, `PartyView.AssetKey`), `Assets/Scripts/UI/Party/`
+(`PartyViewModel`, `PartyView`, `PartyMemberRow`, `PartyMemberRowView`, `PartySnapshot`,
+`IPartyClient`, `PartyClientException`, `IPartyScreenToggle`, `PartyScreenToggle`), and the wiring
+in `Assets/Scripts/DI/PartySceneDriver.cs` (`PartySceneDriver`, `NakamaPartyClient`) and
+`MainSceneInstaller`.
+
+**MVVM.** `PartyViewModel : BaseScreenViewModel` holds the member rows, the party id, the
+"n/4" count, the join field, the busy and error lines, and the Create / Join / Leave / Refresh /
+Close commands; it knows no UI Toolkit type. `PartyView : BaseBindableView<PartyViewModel>` binds
+the `ListView` (one `PartyMemberRowView` per row), the labels and the buttons. Opening the screen
+subscribes to `IPartyClient.Changed` on the screen's `ScreenSubscriptions`, shows
+`IPartyClient.Current`, and, when the player is in a party, reads it again once
+(`GetAsync`) without awaiting it; closing it unsubscribes and cancels every pending call.
+
+**Server-authoritative.** The rendered party changes only from the server's answer: the
+snapshot a create, join or refresh returns, `Current` after a leave, or `Changed`. Nothing on
+the client adds, removes or reorders a member. Members appear in server order, which matters:
+the server hands leadership to the longest-standing member, the first one.
+
+**Max 4 is a label.** `PartyViewModel.PartyMaxMembers` and `PartyService.MaxMembers` mirror the
+server cap for the "n/4" count only. The screen renders every member the server sends and never
+refuses a join because a party looks full; the server enforces the cap and refuses the join.
+Create and Join are disabled while the player is already in a party (one party per player).
+
+**The seam.** The UI assembly does not reference the Nakama assembly, so the screen talks to
+`IPartyClient`. In MainScene that is `NakamaPartyClient` over the root's one `PartyService`: it
+maps `PartyInfo` to `PartySnapshot`, and passes `Current`, `UserId` and `Changed` through from the
+service. Because there is one `PartyService` per process, the current party is shared with
+`MainSessionDriver`: a party the session flow created or joined from `-cuvara-party create|<id>`
+(or `CUVARA_PARTY`) before entering the world is the party the screen shows on open.
+
+**Refusal versus unreachable.** `PartyService`'s failures keep two kinds apart, and the screen
+shows them differently:
+
+| Failure | Thrown by `PartyService` | `NakamaPartyClient` maps it to | The screen shows |
+|---|---|---|---|
+| The server answered and refused (party full, no such party, already in a party; a 4xx `ApiResponseException` other than 401, 408 and 429, or a reply that is not a party) | `PartyException` | `PartyClientException(refused: true)` | only the server's own text (`ServerMessage`), shortened to one line; `PartyViewModel.RefusedText` ("The party request was refused.") when there is none |
+| No session, or the call never got an answer (network, 5xx, unreachable host), or a 401 (expired session), 408 (timeout) or 429 (rate limit) | `InvalidOperationException` | `PartyClientException(refused: false)` | `PartyViewModel.UnreachableText` |
+| Cancelled (the screen closed) | `OperationCanceledException` | unchanged | nothing |
+
+The player never sees the RPC name or a status code. `PartyException.Message` and
+`PartyClientException.Message` are diagnostics (`Nakama RPC 'party_join' was refused: ... (HTTP 400,
+gRPC 9)`); the server's own text travels separately as `PartyException.ServerMessage` and
+`PartyClientException.ServerMessage`, and a refusal detected on the client (a reply that is not
+JSON, no `party_id`) has none. `PartyViewModel` writes the diagnostic to the log as a warning
+(`PartyViewModel.Log`) and shows only `DescribeError`'s one line.
+
+**Registration.** `MainSceneInstaller` registers, right after the social screens,
+`RegisterScreen<PartyViewModel, PartyView>(PartyView.AssetKey, ScreenOptions.Modal)`,
+`NakamaPartyClient` as `IPartyClient` (scene singleton), `PartyScreenToggle` as
+`IPartyScreenToggle` (scene singleton), and `RegisterEntryPoint<PartySceneDriver>()`. The social
+screens and `SocialSceneDriver` are unchanged.
+
+**The P key.** `PartySceneDriver.Tick()` reads `Keyboard.current.pKey.wasPressedThisFrame` and
+calls `IPartyScreenToggle.Toggle()`, which pops the party screen when it is `IScreenNavigator.Top`
+and otherwise pushes `PartyViewModel`. A press is skipped while a UI Toolkit text field on the
+top screen has focus (the same check as the social shortcuts,
+`SocialSceneDriver.ShouldIgnoreShortcuts` / `IsTextFieldFocused`, so typing a "p" into the
+party-id field or a chat line does not close the screen) and while the navigator `IsBusy`. The
+toggle also skips a press while its own previous push or pop runs, ignores a cancellation and
+logs any other failure once (`[Party] party screen did not open|close (<exception type>)`). No
+other driver binds P.
+
+Tests: `Assets/Tests/Editor/Party/` (assembly `NDC.Tests.Editor.Party`): `PartyServiceTests` and
+`NakamaPartyRpcTests` for the service and its RPC seam (the `party_create` / `party_join` /
+`party_leave` / `party_get` names and JSON are the nakama-rpc contract, not test data),
+`PartyViewModelTests` for the screen, `PartyScreenToggleTests` for the toggle,
+`NakamaPartyClientTests` for the adapter's mapping, `PartySceneDriverTests` for the P key, and the
+opt-in `PartyServiceCloudTests` below.
+
+### The CloudTest case
+
+`PartyServiceCloudTests` (category `CloudTest`) runs `PartyService` against a live Nakama: two
+fresh device accounts; the first creates a party, the second joins it, the first reads it (two
+members, leader unchanged), both leave, and reading the deleted party must be a refusal
+(`PartyException`), not a transport failure. It reads the server only from the environment,
+never from a file:
+
+| Variable | Meaning |
+|---|---|
+| `CUVARA_CLOUDTEST_NAKAMA_HOST` | Nakama host |
+| `CUVARA_CLOUDTEST_NAKAMA_PORT` | Nakama HTTP port |
+| `CUVARA_CLOUDTEST_NAKAMA_KEY` | Nakama server key (never logged) |
+| `CUVARA_CLOUDTEST_NAKAMA_SCHEME` | optional, `http` (default) or `https` |
+
+With any of the first three unset, every test in the class reports **Ignored** and nothing
+touches the network; that is how CI and the normal EditMode suite run it. To run it, export the
+variables in the shell that starts Unity (a Windows `Unity.exe` does not inherit a WSL shell's
+environment) and filter on the category:
+
+```bash
+export CUVARA_CLOUDTEST_NAKAMA_HOST=<host> CUVARA_CLOUDTEST_NAKAMA_PORT=<port> CUVARA_CLOUDTEST_NAKAMA_KEY=<key>
+"C:/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe" -batchmode -nographics \
+  -projectPath <project> -runTests -testPlatform EditMode -testCategory CloudTest \
+  -testResults <results.xml> -logFile <editmode.log>
+```
+
+Do not pass `-quit` with `-runTests`. Never write a real host, address or key into this document,
+a script or any tracked file.
 
 ## Testability
 

@@ -1,0 +1,2 @@
+.account-entry-layer { flex-grow: 1; }
+.account-entry-button { position: absolute; right: var(--cuvara-space-lg, 16px); bottom: var(--cuvara-space-lg, 16px); height: 32px; padding-left: var(--cuvara-space-md, 12px); padding-right: var(--cuvara-space-md, 12px); font-size: var(--cuvara-font-size-sm, 12px); border-radius: var(--cuvara-radius-sm, 4px); background-color: var(--cuvara-color-primary, rgb(64, 120, 220)); color: var(--cuvara-color-on-primary, white); }
