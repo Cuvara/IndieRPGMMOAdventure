@@ -26,6 +26,9 @@ namespace Scripts.DI
     using Cysharp.Threading.Tasks;
     using Scripts.UI.Social;
     using Scripts.Nakama.Social;
+    using Scripts.Nakama.Moderation;
+    using Scripts.UI.Social.Report;
+    using Scripts.DI.Moderation;
 #if CUVARA_DOTS && CUVARA_DOTS_VCONTAINER && CUVARA_NETCODE && CUVARA_SHARED_GAMELOGIC
     using Scripts.DI.Dots;
     using UnityEngine;
@@ -107,6 +110,14 @@ namespace Scripts.DI
             builder.Register<NakamaPartyClient>(Lifetime.Singleton).As<IPartyClient>();
             builder.Register<PartyScreenToggle>(Lifetime.Singleton).As<IPartyScreenToggle>();
             builder.RegisterEntryPoint<PartySceneDriver>();
+
+            // The report-player screen (docs/UI-ARCHITECTURE.md "Report-player screen"): a modal the
+            // friends and chat rows push with the target, over the Nakama report_player RPC through
+            // the NakamaReportPlayerClient adapter. The friends and chat ViewModels also read the
+            // adapter's UserId to hide the Report action on the player's own row and messages.
+            builder.RegisterScreen<ReportPlayerViewModel, ReportPlayerView>(ReportPlayerView.AssetKey, ScreenOptions.Modal);
+            builder.Register<ReportPlayerRpc>(Lifetime.Singleton);
+            builder.Register<NakamaReportPlayerClient>(Lifetime.Singleton).As<IReportPlayerClient>();
 
             builder.RegisterEntryPoint<EconomySceneDriver>();
 

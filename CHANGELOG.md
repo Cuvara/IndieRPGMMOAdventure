@@ -53,6 +53,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Report-player screen (moderation).** A player can report another player from the friends list and
+  from zone chat. Each friend row and each chat message from another player has a **Report** button
+  (hidden on the player's own row and own messages, and on a message without a sender) that pushes the
+  modal `ReportPlayerViewModel` / `ReportPlayerView` (Resources key `Social/ReportPlayer`) with the
+  target; a chat report also carries the channel's join target as `channel_id` and the message id as
+  `message_id`. The screen offers the fixed reasons `spam`, `harassment`, `cheating`,
+  `offensive_name`, `other`, an optional note, and checks the server's byte bounds before sending. It
+  calls the Nakama `report_player` RPC once through `NakamaReportPlayerClient`
+  (`Assets/Scripts/DI/Moderation/`), the `IReportPlayerClient` adapter over `ReportPlayerRpc`
+  (`Assets/Scripts/Nakama/Moderation/`), with the payload
+  `{target_user_id, reason, note, channel_id, message_id}`. gRPC 3, 8 and 16 refusals become
+  `ReportPlayerFailure.InvalidArgument`, `RateLimited` and `Unauthenticated`; an outage, a 5xx, a
+  malformed reply or no session becomes `Unavailable`; a cancel stays a cancel. `MainSceneInstaller`
+  registers the screen (`ScreenOptions.Modal`), `ReportPlayerRpc` and the adapter after the party block.
+  `FriendsViewModel` and `SocialChatViewModel` now take `IReportPlayerClient` (for the player's own
+  user id) and expose `Report` and `CanReport`. EditMode tests: `ReportPlayerViewModelTests`
+  (`NDC.Tests.Editor.UI.Social.Report`), `ReportPlayerRpcTests`, and new report cases in
+  `FriendsViewModelTests` and `SocialChatViewModelTests` (`NDC.Tests.Editor.Social`). See
+  `docs/UI-ARCHITECTURE.md` "Report-player screen".
+
 - **Android builds in `docs/BUILDS.md`.** Records `10-build-development.yml` `platform=Android`: run 51697055678
   (`environment=development`, failed at environment branch protection) and run 51697275609
   (`environment=cloud-test`, success, 63644324-byte APK zip, validation 9 of 9 checks, EditMode 3504/3505 passed,

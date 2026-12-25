@@ -30,7 +30,7 @@ namespace Scripts.UI.Social
         /// <inheritdoc />
         protected override void OnBind(SocialChatViewModel viewModel, ViewBindings bindings)
         {
-            bindings.List(this.messages, viewModel.Messages, () => new ChatMessageRowView());
+            bindings.List(this.messages, viewModel.Messages, () => new ChatMessageRowView(viewModel.Report, viewModel.CanReport));
             bindings.Value(this.input, nameof(SocialChatViewModel.Input));
             bindings.Text(this.error, nameof(SocialChatViewModel.Error));
             bindings.Command(this.send, viewModel.Send);

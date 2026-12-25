@@ -483,6 +483,72 @@ export CUVARA_CLOUDTEST_NAKAMA_HOST=<host> CUVARA_CLOUDTEST_NAKAMA_PORT=<port> C
 Do not pass `-quit` with `-runTests`. Never write a real host, address or key into this document,
 a script or any tracked file.
 
+## Report-player screen
+
+A modal that files one report about another player for a moderator to review. Files:
+`Assets/UI/Social/Report/Resources/Social/ReportPlayer.uxml` + `ReportPlayer.uss` (Resources key
+`Social/ReportPlayer`, `ReportPlayerView.AssetKey`; no Addressables entry), `Assets/Scripts/UI/Social/Report/`
+(`ReportPlayerViewModel`, `ReportPlayerView`, `ReportPlayerRequest`, `IReportPlayerClient`,
+`ReportPlayerException`, `ReportPlayerFailure`, `ReportReason`, `ReportReasons`), the RPC caller in
+`Assets/Scripts/Nakama/Moderation/` (`ReportPlayerRpc`, `IModerationRpc`, `NakamaModerationRpc`,
+`ModerationRpcException`), the adapter `Assets/Scripts/DI/Moderation/NakamaReportPlayerClient.cs`, and the
+wiring in `MainSceneInstaller`.
+
+**Where it opens.** Two places push it, both with `PushAsync<ReportPlayerViewModel, ReportPlayerRequest>`
+and a request that names the target but no reason:
+
+| From | Button | Request |
+|---|---|---|
+| Friends screen, each row (`FriendRowView`) | `report` | `TargetUserId` = the row's user id, `TargetDisplayName` = its username |
+| Zone chat, each message row (`ChatMessageRowView`) | `report` | the sender's user id and username, `ChannelId` = the channel's join target (`zone.<game>.<map_id>`), `MessageId` = the message id |
+
+The button is hidden on the player's own friend row and on the player's own chat messages, and on a
+row without a user id or sender (`FriendsViewModel.CanReport`, `SocialChatViewModel.CanReport`). Both
+ViewModels read the player's id from `IReportPlayerClient.UserId`; the `Report` command checks
+`CanReport` again, so executing it on the player's own row pushes nothing. A push that fails shows its
+message in the list screen's `Error` line. The rows are built in code, so the `SocialFriends.uxml` and
+`SocialChat.uxml` layouts are unchanged.
+
+**MVVM.** `ReportPlayerViewModel : BaseScreenViewModel<ReportPlayerRequest>` holds the target line, the
+reason picked from the fixed list (`spam`, `harassment`, `cheating`, `offensive_name`, `other`; the wire
+values are these ids, the display text is the screen's), the optional note with its byte counter, and the
+Submit / Cancel intents. Submit is disabled while no reason is chosen, a field is over the server's byte
+bound (reason 64, note 500, target, channel id and message id 128), the target is the player, a call is in
+flight, or the report was accepted. One screen files at most one report.
+
+**The seam.** The UI assembly does not reference the Nakama assembly, so the screen talks to
+`IReportPlayerClient`. In MainScene that is `NakamaReportPlayerClient` over `ReportPlayerRpc`: the request
+goes to `report_player` unchanged as `{"target_user_id","reason","note","channel_id","message_id"}`, and
+the returned `report_id` comes back to the screen. The game is not in the payload; the server takes it
+from the session.
+
+**Failures.** The adapter maps the RPC caller's exceptions to the screen's failure kinds
+(`NakamaReportPlayerClient.Map`):
+
+| Thrown by `ReportPlayerRpc` | Becomes | The screen shows |
+|---|---|---|
+| `ModerationRpcException` gRPC 3 (a field blank or too long, or the target is the caller) | `ReportPlayerFailure.InvalidArgument` | `InvalidArgumentText` |
+| `ModerationRpcException` gRPC 8 (burst of 3, then one per minute) | `ReportPlayerFailure.RateLimited` | `RateLimitedText` |
+| `ModerationRpcException` gRPC 16 (no session user) | `ReportPlayerFailure.Unauthenticated` | `UnauthenticatedText` |
+| `ModerationRpcException` with any other code; `InvalidOperationException` (no session, outage, 5xx, reply without `report_id`) | `ReportPlayerFailure.Unavailable` | `UnavailableText` |
+| `OperationCanceledException` (the screen closed) | unchanged | nothing |
+
+The player never sees the RPC name, a status code or the server's text; the diagnostic goes to the log.
+
+**Registration.** `MainSceneInstaller` registers, after the party block,
+`RegisterScreen<ReportPlayerViewModel, ReportPlayerView>(ReportPlayerView.AssetKey, ScreenOptions.Modal)`,
+`ReportPlayerRpc` (scene singleton; its `[Inject]` constructor takes `NakamaSessionService`) and
+`NakamaReportPlayerClient` as `IReportPlayerClient` (scene singleton). `FriendsViewModel` and
+`SocialChatViewModel` resolve the same `IReportPlayerClient`.
+
+Tests: `Assets/Tests/Editor/UI/Social/Report/` (assembly `NDC.Tests.Editor.UI.Social.Report`)
+`ReportPlayerViewModelTests` for the screen; `Assets/Tests/Editor/Social/` (assembly
+`NDC.Tests.Editor.Social`) `ReportPlayerRpcTests` for the payload, the reply and the error contract, and
+the report cases of `FriendsViewModelTests` and `SocialChatViewModelTests` for the push and the hidden
+own-row action. The adapter's mapping (`NakamaReportPlayerClient.Map` / `ToFailure`) is public and static
+so it can be tested without a session, but no test assembly in `Assets/Tests/Editor/Social/` references
+`NDC.Scripts.DI`, so it has no EditMode test yet.
+
 ## Testability
 
 A ViewModel must be testable as a plain C# class, with no scene, no `UIDocument`, no
