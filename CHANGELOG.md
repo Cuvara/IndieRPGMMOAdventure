@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Android builds in `docs/BUILDS.md`.** Records `10-build-development.yml` `platform=Android`: run 51697055678
+  (`environment=development`, failed at environment branch protection) and run 51697275609
+  (`environment=cloud-test`, success, 63644324-byte APK zip, validation 9 of 9 checks, EditMode 3504/3505 passed,
+  PlayMode 520/526 passed). The APK is an IL2CPP ARM64 build with managed stripping (ProjectSettings, not
+  `BuildConfig`, decides the backend in this lane); no IL2CPP or stripping failure found. The signed Android
+  release AAB (`11-build-release.yml`) is DEFERRED / HUMAN_REQUIRED: it needs a `main` or `release-*` branch plus
+  a keystore and `ANDROID_KEYSTORE_PASS` / `ANDROID_KEY_PASS`. Follow-ups listed: WebGL and Linux, `BuildConfig`
+  Android overlay not applied by the game-ci builder, no device install yet.
 - **`docs/BUILDS.md`.** A reusable build ledger: one row per recorded CI build with run id, head sha, result,
   artifact and size. First entries: `10-build-development.yml` `environment=cloud-test` `platform=Windows`
   (run 51690604219, success) and `11-build-release.yml` `platform=Windows` (run 51690609495, failed at

@@ -13,8 +13,12 @@ workflow owns which gate).
 |------|----------|--------|--------|----------|--------|----------|------|
 | 2026-12-25 | `10-build-development.yml` | `environment=cloud-test`, `platform=Windows`, run-tests on, test-mode `All` | 51690604219 | `d6783fc` (`d6783fc9c2c5c902a4da56bf8dda4567a341539c`) | success | `IndieRPGMMOAdventure_0.5.0_4_development_windows` | 53131242 bytes (zip) |
 | 2026-12-25 | `11-build-release.yml` | `platform=Windows` | 51690609495 | `d6783fc` (`d6783fc9c2c5c902a4da56bf8dda4567a341539c`) | failure (DEFERRED, HUMAN_REQUIRED) | none | n/a |
+| 2026-12-25 | `10-build-development.yml` | `environment=development`, `platform=Android` | 51697055678 | `ae2850d` (`ae2850d64a7600583b02d4b807cbb08f0cd8a6d3`) | failure (environment protection) | none | n/a |
+| 2026-12-25 | `10-build-development.yml` | `environment=cloud-test`, `platform=Android`, run-tests on, test-mode `All` | 51697275609 | `ae2850d` (`ae2850d64a7600583b02d4b807cbb08f0cd8a6d3`) | success | `IndieRPGMMOAdventure_0.5.0_6_development_android_apk` | 63644324 bytes (zip) |
+| not dispatched | `11-build-release.yml` | `platform=Android` | none | n/a | DEFERRED, HUMAN_REQUIRED | none | n/a |
 
-Both runs: branch `feat/client/s14-client-mvp`, version 0.5.0, build number 4, Unity 6000.6.7f1.
+Both Windows runs: branch `feat/client/s14-client-mvp`, version 0.5.0, build number 4, Unity 6000.6.7f1.
+The Android runs: same branch, Unity 6000.6.7f1; the successful one is version 0.5.0, build number 6.
 
 ### Run 51690604219 (development build, `cloud-test`)
 
@@ -45,6 +49,92 @@ Both runs: branch `feat/client/s14-client-mvp`, version 0.5.0, build number 4, U
 - Cause: the GitHub Environment `production` has a custom branch policy that allows only `main` and `release-*`.
 - Status: **DEFERRED / HUMAN_REQUIRED.** Re-dispatch from `main` or a `release-*` branch after the merge, or after
   the owner widens the policy. No `release-*` branch was created for this run.
+
+### Run 51697055678 (Android development build, `development`)
+
+- Date 2026-12-25, head `ae2850d64a7600583b02d4b807cbb08f0cd8a6d3`.
+- Failed at `Dev / Resolve Build Config`, before any Unity step. Annotation: `Branch
+  "feat/client/s14-client-mvp" is not allowed to deploy to development due to environment protection rules.`
+- Cause: environment branch policies are `development` = `develop` only, `staging` = `staging` only,
+  `production` = `main` and `release-*` only. `cloud-test` has no branch policy, which is why the next run uses it.
+- No artifact.
+
+### Run 51697275609 (Android development build, `cloud-test`)
+
+- Date 2026-12-25, 00:52Z-01:40Z, head `ae2850d64a7600583b02d4b807cbb08f0cd8a6d3`, run-tests on. Result: **success.**
+- Jobs green: Resolve Build Config, Validate Unity Project, Validate Unity License, Unity Tests / All, Quality Gate,
+  Android / APK, Android / Validate APK, Final Report. Addressables and Release Manifest skipped.
+- Unity tests: EditMode 3505 total, 3504 passed, 0 failed, 1 skipped. PlayMode 526 total, 520 passed, 0 failed,
+  6 inconclusive.
+- Version 0.5.0, build number 6, Unity 6000.6.7f1, builder `game-ci/unity-builder@v5`, image
+  `unityci/editor:ubuntu-6000.6.7f1-android-3`.
+- Artifacts (name, size of the GitHub zip in bytes):
+
+  | Artifact | Bytes |
+  |----------|-------|
+  | `IndieRPGMMOAdventure_0.5.0_6_development_android_apk` | 63644324 |
+  | `IndieRPGMMOAdventure_0.5.0_6_development_android_apk-logs` | 103258 |
+  | `IndieRPGMMOAdventure_0.5.0_6_development_android_apk-manifest` | 1015 |
+  | `IndieRPGMMOAdventure_0.5.0_6_development_android_apk-validation-report` | 550 |
+  | `IndieRPGMMOAdventure_0.5.0_6_development_android_apk-log-summary` | 461 |
+  | `unity-tests-All` | 504956 |
+  | `pipeline-result-build-Android` | 538 |
+  | `pipeline-result-validate-Android` | 213 |
+
+- Validation report: status success, all 9 checks pass:
+
+  | Check | Result |
+  |-------|--------|
+  | artifact-present | `build-artifact/Android/Android.apk` |
+  | artifact-type | APK |
+  | artifact-size | 63.07 MB (66128639 bytes) |
+  | archive-readable | 452 entries |
+  | archive-structure | `AndroidManifest.xml` present |
+  | signing | signed (v2+), debug keystore |
+  | identity-package | `com.cuvara.indierpgmmo` |
+  | identity-versionName | 0.5.0 |
+  | identity-versionCode | 6 |
+
+- The manifest records `artifactSha256` `9919352dc4cbd4a898f32123ee8ec72d379bc4e492bbe5ee7235c43646116bcc` and
+  environment `Cloud-test`.
+- The artifact name says `development` although the environment is `cloud-test`, same as the Windows run.
+- The APK was not installed on a device.
+
+#### Scripting backend: this APK is IL2CPP, not Mono
+
+`BuildConfig/development.json` and `BuildConfig/cloud-test.json` say `scriptingBackend` `Mono`. The CI build job does
+not read that value. It runs the `game-ci/unity-builder` default `-executeMethod
+UnityBuilderAction.Builder.BuildProject`, which uses `ProjectSettings`: Android `scriptingBackend` 1 = IL2CPP. The
+job log shows UnityLinker (with `link.xml` inputs from `Assets/AddressableAssetsData`,
+`Assets/packages-merged-link`, InputSystem and the Android player) and `il2cpp --convert-to-cpp`, output
+`arm64-v8a`. So this APK **is** an IL2CPP ARM64 build with managed stripping (`ProjectSettings` stripping
+Minimal), and the run is green: no IL2CPP or stripping failure was found.
+
+Side effect of the same fact: the `BuildConfig` Android overlay values are not applied in this lane. The APK
+package is `com.cuvara.indierpgmmo`, not `cloud-test.json`'s `com.cuvara.indierpgmmo.cloudtest`, and
+`scriptingBackend` `Mono` is ignored. This is recorded as a follow-up, not fixed here.
+
+### Android release build (`11-build-release.yml`, signed AAB)
+
+- Status: **DEFERRED / HUMAN_REQUIRED.** Not dispatched, by run-lead decision: `production` allows only `main` and
+  `release-*`, so the dispatch would fail at `Release / Resolve Build Config` exactly as the Windows release run
+  51690609495 did.
+- Signing, release-time items (names only): `base.json` and `production.json` set `keystoreMode` `custom` and
+  `buildAppBundle` `true`, but `ProjectSettings` has `androidUseCustomKeystore` 0 and no keystore name, and the
+  repository has no Android secrets (repository secrets are only `DISCORD_WEBHOOK_URL` and `UNITY_LICENSE`).
+  Toolkit v7 `unity-pipeline.yml` reads `ANDROID_KEYSTORE_PASS` and `ANDROID_KEY_PASS` (`ANDROID_KEY_PASS`
+  defaults to `ANDROID_KEYSTORE_PASS`); a custom keystore must also be configured.
+- Owner action: provide the keystore and those secrets, then dispatch `11-build-release.yml` `platform=Android`
+  from `main` or a `release-*` branch after the PR merges.
+
+## Follow-ups
+
+- WebGL and Linux builds are out of this plan. WebGL cannot play realtime gameplay (browsers have no UDP).
+- Android release AAB: see "Android release build" above (keystore and `ANDROID_KEYSTORE_PASS` /
+  `ANDROID_KEY_PASS`, then dispatch from `main` or a `release-*` branch).
+- `BuildConfig` overlay Android values (`scriptingBackend`, `applicationId`) are not applied by the game-ci
+  builder; align `BuildConfig` with the builder or the builder with `BuildConfig`.
+- Device install and boot of the Android APK has not been done.
 
 ## Baked backend profile
 
