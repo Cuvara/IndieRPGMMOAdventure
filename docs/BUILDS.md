@@ -29,6 +29,8 @@ Both runs: branch `feat/client/s14-client-mvp`, version 0.5.0, build number 4, U
   | `IndieRPGMMOAdventure_0.5.0_4_development_windows-validation-report` | 458 |
   | `IndieRPGMMOAdventure_0.5.0_4_development_windows-log-summary` | 375 |
   | `unity-tests-All` | 502621 |
+  | `pipeline-result-build-Windows64` | 538 |
+  | `pipeline-result-validate-Windows64` | 216 |
 
 - Unpacked player: `StandaloneWindows64/StandaloneWindows64.exe`, 131 MB on disk. The manifest records
   `artifactSha256` (of the exe) `9806abde4a406ed68647e9505852c49f6aa72a372f4f084e2aa2821affea57a2` and
@@ -87,7 +89,7 @@ Tools/run-clients.sh --exe <unpacked-artifact>/StandaloneWindows64/StandaloneWin
   --map map_01
 ```
 
-Player log (verbatim):
+Player log (excerpt; the four State lines condensed into one, `[Net]` lines dropped):
 
 ```
 [DOTSNet] Auth OK, user_id=56a66615-bbaf-4c70-a67c-6c8a8e0e610a
@@ -102,4 +104,7 @@ Player log (verbatim):
   requested. That is expected for this scratch stack; a sealed fleet needs `-cuvara-sealed 1`.
 
 Limitation: this proves the unbaked CI artifact with runtime flags against a scratch stack. It does not prove
-the shared long-lived cloud test stack, and it does not exercise TLS or sealing.
+the shared long-lived cloud test stack, and it does not exercise TLS or sealing. The content and economy catalog
+fetch failed during the boot (`[Economy] initial catalog load failed`, connection refused on the game server
+status/content port), because only the gateway and Nakama ports were forwarded to the player; the gameplay join is
+unaffected.
