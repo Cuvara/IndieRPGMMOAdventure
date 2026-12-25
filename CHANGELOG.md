@@ -9,11 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Merged `develop` (3ea529d, PR #199) into the uitoolkit v0.14.0 topic.** The pins are now
+  com.cuvara.uitoolkit v0.14.0 (topic), com.cuvara.netcode v0.57.1 and unity-build-workflows v7.5.0 (develop),
+  dots v0.35.1; manifest and lock agree. netcode v0.57.1 only adds `WorldState.CountRemotePlayers(selfId)`, so
+  the topic's client code needs no change. Only `Packages/manifest.json` and this file conflicted.
 - **Merged `develop` (4e802cf, PR #198) into the uitoolkit v0.14.0 topic and moved its new code to the 0.13 names.**
   develop's party screen toggle, inventory toggle, `MainSessionDriver` and TestLab screen capture used
   `IUIToolkitScreenPresenter` / `ScreenRegistry.PresenterTypes`, removed in com.cuvara.uitoolkit 0.13; they now use
   `IUIToolkitScreen` / `ScreenTypes` (MIGRATION-0.13.md). No behaviour change; the pins stay uitoolkit v0.14.0,
   dots v0.35.1, netcode v0.57.0.
+- **`unity-build-workflows` pinned to the exact tag `v7.5.0`** (was the moving `@v7` = v7.1.2) in every caller
+  (`01-ci`, `10-build-development`, `11-build-release`, `20-release-android`, `22-release-webgl`,
+  `23-release-windows`, `24-release-linux`: the `uses:` line and `toolkit-ref`) and in the submodule gitlink
+  (`67d3a598`). The `@main` licence callers are unchanged. `com.company.build-pipeline` stays at v5.2.0 in
+  manifest and lock: the workflow installs the v7.5.0 package as an embedded copy for each build. Caller
+  changes with the bump: `10-build-development.yml` now passes the toolkit's `build-env` input, so a
+  `cloud-test` build bakes the backend profile (`BUILD_BACKEND_PROFILE=cloud-test`, `CUVARA_GATEWAY_HOST` and
+  `CUVARA_NAKAMA_HOST` from the **repository** variables `CLOUD_TEST_GATEWAY_HOST` and
+  `CLOUD_TEST_NAKAMA_HOST`; development and staging get no variables); `01-ci.yml` has `workflow_dispatch`
+  again (toolkit >= v7.2.0 accepts platform `None`), so `gh workflow run 01-ci.yml --ref <branch>` runs the
+  EditMode and PlayMode suites with no player build, and passes `environment: cloud-test` on a dispatch
+  (`production`, the toolkit default, on push and pull request) because the `production`, `development` and
+  `staging` GitHub Environments reject a dispatch from a topic branch and `cloud-test` has no branch policy.
+  Docs: `docs/CI.md`, `docs/BACKEND-PROFILE.md`,
+  `docs/BUILDS.md`.
+- **`com.cuvara.netcode` v0.57.0 → v0.57.1**, DOTS Sample recopied from the tag (`.sample-source` updated; the
+  sample files are byte-identical to v0.57.0). Manifest and lock both move; the lock is what resolves. No wire
+  change: the release adds `WorldState.CountRemotePlayers(selfId)` and refreshes the package docs and CI pins.
+  No client code change.
 - **`com.cuvara.netcode` v0.56.0 → v0.57.0**, DOTS Sample recopied from the tag (`.sample-source`
   updated; the sample files are byte-identical to v0.56.0). Manifest and lock both move; the lock is what
   resolves. No wire change; the package's own CI moved to the current sgl pin and the E2ECertification

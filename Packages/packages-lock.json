@@ -22,7 +22,7 @@
       "hash": "1f87b692791e3697aab82b02ecc8ba9f8b1bde00"
     },
     "com.cuvara.netcode": {
-      "version": "https://github.com/Cuvara/Netcode.git#v0.57.0",
+      "version": "https://github.com/Cuvara/Netcode.git#v0.57.1",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -31,7 +31,7 @@
         "com.unity.modules.unitywebrequest": "1.0.0",
         "com.unity.modules.physics": "1.0.0"
       },
-      "hash": "804ae2f1cfd7afd44f03255f1cf962260aeb4d35"
+      "hash": "54a076d2e2c365add895b7e0be7286235eedb542"
     },
     "com.cuvara.uitoolkit": {
       "version": "https://github.com/Cuvara/UIToolkit.git#v0.14.0",

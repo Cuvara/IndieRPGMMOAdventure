@@ -151,12 +151,16 @@ package is `com.cuvara.indierpgmmo`, not `cloud-test.json`'s `com.cuvara.indierp
 
 ## Baked backend profile
 
-A CI `cloud-test` build bakes **no backend profile**. Toolkit `unity-pipeline.yml@v7` (`unity-build-workflows`)
-cannot pass `-backendProfile` or the `CUVARA_*` environment variables into the Unity build step, so the GitHub
-Environment `cloud-test` variables cannot reach `BackendProfileBaker`. The artifact therefore reaches a stack
-only through the `BackendCommandLine` runtime flags (`-cuvara-gateway-host`, `-cuvara-gateway-port`,
-`-cuvara-nakama-*`, or the `CUVARA_*` fallbacks). Follow-up: add the passthrough to the toolkit, then bake the
-profile in CI. See [BACKEND-PROFILE.md](BACKEND-PROFILE.md) and [CI.md](CI.md).
+Since toolkit `v7.5.0`, a CI `cloud-test` build bakes the backend profile. `10-build-development.yml` passes
+`BUILD_BACKEND_PROFILE=cloud-test`, `CUVARA_GATEWAY_HOST` and `CUVARA_NAKAMA_HOST` through the `build-env` input
+of `unity-pipeline.yml@v7.5.0`, and `BackendProfileBaker` bakes them. The two hosts come from the **repository**
+variables `CLOUD_TEST_GATEWAY_HOST` and `CLOUD_TEST_NAKAMA_HOST`. Without them the baker refuses the placeholder
+host and the build fails.
+
+The builds recorded above (runs `51690604219` and earlier) were made with toolkit v7.1.2 and are **unbaked**:
+they reach a stack only through the `BackendCommandLine` runtime flags (`-cuvara-gateway-host`,
+`-cuvara-gateway-port`, `-cuvara-nakama-*`, or the `CUVARA_*` fallbacks). A baked CI build has not been run yet.
+See [BACKEND-PROFILE.md](BACKEND-PROFILE.md) and [CI.md](CI.md).
 
 ## Boot against the cloud test stack
 
