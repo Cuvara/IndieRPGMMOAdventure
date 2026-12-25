@@ -20,12 +20,14 @@ namespace Scripts.DI
         private readonly VendorProximity vendors;
         private readonly ScreenNavigator navigator;
         private readonly EconomyUiHost host;
+        private readonly CurrencyHudView currencyView;
         private string handledVendor;
         private bool navigating;
         private bool disposed;
 
         public EconomySceneDriver(NetworkClient client, IResourceService resources, IShopService shop,
-            VendorProximity vendors, ScreenNavigator navigator, EconomyUiHost host, CurrencyHudPresenter currencies)
+            VendorProximity vendors, ScreenNavigator navigator, EconomyUiHost host,
+            CurrencyHudViewModel currencies, CurrencyHudView currencyView)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             this.resources = resources ?? throw new ArgumentNullException(nameof(resources));
@@ -33,7 +35,11 @@ namespace Scripts.DI
             this.vendors = vendors ?? throw new ArgumentNullException(nameof(vendors));
             this.navigator = navigator ?? throw new ArgumentNullException(nameof(navigator));
             this.host = host ?? throw new ArgumentNullException(nameof(host));
-            _ = currencies ?? throw new ArgumentNullException(nameof(currencies));
+            this.currencyView = currencyView ?? throw new ArgumentNullException(nameof(currencyView));
+            if (currencies == null) throw new ArgumentNullException(nameof(currencies));
+
+            // Bound at construction, not in Start: the rows exist from the first frame the driver does.
+            this.currencyView.Bind(currencies);
         }
 
         public void Start() => this.host.Start();
@@ -60,6 +66,7 @@ namespace Scripts.DI
         {
             if (this.disposed) return;
             this.disposed = true;
+            this.currencyView.Unbind();
             // Cancels a binding shop before the scene's resource services are torn down.
             this.navigator.Dispose();
         }

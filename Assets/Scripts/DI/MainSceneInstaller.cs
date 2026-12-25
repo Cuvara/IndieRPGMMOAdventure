@@ -51,10 +51,9 @@ namespace Scripts.DI
             builder.Register<PurchaseService>(Lifetime.Singleton).As<IPurchaseService>().AsSelf();
 
             builder.Register<EconomyUiHost>(Lifetime.Singleton);
+            builder.Register<CurrencyHudViewModel>(Lifetime.Singleton);
             builder.Register<CurrencyHudView>(resolver => new CurrencyHudView(
-                    resolver.Resolve<EconomyUiHost>().CurrencyRoot), Lifetime.Singleton)
-                .As<ICurrencyHudView>().AsSelf();
-            builder.Register<CurrencyHudPresenter>(Lifetime.Singleton);
+                resolver.Resolve<EconomyUiHost>().CurrencyRoot), Lifetime.Singleton);
             builder.Register<VendorProximity>(Lifetime.Singleton);
             builder.Register<UIToolkitViewFactory>(Lifetime.Singleton);
             builder.Register<ScreenRegistry>(Lifetime.Singleton);

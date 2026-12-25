@@ -25,7 +25,7 @@ Server contract (read the server docs, not this page, for the wire details):
 | `Assets/Scripts/Gameplay/Economy/AssetCache/` | `NDC.Scripts.Gameplay` | `AssetCache`, `AssetCacheEntry`, `IAssetDownloader`, `UnityWebRequestAssetDownloader` |
 | `Assets/Scripts/Gameplay/Economy/Shop/` | `NDC.Scripts.Gameplay` | `IShopService`, `ShopService` |
 | `Assets/Scripts/Nakama/Economy/` | `NDC.Scripts.Nakama.Economy` (new) | `NakamaCatalogSource`, `NakamaWalletSource`, `EconomyRpcException`, `Purchase/` (`PurchaseService`, `PurchaseResult`, `PurchaseStatus`) |
-| `Assets/Scripts/UI/Hud/Currency/` | `NDC.Scripts.UI` | `CurrencyHudPresenter`, `CurrencyHudView`, `ICurrencyHudView` |
+| `Assets/Scripts/UI/Hud/Currency/` | `NDC.Scripts.UI` | `CurrencyHudViewModel`, `CurrencyRowViewModel`, `CurrencyHudView` |
 | `Assets/Scripts/UI/Shop/`, `Assets/UI/Shop/` | `NDC.Scripts.UI` | `ShopViewModel`, `ShopView`, `ShopRowView`, `VendorProximity`, `Shop.uxml`, `Shop.uss` |
 | `Assets/Scripts/UI/AddressableAssetLoader.cs` | `NDC.Scripts.UI` | UXML loading and catalog visuals by visual key |
 | `Assets/Scripts/DI/` | `NDC.Scripts.DI` | registrations, `EconomySceneDriver`, `EconomyUiHost`, `ConfiguredVendorPointSource` |
@@ -101,9 +101,12 @@ pushes are not lost.
 
 ## Currency HUD
 
-`CurrencyHudPresenter` builds one row per `Catalog.HudCurrencies` entry, showing the localized name, the
-balance and the icon from the asset cache. On `Changed` it rebuilds the rows when the catalog instance changed
-and otherwise only updates the balances. The client has no currency list of its own, so a currency added to
+The currency HUD is MVVM on `com.cuvara.uitoolkit` (`docs/UI-ARCHITECTURE.md`). `CurrencyHudViewModel` exposes
+`Rows`, a `BindableList<CurrencyRowViewModel>` with one row per `Catalog.HudCurrencies` entry, each carrying the
+id, the localized name, the icon's asset-cache entry and a notifying `Balance`. On `Changed` it replaces the rows
+(one list change) when the catalog instance changed and otherwise only writes the balances in place. `CurrencyHudView`
+(`BaseBindableView<CurrencyHudViewModel>`) shows the rows and is bound once by `EconomySceneDriver`; the ViewModel
+has no UI Toolkit type and is tested with NUnit alone. The client has no currency list of its own, so a currency added to
 the catalog with `hud_visible` appears without a client change. How it attaches to the existing HUD is in
 `docs/HUD-BRIDGE.md` §"Currency HUD".
 
@@ -312,7 +315,7 @@ hand-editing the YAML under `Assets/AddressableAssetsData/`. Each needs the owne
 | Scope | Registration |
 |---|---|
 | root (`ClientRootInstaller`) | `GameServerCatalogSource` or `NakamaCatalogSource` as `ICatalogSource` according to the content origin; `NakamaCatalogSource`; `NakamaWalletSource` as `IAccountWalletSource`; `DeviceLocaleProvider` as `ILocaleProvider`; `UnityWebRequestAssetDownloader` as `IAssetDownloader`; `AssetCache` (gray placeholder) as `IAssetCache`; `DummyIapServices` as `IIapServices`; `AddressableAssetLoader` (production constructor) as `IVisualTreeAssetLoader`; `GameContentService` (shared by `GameServerCatalogSource` for the one `/content` download); `ConfiguredVendorPointSource` (content points of the current map plus the flag overrides) as `IVendorPointSource` |
-| MainScene (`MainSceneInstaller`) | one `NetworkClientCommandChannel`; `InventoryService`, `ResourceService`, `ShopService`, `PurchaseService`; `EconomyUiHost`, `CurrencyHudView`, `CurrencyHudPresenter`, `VendorProximity`; the uitoolkit `ScreenRegistry`, `UIToolkitViewFactory`, `VContainerScreenScopeFactory`, `ScreenNavigator`; `ShopViewModel`/`ShopView` under key `Shop` (modal); entry point `EconomySceneDriver` |
+| MainScene (`MainSceneInstaller`) | one `NetworkClientCommandChannel`; `InventoryService`, `ResourceService`, `ShopService`, `PurchaseService`; `EconomyUiHost`, `CurrencyHudViewModel`, `CurrencyHudView`, `VendorProximity`; the uitoolkit `ScreenRegistry`, `UIToolkitViewFactory`, `VContainerScreenScopeFactory`, `ScreenNavigator`; `ShopViewModel`/`ShopView` under key `Shop` (modal); entry point `EconomySceneDriver` |
 
 `GameplayPanelDriver` now uses the container's `IInventoryService` and no longer builds its own adapter.
 
@@ -328,7 +331,7 @@ EditMode, `Assets/Tests/Editor` (`NDC.Tests.Editor`), with `FakeNakamaHttp` stan
 | `Economy/AssetCache/AssetCacheTests` | placeholder until loaded and a shared entry; cache hit without download; wrong hash rejected and not written; corrupt file deleted and refetched; retry then success; exhausted retries fail; uppercase hash uses the lowercase key; invalid hash returns a `Failed` placeholder and warns once; a failed entry retries after its cooldown on the same entry; an undecodable image fails without an unexpected log |
 | `Economy/Shop/ShopServiceTests` | list encoding and parsing; buy/sell send identifiers only and change nothing locally; refusals announced by `Pump`; malformed list |
 | `Economy/ShopScreen/ShopScreenTests` | offers and bag send identifiers only; proximity opens the nearest vendor and closes outside the 3D range |
-| `Economy/Hud/CurrencyHudTests` | visible currencies in catalog order, balance updated from a push; icon placeholder then cache completion |
+| `Economy/Hud/CurrencyHudTests` | visible currencies in catalog order (view and ViewModel rows), balance updated in place from a push, a new catalog replaces the rows in one list change, dispose unsubscribes and clears (idempotent), unbind and dispose tear the rows down; icon placeholder then cache completion |
 | `Economy/Nakama/NakamaEconomySourceTests` | `catalog_get` with `if_hash`; not-modified vs unpublished; refusal reason; fractional wallet balance refused |
 | `Economy/Purchase/PurchaseServiceTests` | one `purchase_validate` per transaction id then a wallet refresh; in-flight coalescing and cancellation; timeout retry with the exact receipt and replay; refusal mapping; a definitive refusal starts a new transaction while a retryable or unknown one keeps the receipt; fresh ids per completed purchase; failed refresh retains success; session changes; malformed response; local guards send no RPC |
 | `Economy/Visuals/AddressableVisualTests` | a missing visual key loads `visual-placeholder` |

@@ -152,24 +152,25 @@ mirror carries them. They take a managed path that runs beside the ECS bridge an
 ```
 push 101 / Nakama wallet ─► ResourceService ─(Pump, main thread)─► Changed
                                                                        │
-                       catalog HudCurrencies + CatalogText + AssetCache ─► CurrencyHudPresenter
-                                                                       │
+                       catalog HudCurrencies + CatalogText + AssetCache ─► CurrencyHudViewModel (Rows)
+                                                                       │ (bound once)
                                                        CurrencyHudView ─► "currency-hud" element
 ```
 
-- **Catalog-driven, no hard-coded currency.** `CurrencyHudPresenter` (`Assets/Scripts/UI/Hud/Currency/`)
-  creates one row per `EconomyCatalogView.HudCurrencies` entry, which means every currency with
+- **Catalog-driven, no hard-coded currency.** `CurrencyHudViewModel` (`Assets/Scripts/UI/Hud/Currency/`)
+  holds one `CurrencyRowViewModel` per `EconomyCatalogView.HudCurrencies` entry, which means every currency with
   `hud_visible` that is not `deprecated`, in catalog order. Each row shows the icon, the name
   localized by device locale with default-locale fallback, and the balance. A new catalog instance
-  rebuilds the rows. Any other `Changed` only rewrites balances. Gold has no special case: before
+  replaces the rows (one list change). Any other `Changed` only writes each row's `Balance`, which
+  notifies only when the value changed. Gold has no special case: before
   a catalog arrives the HUD is empty.
 - **The same change contract as the ECS path.** `ResourceService` raises `Changed` only from
   `Pump()`, and `EconomySceneDriver.Tick` calls that on the main thread. A push arriving on a
   network thread marks the service dirty and reaches the view on the next frame. A frame with no
   push costs one flag check.
 - **Icons** come from the hash-keyed asset cache: the gray placeholder first, swapped for the
-  verified texture when the entry's `Updated` fires. `CurrencyHudView.Clear` detaches those
-  listeners, so a catalog rebuild or teardown leaks no row.
+  verified texture when the entry's `Updated` fires. `CurrencyHudView` detaches those
+  listeners when it rebuilds the rows or unbinds, so a catalog rebuild or teardown leaks no row.
 - **Attachment, without touching `HudView.uxml`.** `EconomyUiHost` (`Assets/Scripts/DI/`) adds its
   `economy-currencies` container under the `game-hud` element of whichever `UIDocument` has one.
   It rescans every 0.25 s, so a HUD document that appears or is rebuilt later is picked up. When
@@ -177,12 +178,18 @@ push 101 / Nakama wallet ─► ResourceService ─(Pump, main thread)─► Cha
   `UIDocument`, built on `Resources/GameplayPanelSettings` with sorting order 20. In batch mode
   nothing is attached. `HudView.uxml`, its generated bindings and `HudViewModel` are unchanged,
   and the codegen drift check is unaffected.
-- **Composition.** It runs in the MainScene scope, not in `HudWorldBridge`. `CurrencyHudView`,
-  `CurrencyHudPresenter` and `EconomyUiHost` are scene singletons, and `EconomySceneDriver` (entry
-  point) takes the presenter so it exists from scope build. Disposing the scope disposes the
-  presenter (unsubscribe, clear the view) and the host.
+- **Composition.** It runs in the MainScene scope, not in `HudWorldBridge`. `CurrencyHudViewModel`,
+  `CurrencyHudView` and `EconomyUiHost` are scene singletons, and `EconomySceneDriver` (entry
+  point) takes the ViewModel and the view and binds one to the other when it is built, so the rows
+  exist from scope build. The driver unbinds the view when disposed. Disposing the scope disposes the
+  ViewModel (unsubscribe, clear the rows), the view (remove its container) and the host.
+- **MVVM, not a presenter.** The ViewModel is plain C# with no `VisualElement`. The view is a
+  `BaseBindableView<CurrencyHudViewModel>` over a handful of plain row elements (not a virtualized
+  `ListView`): it rebuilds them on a `Rows` change and observes each row's `Balance` with
+  `ViewBindings.Observe`, which applies at once, so the text is right before the element has a panel.
 - **Tests.** `Economy/Hud/CurrencyHudTests` cover visible currencies in catalog order, a push
-  updating the balance, and the icon placeholder replaced on cache completion.
+  updating the balance in place, a new catalog replacing the rows, dispose and unbind releasing
+  everything, and the icon placeholder replaced on cache completion.
   `ContainerResolutionTests.SceneFramePump_DeliversResourcePushesToTheHudAndShopErrorsOnTheCallingThread`
   drives a fake transport push through `ResourceService` and the frame driver into the view.
 

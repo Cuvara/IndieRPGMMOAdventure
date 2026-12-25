@@ -202,8 +202,8 @@ namespace Tests.Editor
             Assert.That(this.scene.Resolve<IShopService>(), Is.SameAs(this.scene.Resolve<ShopService>()));
             Assert.That(this.scene.Resolve<IPurchaseService>(), Is.SameAs(this.scene.Resolve<PurchaseService>()));
             Assert.That(this.scene.Resolve<IPurchaseService>().ActiveStore, Is.EqualTo("fake"));
-            Assert.That(this.scene.Resolve<ICurrencyHudView>(), Is.SameAs(this.scene.Resolve<CurrencyHudView>()));
-            Assert.That(this.scene.Resolve<CurrencyHudPresenter>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<CurrencyHudView>(), Is.Not.Null);
+            Assert.That(this.scene.Resolve<CurrencyHudViewModel>(), Is.SameAs(this.scene.Resolve<CurrencyHudViewModel>()));
             Assert.That(this.scene.Resolve<EconomyUiHost>(), Is.Not.Null);
             Assert.That(this.scene.Resolve<VendorProximity>(), Is.Not.Null);
             Assert.That(this.scene.Resolve<UIToolkitViewFactory>(), Is.Not.Null);
@@ -245,7 +245,7 @@ namespace Tests.Editor
             using var screen = this.scene.CreateScope();
             foreach (var type in new[] { typeof(IGameplayCommandChannel), typeof(IInventoryService),
                          typeof(IResourceService), typeof(IShopService), typeof(IPurchaseService),
-                         typeof(ICurrencyHudView), typeof(IScreenNavigator) })
+                         typeof(CurrencyHudViewModel), typeof(CurrencyHudView), typeof(IScreenNavigator) })
                 Assert.That(screen.Resolve(type), Is.SameAs(this.scene.Resolve(type)), type.Name);
             Assert.That(screen.Resolve<IIapServices>(), Is.SameAs(this.root.Resolve<IIapServices>()));
             Assert.That(screen.Resolve<IAssetCache>(), Is.SameAs(this.root.Resolve<IAssetCache>()));
@@ -390,8 +390,8 @@ namespace Tests.Editor
                 typeof(IInventoryService), typeof(InventoryService),
                 typeof(IResourceService), typeof(ResourceService),
                 typeof(IShopService), typeof(ShopService), typeof(IPurchaseService), typeof(PurchaseService),
-                typeof(EconomyUiHost), typeof(ICurrencyHudView), typeof(CurrencyHudView),
-                typeof(CurrencyHudPresenter), typeof(VendorProximity),
+                typeof(EconomyUiHost), typeof(CurrencyHudViewModel), typeof(CurrencyHudView),
+                typeof(VendorProximity),
                 typeof(UIToolkitViewFactory), typeof(ScreenRegistry), typeof(IScreenScopeFactory),
                 typeof(IScreenNavigator), typeof(ScreenNavigator), typeof(ShopViewModel),
                 typeof(IStartable),
