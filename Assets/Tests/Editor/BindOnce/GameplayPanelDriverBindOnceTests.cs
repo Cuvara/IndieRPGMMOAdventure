@@ -30,7 +30,9 @@ namespace Tests.Editor.BindOnce
         {
             private Action changed;
 
-            public int Subscribers { get; private set; }
+            // Derived from the delegate, like a real event: removing a handler that was never added
+            // is a no-op, so a hand counter would go negative on the bound-path Dispose.
+            public int Subscribers => this.changed?.GetInvocationList().Length ?? 0;
 
             public InventoryView Current { get; } = new InventoryView();
 
@@ -38,8 +40,8 @@ namespace Tests.Editor.BindOnce
 
             public event Action Changed
             {
-                add { this.changed += value; this.Subscribers++; }
-                remove { this.changed -= value; this.Subscribers--; }
+                add { this.changed += value; }
+                remove { this.changed -= value; }
             }
 
             public UniTask<bool> RefreshAsync(CancellationToken cancellationToken) => UniTask.FromResult(true);
