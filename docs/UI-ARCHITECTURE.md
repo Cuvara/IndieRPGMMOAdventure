@@ -559,6 +559,92 @@ reason list cannot reach it; only `ReportPlayerViewModel.Validate` called direct
 **Retry.** Starting a submit clears the previous `Error`, so a failure line does not stay up while the
 retry is in flight.
 
+## Matchmaking screen
+
+The in-world matchmaking screen: pick a content id, queue for it, watch the ticket state, cancel. Files:
+`Assets/UI/Social/Matchmaking/Resources/Social/Matchmaking.uxml` + `Matchmaking.uss` (Resources key
+`Social/Matchmaking`, `MatchmakingView.AssetKey`; no Addressables entry), `Assets/Scripts/UI/Social/Matchmaking/`
+(`MatchmakingViewModel`, `MatchmakingView`, `IMatchmakingClient`, `IMatchmakingContentCatalog`,
+`IMatchmakingScreenToggle`, `MatchmakingScreenToggle`, `MatchmakingClientException`, `MatchmakingFailure`,
+`MatchmakingNotice`), and the wiring in `Assets/Scripts/DI/Matchmaking/` (`NakamaMatchmakingClient`,
+`ConfiguredMatchmakingContentCatalog`, `MatchmakingSceneDriver`) and `MainSceneInstaller`.
+
+**Flow.** Press **M** to open the screen (press it again, or Close, to leave). The content field is
+prefilled with the first configured content id. **Queue** sends the id; the server answers with a ticket and
+the status line shows it ("Queued ..."). **Cancel** is enabled only while queued and drops the ticket; the
+status line returns to "Not queued." When the server finds a match the state becomes *Matched*: the screen
+can then neither queue nor cancel. A ticket the server times out or cancels ends the search with one notice
+line (below) and the player may queue again.
+
+**Server-authoritative.** The screen never decides a ticket's state. The status line, the buttons and the
+ticket come from `IMatchmakingClient.State`, `CurrentTicket` and `LastMatch` as the matchmaking service last
+saw them, and are read again on every `Changed` and after every call.
+
+**The seam.** The UI assembly does not reference the Nakama assembly, so the screen talks to
+`IMatchmakingClient`. In MainScene that is `NakamaMatchmakingClient` over the root's one `ISocialMatchSource`
+(`SocialService`) and its `IMatchmakingService`:
+
+- It attaches to the service's `StateChanged`, `MatchFound`, `TicketTimedOut` and `MatchCancelled` when the
+  source raises `Connected` (or is connected when the adapter is created) and detaches on `Closed` and on
+  `Dispose`, the same shape as `MatchEnterWorldBridge`. Both raise `Changed`. While detached `IsAvailable` is
+  false and the screen shows "Matchmaking is offline."
+- `LastMatch` is the last `MatchFound`; it is cleared when the state is Idle again and when the connection
+  closes.
+- **Enter-world stays in `MatchEnterWorldBridge`.** The bridge (root scope) routes a found match into the
+  enter-world path. The adapter only mirrors the state for the screen and never enters the world.
+- `Notice` is raised for `TicketTimedOut` and `MatchCancelled` only. The player's own cancel raises none, and a
+  `MatchCancelled` that arrives while the adapter's own `CancelAsync` is in flight is dropped too.
+
+**Server refusals.** The adapter maps a `SocialException` to `MatchmakingClientException`
+(`NakamaMatchmakingClient.ToFailure`); the screen shows its own line per failure and logs the diagnostic only.
+
+| `SocialErrorCode` | Becomes | The screen shows |
+|---|---|---|
+| `Refused`, `InvalidArgument`, `Muted`, `Banned`, `NotFound` | `MatchmakingFailure.Refused` | `RefusedText`: only a party leader or a solo player may queue, and the content must exist |
+| `NotConnected`; any call while the social connection is down | `MatchmakingFailure.Unavailable` | `UnavailableText` |
+| `RateLimited`, `Timeout`, `Unknown`; any other exception | `MatchmakingFailure.Network` | `NetworkText` |
+| `OperationCanceledException` (the screen closed) | unchanged | nothing |
+
+**Server notices.** A search the server ended shows one line, per kind and reason:
+
+| Event | Reason | Line |
+|---|---|---|
+| `TicketTimedOut` | `expired` | `TimedOutExpiredText` |
+| `TicketTimedOut` | `party_changed` | `TimedOutPartyChangedText` |
+| `MatchCancelled` | `party_changed`, `ticket_gone`, `conflict` | `CancelledPartyChangedText`, `CancelledTicketGoneText`, `CancelledConflictText` |
+| either | any other reason | `TimedOutGenericText` / `CancelledGenericText` |
+
+**Content ids.** No content id is built in. `ConfiguredMatchmakingContentCatalog` reads a comma-separated list
+once, from the flag `-cuvara-matchmaking-content` or, when the flag is absent or empty, the variable
+`CUVARA_MATCHMAKING_CONTENT` (the flag wins), for example
+`-cuvara-matchmaking-content dungeon_01,arena_duel`. Ids are trimmed, empty entries and duplicates (ordinal,
+first kept) are dropped, and an id that does not match `^[A-Za-z0-9_.-]{1,64}$` is dropped with one warning
+that gives the count, not the text. With nothing configured the list is empty and the screen shows an empty
+field the player types into. The server decides which ids exist.
+
+**Server prerequisite.** The server's `MATCHMAKING_CONTENT` is **empty by default**, and an empty list means
+every ticket is refused as an unknown content id. A client built and run correctly still sees "Matchmaking
+refused the request" for every queue until the server names content and the client queues for one of those
+ids.
+
+**Key M.** `MatchmakingSceneDriver` (an entry point of `MainSceneScope`) calls `IMatchmakingScreenToggle`
+on the M key. Like `PartySceneDriver` it skips the press while a UI Toolkit text field on the top screen has
+focus (`SocialSceneDriver.IsTextFieldFocused`, so typing a content id never toggles the screen) and while the
+navigator is busy.
+
+**Registration.** `MainSceneInstaller` registers, after the report-player block,
+`RegisterScreen<MatchmakingViewModel, MatchmakingView>(MatchmakingView.AssetKey, ScreenOptions.Modal)`,
+`NakamaMatchmakingClient` as `IMatchmakingClient`, `ConfiguredMatchmakingContentCatalog` as
+`IMatchmakingContentCatalog`, `MatchmakingScreenToggle` as `IMatchmakingScreenToggle` (all scene singletons) and
+`RegisterEntryPoint<MatchmakingSceneDriver>()`.
+
+Tests: `Assets/Tests/Editor/UI/Social/Matchmaking/` (assembly `NDC.Tests.Editor.UI.Social.Matchmaking`, which
+references `NDC.Scripts.DI` and `NDC.Scripts.Nakama`): `MatchmakingViewModelTests`, `MatchmakingViewTests` and
+`MatchmakingScreenToggleTests` for the screen; `NakamaMatchmakingClientTests` (over `FakeSocialMatchSource` and
+`FakeMatchmakingService`) for attach, detach, calls, failure mapping and notices;
+`ConfiguredMatchmakingContentCatalogTests` for the flag, the variable and the id clean-up;
+`MatchmakingSceneDriverTests` for the key and its skips.
+
 ## Testability
 
 A ViewModel must be testable as a plain C# class, with no scene, no `UIDocument`, no

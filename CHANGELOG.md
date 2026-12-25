@@ -53,6 +53,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Matchmaking screen wired into MainScene.** The matchmaking screen (`MatchmakingViewModel` /
+  `MatchmakingView`, Resources key `Social/Matchmaking`) opens on the **M** key through
+  `MatchmakingSceneDriver` (skipped while a text field has focus or the navigator is busy, like the party
+  screen's P key). A player can queue for a content id and cancel; the ticket state is shown and a timeout or
+  a server cancel shows one notice line. `NakamaMatchmakingClient` (`Assets/Scripts/DI/Matchmaking/`)
+  adapts the root `ISocialMatchSource` / `IMatchmakingService` to the screen's `IMatchmakingClient`: it
+  attaches on Connected and detaches on Closed and Dispose, maps `SocialException` to Refused, Unavailable or
+  Network, and raises a notice only for a server-side end of the search, never for the player's own cancel.
+  `MatchEnterWorldBridge` still routes a found match into the world. `ConfiguredMatchmakingContentCatalog`
+  reads the content ids from `-cuvara-matchmaking-content` or `CUVARA_MATCHMAKING_CONTENT` (comma-separated,
+  trimmed, de-duplicated, ids outside `^[A-Za-z0-9_.-]{1,64}$` dropped with one warning); no content id is
+  built in. The server's `MATCHMAKING_CONTENT` is empty by default and refuses every ticket until it is
+  configured. EditMode tests: `NakamaMatchmakingClientTests`, `ConfiguredMatchmakingContentCatalogTests`,
+  `MatchmakingSceneDriverTests` (assembly `NDC.Tests.Editor.UI.Social.Matchmaking`, now referencing
+  `NDC.Scripts.DI` and `NDC.Scripts.Nakama`). Docs: `docs/UI-ARCHITECTURE.md` "Matchmaking screen".
 - **Report-player screen (moderation).** A player can report another player from the friends list and
   from zone chat. Each friend row and each chat message from another player has a **Report** button
   (hidden on the player's own row and own messages, and on a message without a sender) that pushes the
