@@ -14,6 +14,7 @@ namespace Tests.Editor.Characters
     using Scripts.DI;
     using Scripts.Nakama.Characters;
     using Scripts.Session;
+    using Scripts.UI.Session;
     using Scripts.UI.Characters;
     using Scripts.UI.Login;
     using UnityEngine;
@@ -78,25 +79,14 @@ namespace Tests.Editor.Characters
                 Task.CompletedTask;
         }
 
-        private sealed class FakeView : ISessionStatusView
-        {
-            public readonly List<SessionStatus> Shown = new List<SessionStatus>();
-
-            public event Action RetryClicked;
-
-            public SessionStatus Last => this.Shown.Count == 0 ? null : this.Shown[this.Shown.Count - 1];
-
-            public void Show(SessionStatus status) => this.Shown.Add(status);
-
-            public void Click() => this.RetryClicked?.Invoke();
-        }
+        /// <summary>The status view factory of a headless run: the ViewModel is real, no panel is made.</summary>
+        private static SessionStatusView NoView() => null;
 
         private sealed class Rig
         {
             public ScriptedFactory Factory;
             public NetworkClient Client;
             public CountingEndpoint Endpoint;
-            public FakeView View = new FakeView();
             public LoginGate LoginGate = new LoginGate();
             public CharacterPickerGate PickerGate = new CharacterPickerGate();
             public CharacterSelectionState Selection = new CharacterSelectionState();
@@ -123,7 +113,7 @@ namespace Tests.Editor.Characters
                     },
                 };
                 rig.Driver = new MainSessionDriver(
-                    rig.Client, backend, () => rig.Endpoint, rig.View, rig.LoginGate,
+                    rig.Client, backend, () => rig.Endpoint, NoView, rig.LoginGate,
                     () => autoLogin,
                     _ =>
                     {
@@ -246,15 +236,15 @@ namespace Tests.Editor.Characters
             yield return Until(() => rig.Driver.Flow?.CurrentPhase == MainSessionFlow.Phase.InWorld, () => rig.Log.ToString());
             rig.Factory.Created[1].Deliver(Kick("duplicate_login"));
             yield return Until(() => rig.Client.State == NetworkClientState.Ended, () => rig.Log.ToString());
-            Assert.That(rig.View.Last.CanRetry, Is.True);
+            Assert.That(rig.Driver.StatusModel.Status.CanRetry, Is.True);
 
             LogAssert.Expect(LogType.Log, MainSessionDriver.PickerLogPrefix + "reusing 'Scout' (cid-1)");
             var firstFlow = rig.Driver.Flow;
-            rig.View.Click();
+            rig.Driver.StatusModel.Retry.Execute();
 
             yield return Until(
-                () => rig.Client.State == NetworkClientState.InWorld && !rig.View.Last.IsVisible,
-                () => rig.View.Last + "\n" + rig.Log);
+                () => rig.Client.State == NetworkClientState.InWorld && !rig.Driver.StatusModel.Status.IsVisible,
+                () => rig.Driver.StatusModel.Status + "\n" + rig.Log);
             Assert.That(rig.Driver.Flow, Is.Not.SameAs(firstFlow), "retry runs a fresh MainSessionFlow");
             Assert.That(rig.PickerPushes, Is.EqualTo(1), "a retry does not show the picker again");
             Assert.That(rig.LoginPushes, Is.EqualTo(1), "nor the Login screen");

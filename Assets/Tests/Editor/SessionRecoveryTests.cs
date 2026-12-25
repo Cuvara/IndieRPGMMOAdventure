@@ -6,10 +6,12 @@ namespace Tests.Editor
     using System.Threading.Tasks;
     using NUnit.Framework;
     using Scripts.Session;
+    using Scripts.UI.Session;
+    using UnityEngine.UIElements;
 
     /// <summary>
     /// What the player is told when the session ends, and what Retry does (audit CN-02), without
-    /// a panel: <see cref="SessionRecovery"/> and <see cref="SessionStatusPresenter"/> against a
+    /// a panel: <see cref="SessionRecovery"/> and <see cref="SessionStatusViewModel"/> against a
     /// fake endpoint.
     /// </summary>
     public sealed class SessionRecoveryTests
@@ -41,19 +43,6 @@ namespace Tests.Editor
 
             public Task ConnectToDungeonAsync(string contentId, string partyId, CancellationToken ct) =>
                 Task.CompletedTask;
-        }
-
-        private sealed class FakeView : ISessionStatusView
-        {
-            public readonly List<SessionStatus> Shown = new List<SessionStatus>();
-
-            public event Action RetryClicked;
-
-            public SessionStatus Last => this.Shown[this.Shown.Count - 1];
-
-            public void Show(SessionStatus status) => this.Shown.Add(status);
-
-            public void Click() => this.RetryClicked?.Invoke();
         }
 
         private static (SessionRecovery recovery, FakeEndpoint endpoint) Recovery(FakeEndpoint endpoint = null)
@@ -174,41 +163,95 @@ namespace Tests.Editor
             Assert.That(endpoint.Connects, Is.EqualTo(1));
         }
 
-        // ── presenter ────────────────────────────────────────────────────
+        // ── view model ───────────────────────────────────────────────────
 
         [Test]
-        public void ThePresenter_MirrorsStatusChangesToTheView_AndRetryClickReachesInWorld()
+        public void TheViewModel_MirrorsStatusChanges_AndRetryReachesInWorld()
         {
             var (recovery, endpoint) = Recovery();
-            var view = new FakeView();
-            using (new SessionStatusPresenter(recovery, view, CancellationToken.None))
+            using (var model = new SessionStatusViewModel(recovery, CancellationToken.None))
             {
-                Assert.That(view.Last.IsVisible, Is.False, "the view starts hidden");
+                Assert.That(model.IsVisible, Is.False, "the overlay starts hidden");
+                Assert.That(model.Retry.CanExecute, Is.False, "nothing to retry while playing");
 
                 recovery.Ended("Kicked (duplicate_login)");
-                Assert.That(view.Last.Caption, Does.Contain("duplicate_login"));
-                Assert.That(view.Last.CanRetry, Is.True);
+                Assert.That(model.IsVisible, Is.True);
+                Assert.That(model.Caption, Does.Contain("duplicate_login"));
+                Assert.That(model.CanRetry, Is.True);
+                Assert.That(model.Retry.CanExecute, Is.True);
 
-                view.Click();
+                model.Retry.Execute();
 
                 Assert.That(endpoint.Connects, Is.EqualTo(1));
-                Assert.That(view.Last.IsVisible, Is.False, "retry reached the world and hid the overlay");
+                Assert.That(model.IsVisible, Is.False, "retry reached the world and hid the overlay");
+                Assert.That(model.Retry.CanExecute, Is.False);
             }
         }
 
         [Test]
-        public void ADisposedPresenter_NoLongerTouchesTheView()
+        public void ADisposedViewModel_NoLongerFollowsTheStatus_AndRetryDoesNothing()
         {
             var (recovery, endpoint) = Recovery();
-            var view = new FakeView();
-            new SessionStatusPresenter(recovery, view, CancellationToken.None).Dispose();
-            var shown = view.Shown.Count;
+            var model = new SessionStatusViewModel(recovery, CancellationToken.None);
+            recovery.Ended("before");
+            Assert.That(model.CanRetry, Is.True);
+            model.Dispose();
+            var shown = model.Status;
+            var changes = 0;
+            model.propertyChanged += (_, _) => changes++;
 
             recovery.Ended("late");
-            view.Click();
+            model.Retry.Execute();
 
-            Assert.That(view.Shown.Count, Is.EqualTo(shown));
+            Assert.That(model.Status, Is.SameAs(shown));
+            Assert.That(model.Caption, Does.Contain("before"));
+            Assert.That(changes, Is.EqualTo(0));
             Assert.That(endpoint.Connects, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheViewModel_RaisesOnlyForARealChange()
+        {
+            var (recovery, _) = Recovery();
+            using (var model = new SessionStatusViewModel(recovery, CancellationToken.None))
+            {
+                var raised = new List<string>();
+                model.propertyChanged += (_, e) => raised.Add(e.propertyName);
+
+                recovery.ConnectRetrying(2, 5);
+                CollectionAssert.AreEquivalent(
+                    new[] { nameof(SessionStatusViewModel.Caption), nameof(SessionStatusViewModel.IsVisible), nameof(SessionStatusViewModel.Status) },
+                    raised, "Connecting is shown, with no Retry on offer (CanRetry stays false)");
+
+                raised.Clear();
+                recovery.ConnectRetrying(3, 5);
+                CollectionAssert.AreEquivalent(
+                    new[] { nameof(SessionStatusViewModel.Caption), nameof(SessionStatusViewModel.Status) },
+                    raised, "a new attempt changes the caption, not the visibility");
+            }
+        }
+
+        [Test]
+        public void TheView_BindsTheTree_AndReleasesEveryBindingWhenDestroyed()
+        {
+            var (recovery, _) = Recovery();
+            using (var model = new SessionStatusViewModel(recovery, CancellationToken.None))
+            {
+                var view = new SessionStatusView();
+                Assert.That(view.Root.name, Is.EqualTo(SessionStatusView.RootName));
+                Assert.That(view.Root.Q<Label>(SessionStatusView.CaptionName), Is.Not.Null);
+                Assert.That(view.Root.Q<Button>(SessionStatusView.RetryName), Is.Not.Null);
+
+                view.Bind(model);
+                var bindings = view.Bindings;
+                Assert.That(view.IsBound, Is.True);
+                Assert.That(bindings.LiveCount, Is.GreaterThan(0));
+
+                view.DestroySelf();
+
+                Assert.That(view.IsBound, Is.False);
+                Assert.That(bindings.LiveCount, Is.EqualTo(0), "no binding outlives the view");
+            }
         }
 
         // -- first-connect retry status ---------------------------------
@@ -217,26 +260,25 @@ namespace Tests.Editor
         public void FirstConnectRetry_ShowsConnecting_ThenInWorldClears_ThenEndedOffersRetry()
         {
             var (recovery, _) = Recovery();
-            var view = new FakeView();
-            using (new SessionStatusPresenter(recovery, view, CancellationToken.None))
+            using (var model = new SessionStatusViewModel(recovery, CancellationToken.None))
             {
                 recovery.ConnectRetrying(2, 5);
 
-                Assert.That(view.Last.Kind, Is.EqualTo(SessionStatusKind.Connecting));
-                Assert.That(view.Last.IsVisible, Is.True);
-                Assert.That(view.Last.CanRetry, Is.False);
-                Assert.That(view.Last.Caption, Is.EqualTo("Connecting... (attempt 2)"));
+                Assert.That(model.Status.Kind, Is.EqualTo(SessionStatusKind.Connecting));
+                Assert.That(model.IsVisible, Is.True);
+                Assert.That(model.CanRetry, Is.False);
+                Assert.That(model.Caption, Is.EqualTo("Connecting... (attempt 2)"));
 
                 recovery.ConnectRetrying(3, 5);
-                Assert.That(view.Last.Caption, Is.EqualTo("Connecting... (attempt 3)"));
+                Assert.That(model.Caption, Is.EqualTo("Connecting... (attempt 3)"));
 
                 recovery.InWorld();
-                Assert.That(view.Last.Kind, Is.EqualTo(SessionStatusKind.Active));
-                Assert.That(view.Last.IsVisible, Is.False);
+                Assert.That(model.Status.Kind, Is.EqualTo(SessionStatusKind.Active));
+                Assert.That(model.IsVisible, Is.False);
 
                 recovery.Ended("gateway unreachable");
-                Assert.That(view.Last.Kind, Is.EqualTo(SessionStatusKind.Ended));
-                Assert.That(view.Last.CanRetry, Is.True);
+                Assert.That(model.Status.Kind, Is.EqualTo(SessionStatusKind.Ended));
+                Assert.That(model.CanRetry, Is.True);
             }
         }
 

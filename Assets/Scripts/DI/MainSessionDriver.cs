@@ -13,6 +13,7 @@ namespace Scripts.DI
     using Scripts.Gameplay.Economy;
     using Scripts.UI.Characters;
     using Scripts.UI.Login;
+    using Scripts.UI.Session;
     using Cuvara.UIToolkit.Flow;
     using UnityEngine;
     using VContainer.Unity;
@@ -80,12 +81,11 @@ namespace Scripts.DI
         private readonly CharacterService characters;
         private readonly CharacterSelectionState characterSelection;
         private readonly Func<MainSessionFlow.IEndpoint> endpointFactory;
-        private readonly ISessionStatusView statusView;
+        private readonly Func<SessionStatusView> statusViewFactory;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private readonly int instanceId = Interlocked.Increment(ref instances);
         private static int instances;
-        private SessionStatusPresenter presenter;
-        private IDisposable overlay;
+        private SessionStatusView statusView;
         private bool disposed;
         private readonly IResourceService resources;
         private readonly LoginGate loginGate;
@@ -138,21 +138,22 @@ namespace Scripts.DI
         }
 
         /// <summary>
-        /// Test seam: a driver over a caller-supplied endpoint and status view, with the real
+        /// Test seam: a driver over a caller-supplied endpoint and status view factory, with the real
         /// <see cref="NetworkClient"/>. Everything the driver does with the client (its events,
-        /// its disconnect on dispose) is the production code. A null <paramref name="statusView"/>
-        /// falls back to the real overlay, which is absent in a headless run.
+        /// its disconnect on dispose) is the production code. A null <paramref name="statusViewFactory"/>
+        /// falls back to the real overlay, which is absent in a headless run; a factory returning
+        /// null runs without any view (the status is still readable from <see cref="StatusModel"/>).
         /// </summary>
         internal MainSessionDriver(
             NetworkClient client,
             BackendSettings backend,
             Func<MainSessionFlow.IEndpoint> endpointFactory,
-            ISessionStatusView statusView)
+            Func<SessionStatusView> statusViewFactory)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
             this.endpointFactory = endpointFactory ?? throw new ArgumentNullException(nameof(endpointFactory));
-            this.statusView = statusView;
+            this.statusViewFactory = statusViewFactory;
             this.autoLoginReason = () => "test seam";
         }
 
@@ -164,11 +165,11 @@ namespace Scripts.DI
             NetworkClient client,
             BackendSettings backend,
             Func<MainSessionFlow.IEndpoint> endpointFactory,
-            ISessionStatusView statusView,
+            Func<SessionStatusView> statusViewFactory,
             LoginGate loginGate,
             Func<bool> autoLogin,
             Func<CancellationToken, UniTask> showLogin)
-            : this(client, backend, endpointFactory, statusView)
+            : this(client, backend, endpointFactory, statusViewFactory)
         {
             this.loginGate = loginGate ?? throw new ArgumentNullException(nameof(loginGate));
             if (autoLogin == null) throw new ArgumentNullException(nameof(autoLogin));
@@ -185,14 +186,14 @@ namespace Scripts.DI
             NetworkClient client,
             BackendSettings backend,
             Func<MainSessionFlow.IEndpoint> endpointFactory,
-            ISessionStatusView statusView,
+            Func<SessionStatusView> statusViewFactory,
             LoginGate loginGate,
             Func<bool> autoLogin,
             Func<CancellationToken, UniTask> showLogin,
             CharacterPickerGate pickerGate,
             Func<CancellationToken, UniTask> showPicker,
             CharacterSelectionState characterSelection)
-            : this(client, backend, endpointFactory, statusView, loginGate, autoLogin, showLogin)
+            : this(client, backend, endpointFactory, statusViewFactory, loginGate, autoLogin, showLogin)
         {
             this.pickerGate = pickerGate ?? throw new ArgumentNullException(nameof(pickerGate));
             this.showPicker = showPicker ?? throw new ArgumentNullException(nameof(showPicker));
@@ -263,6 +264,16 @@ namespace Scripts.DI
         /// </summary>
         public SessionRecovery Recovery { get; private set; }
 
+        /// <summary>
+        /// The ViewModel of the session-status overlay; null until <see cref="Start"/>. Exists
+        /// with or without a view, so the status is readable in a headless run.
+        /// </summary>
+        public SessionStatusViewModel StatusModel { get; private set; }
+
+        /// <summary>The overlay over the gameplay panel's settings, or null when they are not in Resources.</summary>
+        private static SessionStatusView CreateStatusView() =>
+            SessionStatusView.TryCreate(GameplayPanelDriver.PanelSettingsResource);
+
         /// <summary>The sequence this driver ran; null until <see cref="Start"/>.</summary>
         public MainSessionFlow Flow { get; private set; }
 
@@ -281,12 +292,9 @@ namespace Scripts.DI
                 $"tokenCancelled={this.lifetime.IsCancellationRequested} clientState={this.client.State}");
 
             this.Recovery = new SessionRecovery(this.RunFlowAsync, SessionFailureMapper.Describe);
-            var view = this.statusView ?? SessionStatusOverlay.TryCreate();
-            if (view != null)
-            {
-                this.presenter = new SessionStatusPresenter(this.Recovery, view, this.lifetime.Token);
-                this.overlay = view as IDisposable;
-            }
+            this.StatusModel = new SessionStatusViewModel(this.Recovery, this.lifetime.Token);
+            this.statusView = this.statusViewFactory != null ? this.statusViewFactory() : CreateStatusView();
+            this.statusView?.Bind(this.StatusModel);
 
             this.client.Reconnected += this.OnReconnected;
             this.client.ReconnectFailed += this.OnReconnectFailed;
@@ -557,7 +565,7 @@ namespace Scripts.DI
             this.client.ReconnectProgress -= this.OnReconnectProgress;
             this.client.StateChanged -= this.OnStateChanged;
             this.client.ConnectionStateChanged -= this.OnConnectionStateChanged;
-            this.presenter?.Dispose();
+            this.StatusModel?.Dispose();
 
             this.lifetime.Cancel();
             this.lifetime.Dispose();
@@ -567,7 +575,8 @@ namespace Scripts.DI
             this.client.Disconnect();
 
             // Last: nothing listens any more, and Disconnect() above cannot reach a destroyed view.
-            this.overlay?.Dispose();
+            this.statusView?.DestroySelf();
+            this.statusView = null;
         }
 
         /// <summary>

@@ -12,6 +12,7 @@ namespace Tests.Editor
     using NUnit.Framework;
     using Scripts.DI;
     using Scripts.Session;
+    using Scripts.UI.Session;
     using UnityEngine;
     using UnityEngine.TestTools;
     using static Tests.Editor.ScriptedNetcode;
@@ -19,8 +20,8 @@ namespace Tests.Editor
     /// <summary>
     /// <see cref="MainSessionDriver"/> over the real <see cref="NetworkClient"/> and a scripted
     /// backend: what the player is shown when the session ends (audit CN-02) and what dispose
-    /// leaves behind (audit CN-10). Only the endpoint (Nakama, party, roster) and the view are
-    /// fakes; the driver's event wiring and its teardown are the production code.
+    /// leaves behind (audit CN-10). Only the endpoint (Nakama, party, roster) is a fake and the
+    /// view is absent (the ViewModel is real); the driver's event wiring and its teardown are the production code.
     /// </summary>
     public sealed class MainSessionDriverTests
     {
@@ -68,36 +69,14 @@ namespace Tests.Editor
                 Task.CompletedTask;
         }
 
-        private sealed class FakeView : ISessionStatusView
-        {
-            public readonly List<SessionStatus> Shown = new List<SessionStatus>();
-
-            public event Action RetryClicked;
-
-            public SessionStatus Last => this.Shown.Count == 0 ? null : this.Shown[this.Shown.Count - 1];
-
-            public void Show(SessionStatus status) => this.Shown.Add(status);
-
-            public void Click() => this.RetryClicked?.Invoke();
-        }
-
-        /// <summary>A credential for the first login, then a refusal: the second call cannot succeed.</summary>
-        private sealed class RefusingAuth : Cuvara.Netcode.Auth.IAuthProvider
-        {
-            private int calls;
-
-            public UniTask<string> GetJwtAsync(CancellationToken ct) =>
-                ++this.calls == 1
-                    ? UniTask.FromResult("jwt1")
-                    : throw new InvalidOperationException("Nakama refused the session");
-        }
+        /// <summary>The status view factory of a headless run: the ViewModel is real, no panel is made.</summary>
+        private static SessionStatusView NoView() => null;
 
         private sealed class Rig
         {
             public ScriptedFactory Factory;
             public NetworkClient Client;
             public ClientEndpoint Endpoint;
-            public FakeView View = new FakeView();
             public MainSessionDriver Driver;
             public RecordingLog Log = new RecordingLog();
 
@@ -111,7 +90,7 @@ namespace Tests.Editor
                 {
                     Value = new BackendCommandLine.Settings { MapId = "map_01", GatewayHost = "gw", GatewayPort = 1 },
                 };
-                rig.Driver = new MainSessionDriver(rig.Client, backend, () => rig.Endpoint, rig.View);
+                rig.Driver = new MainSessionDriver(rig.Client, backend, () => rig.Endpoint, NoView);
                 return rig;
             }
         }
@@ -133,22 +112,22 @@ namespace Tests.Editor
             var rig = Rig.Create(OneLogin().Then(GatewayOk()).Then(GameServerJoinOk()));
             rig.Driver.Start();
             yield return Until(() => rig.Driver.Flow?.CurrentPhase == MainSessionFlow.Phase.InWorld, () => rig.Log.ToString());
-            Assert.That(rig.View.Last.IsVisible, Is.False, "nothing to show while playing");
+            Assert.That(rig.Driver.StatusModel.Status.IsVisible, Is.False, "nothing to show while playing");
 
             // The server evicts this login: the client stops, and nothing will bring it back.
             rig.Factory.Created[1].Deliver(Kick("duplicate_login"));
 
             yield return Until(() => rig.Client.State == NetworkClientState.Ended, () => rig.Log.ToString());
-            Assert.That(rig.View.Last.Kind, Is.EqualTo(SessionStatusKind.Ended));
-            Assert.That(rig.View.Last.Caption, Does.Contain("duplicate_login"));
-            Assert.That(rig.View.Last.CanRetry, Is.True);
+            Assert.That(rig.Driver.StatusModel.Status.Kind, Is.EqualTo(SessionStatusKind.Ended));
+            Assert.That(rig.Driver.StatusModel.Status.Caption, Does.Contain("duplicate_login"));
+            Assert.That(rig.Driver.StatusModel.Status.CanRetry, Is.True);
 
             var firstFlow = rig.Driver.Flow;
-            rig.View.Click();
+            rig.Driver.StatusModel.Retry.Execute();
 
             yield return Until(
-                () => rig.Client.State == NetworkClientState.InWorld && !rig.View.Last.IsVisible,
-                () => rig.View.Last + "\n" + rig.Log);
+                () => rig.Client.State == NetworkClientState.InWorld && !rig.Driver.StatusModel.Status.IsVisible,
+                () => rig.Driver.StatusModel.Status + "\n" + rig.Log);
             Assert.That(rig.Endpoint.Connects, Is.EqualTo(2));
             Assert.That(rig.Driver.Flow, Is.Not.SameAs(firstFlow), "retry runs a fresh MainSessionFlow");
             Assert.That(rig.Driver.Flow.CurrentPhase, Is.EqualTo(MainSessionFlow.Phase.InWorld));
@@ -165,9 +144,9 @@ namespace Tests.Editor
 
             rig.Factory.Created[1].Eof(); // the network drops; the credential is then refused
 
-            yield return Until(() => rig.View.Last.Kind == SessionStatusKind.Ended, () => rig.Log.ToString());
-            Assert.That(rig.View.Last.Cause, Does.Contain("Nakama refused the session"));
-            Assert.That(rig.View.Last.CanRetry, Is.True);
+            yield return Until(() => rig.Driver.StatusModel.Status.Kind == SessionStatusKind.Ended, () => rig.Log.ToString());
+            Assert.That(rig.Driver.StatusModel.Status.Cause, Does.Contain("Nakama refused the session"));
+            Assert.That(rig.Driver.StatusModel.Status.CanRetry, Is.True);
 
             rig.Driver.Dispose();
         }
@@ -179,9 +158,9 @@ namespace Tests.Editor
             LogAssert.Expect(LogType.Error, new Regex("FATAL.*invalid token", RegexOptions.Singleline));
             rig.Driver.Start();
 
-            yield return Until(() => rig.View.Last.Kind == SessionStatusKind.Ended, () => rig.Log.ToString());
+            yield return Until(() => rig.Driver.StatusModel.Status.Kind == SessionStatusKind.Ended, () => rig.Log.ToString());
             Assert.That(rig.Driver.Flow.CurrentPhase, Is.EqualTo(MainSessionFlow.Phase.Failed));
-            Assert.That(rig.View.Last.Cause, Does.Contain("invalid token"));
+            Assert.That(rig.Driver.StatusModel.Status.Cause, Does.Contain("invalid token"));
 
             rig.Driver.Dispose();
         }
@@ -214,7 +193,8 @@ namespace Tests.Editor
             var logged = new List<string>();
             void Capture(string message, string stack, LogType type) => logged.Add(message);
             Application.logMessageReceived += Capture;
-            var shownBefore = rig.View.Shown.Count;
+            var statusChanges = 0;
+            rig.Driver.StatusModel.propertyChanged += (_, _) => statusChanges++;
             try
             {
                 rig.Driver.Dispose();
@@ -227,7 +207,7 @@ namespace Tests.Editor
             Assert.That(rig.Client.State, Is.EqualTo(NetworkClientState.Ended), "Disconnect() ran");
             Assert.That(logged, Has.None.Contains("State -> Ended"),
                 "Disconnect() ended the client while the driver was still subscribed: the handlers must be detached first");
-            Assert.That(rig.View.Shown.Count, Is.EqualTo(shownBefore), "the view is not touched during teardown");
+            Assert.That(statusChanges, Is.EqualTo(0), "the status is not touched during teardown");
         }
 
         [UnityTest]
