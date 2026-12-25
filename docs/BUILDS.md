@@ -90,11 +90,13 @@ The Android runs: same branch, Unity 6000.6.7f1; the successful one is version 0
   | artifact-size | 63.07 MB (66128639 bytes) |
   | archive-readable | 452 entries |
   | archive-structure | `AndroidManifest.xml` present |
-  | signing | signed (v2+), debug keystore |
+  | signing | signed (v2+) |
   | identity-package | `com.cuvara.indierpgmmo` |
   | identity-versionName | 0.5.0 |
   | identity-versionCode | 6 |
 
+- The signing check reports only `signed (v2+)`. The key is the debug keystore, inferred because `ProjectSettings`
+  has no custom keystore (`androidUseCustomKeystore` 0, empty keystore name).
 - The manifest records `artifactSha256` `9919352dc4cbd4a898f32123ee8ec72d379bc4e492bbe5ee7235c43646116bcc` and
   environment `Cloud-test`.
 - The artifact name says `development` although the environment is `cloud-test`, same as the Windows run.
@@ -107,8 +109,8 @@ not read that value. It runs the `game-ci/unity-builder` default `-executeMethod
 UnityBuilderAction.Builder.BuildProject`, which uses `ProjectSettings`: Android `scriptingBackend` 1 = IL2CPP. The
 job log shows UnityLinker (with `link.xml` inputs from `Assets/AddressableAssetsData`,
 `Assets/packages-merged-link`, InputSystem and the Android player) and `il2cpp --convert-to-cpp`, output
-`arm64-v8a`. So this APK **is** an IL2CPP ARM64 build with managed stripping (`ProjectSettings` stripping
-Minimal), and the run is green: no IL2CPP or stripping failure was found.
+`arm64-v8a`. So this APK **is** an IL2CPP ARM64 build with managed stripping (the stripping level is unset in
+`ProjectSettings`, so the IL2CPP default Minimal applies), and the run is green: no IL2CPP or stripping failure was found.
 
 Side effect of the same fact: the `BuildConfig` Android overlay values are not applied in this lane. The APK
 package is `com.cuvara.indierpgmmo`, not `cloud-test.json`'s `com.cuvara.indierpgmmo.cloudtest`, and
@@ -124,14 +126,25 @@ package is `com.cuvara.indierpgmmo`, not `cloud-test.json`'s `com.cuvara.indierp
   repository has no Android secrets (repository secrets are only `DISCORD_WEBHOOK_URL` and `UNITY_LICENSE`).
   Toolkit v7 `unity-pipeline.yml` reads `ANDROID_KEYSTORE_PASS` and `ANDROID_KEY_PASS` (`ANDROID_KEY_PASS`
   defaults to `ANDROID_KEYSTORE_PASS`); a custom keystore must also be configured.
-- Owner action: provide the keystore and those secrets, then dispatch `11-build-release.yml` `platform=Android`
-  from `main` or a `release-*` branch after the PR merges.
+- Lane requirement: the two secrets alone do not sign a release. Toolkit v7 passes them to Unity only on the native
+  `build-engine=local` lanes and the Windows-runner docker lane (`unity-pipeline.yml`: "Native (build-engine=local)
+  lanes only"; `reusable-build-platform.yml` passes them on the Windows docker and local Windows paths). The Linux
+  GameCI step passes no keystore input. This repository currently resolves to that Linux lane: the Resolve Build
+  Config log of run 51697275609 says `RUNNER_LABELS is empty, so no runner is named: falling back to github-hosted +
+  docker`, although the repository variables are `BUILD_ENGINE=local` and `RUNNER_TYPE=self-hosted`. A release
+  dispatched as is would be unsignable or still debug-signed.
+- Owner action, in order: (1) name a self-hosted runner through `RUNNER_LABELS` (or the `runner-labels` input) with
+  `build-engine=local`, or use the Windows docker lane; (2) configure a custom keystore in `ProjectSettings`
+  (`androidUseCustomKeystore` 1, keystore name and alias) with the keystore file present on that runner, never
+  committed; (3) provide `ANDROID_KEYSTORE_PASS` and `ANDROID_KEY_PASS`; (4) dispatch `11-build-release.yml`
+  `platform=Android` from `main` or a `release-*` branch after the PR merges.
 
 ## Follow-ups
 
 - WebGL and Linux builds are out of this plan. WebGL cannot play realtime gameplay (browsers have no UDP).
-- Android release AAB: see "Android release build" above (keystore and `ANDROID_KEYSTORE_PASS` /
-  `ANDROID_KEY_PASS`, then dispatch from `main` or a `release-*` branch).
+- Android release AAB: see "Android release build" above. It needs a self-hosted `build-engine=local` runner named
+  through `RUNNER_LABELS` (or the Windows docker lane), a custom keystore on that runner, and `ANDROID_KEYSTORE_PASS` /
+  `ANDROID_KEY_PASS`; then dispatch from `main` or a `release-*` branch.
 - `BuildConfig` overlay Android values (`scriptingBackend`, `applicationId`) are not applied by the game-ci
   builder; align `BuildConfig` with the builder or the builder with `BuildConfig`.
 - Device install and boot of the Android APK has not been done.

@@ -33,7 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PlayMode 520/526 passed). The APK is an IL2CPP ARM64 build with managed stripping (ProjectSettings, not
   `BuildConfig`, decides the backend in this lane); no IL2CPP or stripping failure found. The signed Android
   release AAB (`11-build-release.yml`) is DEFERRED / HUMAN_REQUIRED: it needs a `main` or `release-*` branch plus
-  a keystore and `ANDROID_KEYSTORE_PASS` / `ANDROID_KEY_PASS`. Follow-ups listed: WebGL and Linux, `BuildConfig`
+  a self-hosted `build-engine=local` runner named through `RUNNER_LABELS` (the Linux GameCI lane passes no
+  keystore to Unity), a custom keystore on that runner, and `ANDROID_KEYSTORE_PASS` / `ANDROID_KEY_PASS`.
+  Follow-ups listed: WebGL and Linux, `BuildConfig`
   Android overlay not applied by the game-ci builder, no device install yet.
 - **`docs/BUILDS.md`.** A reusable build ledger: one row per recorded CI build with run id, head sha, result,
   artifact and size. First entries: `10-build-development.yml` `environment=cloud-test` `platform=Windows`
