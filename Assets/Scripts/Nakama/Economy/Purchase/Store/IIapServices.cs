@@ -5,7 +5,7 @@ namespace Scripts.Nakama.Economy.Purchase.Store
 
     /// <summary>
     /// Minimal store adapter used by <see cref="PurchaseService"/>. It replaces the <c>3rd.IAP</c> adapter of the
-    /// removed <c>com.gdk.3rd</c> package and keeps its type and member signatures. It exposes no native receipt, so
+    /// removed ThirdPartyServices package and keeps its type and member signatures. It exposes no native receipt, so
     /// only <see cref="DummyIapServices"/> can supply a purchase that Nakama validates (store <c>fake</c>).
     /// </summary>
     public interface IIapServices

@@ -6,7 +6,7 @@ namespace Scripts.Nakama.Economy.Purchase.Store
 
     /// <summary>
     /// Store adapter that completes every purchase at once, without a store. It replaces the <c>DummyIapServices</c>
-    /// of the removed <c>com.gdk.3rd</c> <c>3rd.IAP</c> adapter. It is the only implementation that validates
+    /// of the removed ThirdPartyServices package (<c>3rd.IAP</c> adapter). It is the only implementation that validates
     /// against Nakama (store <c>fake</c>). Its methods are not virtual on purpose: tests re-implement
     /// <see cref="IIapServices"/> with <c>new</c> to count calls.
     /// </summary>
