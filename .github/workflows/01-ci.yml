@@ -19,6 +19,19 @@
 #
 # Automatic on push and pull request. There is nothing here for a human to fill
 # in: everything resolves per branch from the repository variables.
+#
+# Proving the tests on a topic branch: push/pull_request only fire for
+# develop, staging and release-*, so a topic branch proves its tests through
+# its pull request run. There is no workflow_dispatch here on purpose: the
+# toolkit's manual flow rejects platform 'None' ("Unknown platform 'None'",
+# run 51687404168), so a dispatched run would have to build a player. See
+# docs/CI.md.
+#
+# Reading the result: the real EditMode/PlayMode counts are in the run of
+# "CI / Validate & Test" (job "CI / Unity Tests / All"). The ~2 s check with
+# the same name on a PR that touches only docs/markdown is NOT this workflow:
+# it comes from 01-ci-docs.yml, a shim that reports the same required context
+# names as echo no-ops. On a mixed PR both workflows post the same context.
 # ────────────────────────────────────────────────────────────────────────────
 
 name: CI / Validate & Test

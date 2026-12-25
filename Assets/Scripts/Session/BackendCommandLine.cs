@@ -203,6 +203,22 @@ namespace Scripts.Session
             /// <summary>True when <see cref="TransportKey"/> was given.</summary>
             public bool HasTransportKey => !string.IsNullOrWhiteSpace(TransportKey);
 
+            /// <summary>
+            /// <c>-cuvara-auto-login</c> / <c>CUVARA_AUTO_LOGIN</c>, or the bare switch
+            /// <c>-autoLogin</c>: whether MainScene logs in by itself (device authentication, as
+            /// every harness run does) instead of waiting for the login screen. <b>Null when
+            /// none of them is given</b>, so <see cref="LoginPolicy"/> can tell "not asked" from
+            /// "asked for false".
+            /// </summary>
+            /// <remarks>
+            /// Precedence: <c>-cuvara-auto-login &lt;bool&gt;</c> on the command line, then the
+            /// bare <c>-autoLogin</c> switch (present means true; it takes no value), then the
+            /// <c>CUVARA_AUTO_LOGIN</c> environment or backend.env (no baked-profile field). The
+            /// value accepts the same spellings as <see cref="Sealed"/>; an unrecognised one
+            /// warns and resolves to null rather than to a guess.
+            /// </remarks>
+            public bool? AutoLogin;
+
             public string NakamaBaseUrl => $"{NakamaScheme}://{NakamaHost}:{NakamaPort}";
         }
 
@@ -262,6 +278,7 @@ namespace Scripts.Session
                 Character = Str(args, env, "-cuvara-character", "CUVARA_CHARACTER", null),
                 ContentUrl = Str(args, env, "-cuvara-content-url", "CUVARA_CONTENT_URL", null),
                 TransportKey = Str(args, env, "-cuvara-transport-key", "CUVARA_TRANSPORT_KEY", null),
+                AutoLogin = AutoLoginOf(args, env),
             };
 
             var map = Str(args, env, "-cuvara-map", "CUVARA_MAP_ID", null);
@@ -369,6 +386,59 @@ namespace Scripts.Session
                 default:
                     Debug.LogWarning($"[backend-args] {flag}='{raw}' is not a boolean — keeping {fallback}.");
                     return fallback;
+            }
+        }
+
+        /// <summary>
+        /// Resolves <see cref="Settings.AutoLogin"/>: the <c>-cuvara-auto-login</c> value, then
+        /// the bare <c>-autoLogin</c> switch, then <c>CUVARA_AUTO_LOGIN</c>; null when none is
+        /// given.
+        /// </summary>
+        /// <remarks>
+        /// The command line is read before the environment, as for every other flag, so the
+        /// bare switch beats an inherited <c>CUVARA_AUTO_LOGIN=0</c>. An explicit
+        /// <c>-cuvara-auto-login 0</c> beats the bare switch because it is the more specific
+        /// statement of intent.
+        /// </remarks>
+        private static bool? AutoLoginOf(string[] args, Func<string, string> env)
+        {
+            const string flag = "-cuvara-auto-login";
+            var fromFlag = TriBool(flag, Str(args, NoEnv, flag, null, null));
+            if (fromFlag.HasValue) return fromFlag;
+
+            for (var i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "-autoLogin", StringComparison.Ordinal)) return true;
+            }
+
+            return TriBool("CUVARA_AUTO_LOGIN", env("CUVARA_AUTO_LOGIN"));
+        }
+
+        private static string NoEnv(string name) => null;
+
+        /// <summary>
+        /// Tri-state counterpart of <see cref="Bool"/>: the same accepted spellings, but an
+        /// absent value is null instead of a fallback, and an unrecognised one warns and is null.
+        /// </summary>
+        private static bool? TriBool(string source, string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "1":
+                case "true":
+                case "yes":
+                case "on":
+                    return true;
+                case "0":
+                case "false":
+                case "no":
+                case "off":
+                    return false;
+                default:
+                    Debug.LogWarning($"[backend-args] {source}='{raw}' is not a boolean — treating it as not given.");
+                    return null;
             }
         }
 

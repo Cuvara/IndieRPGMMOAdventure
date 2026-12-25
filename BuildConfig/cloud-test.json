@@ -69,17 +69,17 @@
     "team": "mobile",
     "environment": "cloud-test",
     "backend.profileName": "cloud-test",
-    "backend.gatewayHost": "16.178.84.194",
+    "backend.gatewayHost": "CLOUD_TEST_HOST",
     "backend.gatewayPort": "8000",
     "backend.nakamaScheme": "https",
-    "backend.nakamaHost": "16.178.84.194",
+    "backend.nakamaHost": "CLOUD_TEST_HOST",
     "backend.nakamaPort": "7350",
     "backend.mapId": "map_01",
     "backend.gatewayTls": "true",
     "backend.gatewayTlsCertFile": "gateway.pem",
     "backend.nakamaTlsCertFile": "nakama.pem",
     "backend.sealed": "true",
-    "backend.expectedSglId": "sgl1-sha256:76940bea4dde2f61688823d5b1fa0333d298b3364f786f425eb87de757f896b5"
+    "backend.expectedSglId": "sgl1-sha256:b76e7df61d1159f30d765a11718b7c23d07c168a806a4b401ca056251f07ef9d"
   },
 
   "hooks": {

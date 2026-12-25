@@ -1,0 +1,21 @@
+.picker-screen { flex-grow: 1; align-items: center; justify-content: center; background-color: var(--cuvara-color-surface, rgb(32, 35, 42)); color: var(--cuvara-color-on-surface, white); }
+.picker-panel { width: 400px; max-width: 90%; padding: var(--cuvara-space-xl, 24px); border-radius: var(--cuvara-radius-md, 8px); background-color: var(--cuvara-color-surface-raised, rgb(44, 48, 58)); }
+.picker-title { -unity-font-style: bold; font-size: 28px; -unity-text-align: middle-center; margin-bottom: var(--cuvara-space-sm, 8px); }
+.picker-subtitle { -unity-font-style: bold; font-size: var(--cuvara-font-size-md, 14px); margin-bottom: var(--cuvara-space-sm, 8px); }
+.picker-caption { font-size: var(--cuvara-font-size-sm, 12px); -unity-text-align: middle-center; margin-bottom: var(--cuvara-space-md, 12px); }
+.picker-section { margin-bottom: var(--cuvara-space-sm, 8px); }
+.picker-list { height: 200px; margin-bottom: var(--cuvara-space-sm, 8px); }
+.picker-row { flex-grow: 1; padding-top: 2px; padding-bottom: 2px; }
+.picker-row__button { flex-grow: 1; flex-direction: row; align-items: center; margin: 0; padding-left: var(--cuvara-space-md, 12px); padding-right: var(--cuvara-space-md, 12px); border-radius: var(--cuvara-radius-sm, 4px); }
+.picker-row__marker { width: 16px; color: var(--cuvara-color-primary, rgb(64, 120, 220)); }
+.picker-row__name { flex-grow: 1; -unity-font-style: bold; -unity-text-align: middle-left; }
+.picker-row__slot { font-size: var(--cuvara-font-size-sm, 12px); -unity-text-align: middle-right; }
+.picker-field { margin-bottom: var(--cuvara-space-sm, 8px); }
+.picker-actions { flex-direction: row; justify-content: space-between; }
+.picker-button { height: 40px; margin-top: var(--cuvara-space-sm, 8px); font-size: var(--cuvara-font-size-md, 14px); border-radius: var(--cuvara-radius-sm, 4px); }
+.picker-button--half { flex-grow: 1; flex-basis: 0; }
+.picker-button--primary { background-color: var(--cuvara-color-primary, rgb(64, 120, 220)); color: var(--cuvara-color-on-primary, white); }
+.picker-button--danger { color: rgb(255, 140, 140); }
+.picker-link { margin-top: var(--cuvara-space-md, 12px); background-color: rgba(0, 0, 0, 0); border-width: 0; font-size: var(--cuvara-font-size-sm, 12px); }
+.picker-busy { -unity-text-align: middle-center; margin-top: var(--cuvara-space-sm, 8px); }
+.picker-error { color: rgb(255, 140, 140); white-space: normal; margin-top: var(--cuvara-space-sm, 8px); }

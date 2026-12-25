@@ -1,0 +1,26 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="CharacterPicker.uss" />
+    <ui:VisualElement class="picker-screen">
+        <ui:VisualElement class="picker-panel">
+            <ui:Label text="Choose your character" class="picker-title" />
+            <ui:Label name="slots" class="picker-caption" />
+            <ui:VisualElement name="list-section" class="picker-section">
+                <ui:ListView name="characters" class="picker-list" />
+                <ui:Button name="play" text="Play" class="picker-button picker-button--primary" />
+                <ui:VisualElement class="picker-actions">
+                    <ui:Button name="new-character" text="New character" class="picker-button picker-button--half" />
+                    <ui:Button name="delete" text="Delete" class="picker-button picker-button--half picker-button--danger" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="create-section" class="picker-section">
+                <ui:Label text="Create a character" class="picker-subtitle" />
+                <ui:TextField name="name" label="Name" class="picker-field" />
+                <ui:Button name="create" text="Create" class="picker-button picker-button--primary" />
+                <ui:Button name="cancel-create" text="Back to your characters" class="picker-link" />
+            </ui:VisualElement>
+            <ui:Label name="busy" text="Please wait..." class="picker-busy" />
+            <ui:Label name="error" class="picker-error" />
+            <ui:Button name="retry" text="Retry" class="picker-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -7,8 +7,175 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`com.cuvara.netcode` v0.56.0 → v0.57.0**, DOTS Sample recopied from the tag (`.sample-source`
+  updated; the sample files are byte-identical to v0.56.0). Manifest and lock both move; the lock is what
+  resolves. No wire change; the package's own CI moved to the current sgl pin and the E2ECertification
+  sample's TLS handling was fixed. No client code change.
+- **`com.cuvara.dots` v0.35.0 → v0.35.1**. Manifest and lock both move; the lock is what resolves. Patch
+  release: a StressBenchmark sample fix, no runtime change. `com.cuvara.uitoolkit` (v0.12.0) and
+  `com.rpgmmo.shared-gamelogic` (sgl-v0.14.0) are unchanged.
+- **`cloud-test` backend profile keeps the address out of git.** `BuildConfig/cloud-test.json` now holds
+  the placeholder `CLOUD_TEST_HOST` in `backend.gatewayHost` and `backend.nakamaHost`; `BackendProfileBaker`
+  refuses to bake a host containing `_` or ending in `.invalid`. Host precedence at build time, lowest to
+  highest: `base.json`, `<env>.json`, the optional machine-local `BuildConfig/<env>.local.json` (gitignored
+  via `/BuildConfig/*.local.json`, same key rules, secrets still forbidden), then the build process
+  environment `CUVARA_GATEWAY_HOST` / `CUVARA_NAKAMA_HOST`. `SglIdentityBuildCheck` merges the same overlay.
+- **`backend.expectedSglId` refreshed for `cloud-test`.** It is now set to the id of the pinned
+  `sgl-v0.14.0`, so the build-time SGL gate runs for this profile.
+- **`10-build-development.yml` accepts `environment: cloud-test`.** The address is meant to come from the
+  GitHub Environment `cloud-test` variables `CLOUD_TEST_GATEWAY_HOST` and `CLOUD_TEST_NAKAMA_HOST`.
+  Known limitation: toolkit `unity-pipeline.yml@v7` cannot forward environment variables or
+  `-backendProfile` to the Unity build step, so a CI cloud-test build bakes no profile until the toolkit
+  changes. Platform `All` resolves to the release list for this environment; name a platform.
+- **`docs/BACKEND-PROFILE.md`** no longer names an address; it documents the placeholder, the local overlay,
+  the environment overrides and precedence, the CI variables and the limitation.
+
 ### Added
 
+- **Android builds in `docs/BUILDS.md`.** Records `10-build-development.yml` `platform=Android`: run 51697055678
+  (`environment=development`, failed at environment branch protection) and run 51697275609
+  (`environment=cloud-test`, success, 63644324-byte APK zip, validation 9 of 9 checks, EditMode 3504/3505 passed,
+  PlayMode 520/526 passed). The APK is an IL2CPP ARM64 build with managed stripping (ProjectSettings, not
+  `BuildConfig`, decides the backend in this lane); no IL2CPP or stripping failure found. The signed Android
+  release AAB (`11-build-release.yml`) is DEFERRED / HUMAN_REQUIRED: it needs a `main` or `release-*` branch plus
+  a self-hosted `build-engine=local` runner named through `RUNNER_LABELS` (the Linux GameCI lane passes no
+  keystore to Unity), a custom keystore on that runner, and `ANDROID_KEYSTORE_PASS` / `ANDROID_KEY_PASS`.
+  Follow-ups listed: WebGL and Linux, `BuildConfig`
+  Android overlay not applied by the game-ci builder, no device install yet.
+- **`docs/BUILDS.md`.** A reusable build ledger: one row per recorded CI build with run id, head sha, result,
+  artifact and size. First entries: `10-build-development.yml` `environment=cloud-test` `platform=Windows`
+  (run 51690604219, success) and `11-build-release.yml` `platform=Windows` (run 51690609495, failed at
+  environment protection, DEFERRED). It notes that a CI cloud-test build bakes no backend profile until the
+  toolkit passes `-backendProfile`, and holds the "Boot against the cloud test stack" section (result PASS: the CI artifact reached IN WORLD against a scratch stack).
+- **`docs/CI.md`.** Explains which workflow owns the real Unity test gate (`01-ci.yml`), that the ~2 s
+  `CI / Unity Tests / All` check on docs-only PRs is the `01-ci-docs.yml` shim (same required context names,
+  `echo` no-ops), where the EditMode/PlayMode counts are in the run log (`<test-run` lines), and that a
+  topic branch proves its tests through its PR run. Records the HUMAN_REQUIRED upstream change: a test-only
+  `workflow_dispatch` needs `unity-build-workflows` to accept platform `None`. Evidence: develop run
+  51678482983, EditMode 3112/3112, PlayMode 520 passed of 526.
+- **Party screen (MVVM).** `PartyViewModel`/`PartyView`/`PartyMemberRowView` on `com.cuvara.uitoolkit`
+  (`Assets/Scripts/UI/Party/`, `Assets/UI/Party/`, Addressables key `Party`) create a party, join one by
+  its party id, list its members in server order (leader and "you" marked, an "n/4" count) and leave it.
+  The screen talks only to an `IPartyClient` seam and renders only the server's answer; the 4-member cap
+  is a label, the server enforces it. A refusal shows the server's message on one line, an unreachable
+  service a fixed line. `MainSceneInstaller` registers it next to the social screens (which are
+  unchanged): `RegisterScreen<PartyViewModel, PartyView>(PartyView.AssetKey, ScreenOptions.Modal)`,
+  `NakamaPartyClient` as `IPartyClient`, `PartyScreenToggle` as `IPartyScreenToggle`, and the new
+  `PartySceneDriver` entry point, which toggles the screen on the **P** key unless a text field has focus
+  or the navigator is busy. `NakamaPartyClient` (in `Assets/Scripts/DI/PartySceneDriver.cs`) adapts the
+  one `PartyService`, so a party created from `-cuvara-party` is the one the screen shows, and maps
+  `PartyException` to `PartyClientException(refused: true)` and `InvalidOperationException` to
+  `PartyClientException(refused: false)`. See `docs/UI-ARCHITECTURE.md` "Party screen".
+- **`PartyService` RPC seam, current-party tracking and tests.** `PartyService` now calls through an
+  `IPartyRpc` seam (production `NakamaPartyRpc` over the Nakama session) and tracks the `Current` party
+  with a `Changed` event and the caller's `UserId`. The `party_*` RPC names and JSON are unchanged
+  (nakama-rpc contract). EditMode tests in `Assets/Tests/Editor/Party/` (assembly
+  `NDC.Tests.Editor.Party`): `PartyServiceTests`, `NakamaPartyRpcTests`, `PartyViewModelTests`,
+  `PartyScreenToggleTests`, `NakamaPartyClientTests` and `PartySceneDriverTests`.
+- **Opt-in CloudTest of `PartyService` against a live Nakama.** `PartyServiceCloudTests` (category
+  `CloudTest`) runs create, join, get and leave with two fresh device accounts. It reads the server only
+  from `CUVARA_CLOUDTEST_NAKAMA_HOST`, `CUVARA_CLOUDTEST_NAKAMA_PORT` and `CUVARA_CLOUDTEST_NAKAMA_KEY`
+  (optional `CUVARA_CLOUDTEST_NAKAMA_SCHEME`); without them it reports Ignored, so CI stays offline. Run it
+  with `-runTests -testPlatform EditMode -testCategory CloudTest` (docs/UI-ARCHITECTURE.md "The CloudTest
+  case").
+
+- **Inventory screen (MVVM).** `InventoryViewModel`/`InventoryView`/`InventoryItemView` on
+  `com.cuvara.uitoolkit` (`Assets/Scripts/UI/Inventory/`, `Assets/UI/Inventory/`, Addressables key
+  `Inventory`) show the server's inventory view as a list with the selected item's details. Use (opcode 5,
+  after a `ConfirmDialog`), Equip (3), Unequip (4) and Refresh (1) only send commands over
+  `IGameplayCommandChannel` through `IInventoryService`; rows, counts and effects change only when the
+  server's view arrives (ADR-10), and a refusal shows as a short line. There is no Drop: the gameplay
+  protocol has no drop opcode. Presenter EditMode tests in `Assets/Tests/Editor/Inventory/`.
+- **Inventory screen wiring in MainScene.** `MainSceneInstaller` registers
+  `RegisterScreen<InventoryViewModel, InventoryView>(InventoryView.AssetKey, ScreenOptions.Modal)` next to
+  the Shop, and `InventoryScreenToggle` as the new `IInventoryScreenToggle` seam. The **I** key in
+  `GameplayPanelDriver.Tick()` now calls the toggle, which pops the inventory screen when it is on top of
+  the navigator and otherwise pushes it; presses while the navigator is busy are skipped, and a failure is
+  logged once and never thrown. Without the seam the driver keeps the gameplay panel's own inventory
+  toggle. `InventoryScreenToggleTests` cover push, pop, busy skip, logging and the registration. See
+  `docs/UI-ARCHITECTURE.md` "Inventory screen".
+- **Character picker in MainScene (ADR-31).** After the Login screen and before the gateway token, the
+  player now lists the account's roster, creates a character (name pre-checked by `CharacterNameRules`:
+  trimmed, non-empty, at most 16 characters; the server applies the rest), deletes one after a
+  `ConfirmDialog` (the roster entry only; the character's state stays on the game server) and plays the
+  selected one. `CharacterPickerViewModel`/`CharacterPickerView` on `com.cuvara.uitoolkit` 0.12
+  (`Assets/Scripts/UI/Characters/`, `Assets/UI/Characters/`, Addressables key `CharacterPicker`) talk to an
+  `ICharacterRosterService` seam; `MainSceneInstaller.NakamaCharacterRosterService` implements it over
+  `CharacterService` and words every roster failure for the player (`DescribeRosterFailure`: invalid name,
+  roster full, not found, rate limited, concurrent change, no session, transport). `MainSceneInstaller`
+  registers `CharacterPickerGate` (scene singleton), the adapter and
+  `RegisterScreen<CharacterPickerViewModel, CharacterPickerView>(CharacterPickerView.AssetKey,
+  ScreenOptions.None)`. `MainSessionDriver` shows the picker only on the interactive path (the Login screen
+  authenticated) and only when no `-cuvara-character` / `CUVARA_CHARACTER` was given
+  (`ShowsCharacterPicker`); it awaits the gate in the flow's character step and applies the choice through
+  the same `ApplyCharacter` the automatic selection now uses (`CharacterSelectionState.CharacterId` and
+  `NetworkClient.CharacterId` set to the same id, last-used PlayerPrefs written), logging
+  `[DOTSNet] character picker: <picked|created|reusing> '<name>' (<id>)`. The automatic login (testlab,
+  batchmode, harness, `-autoLogin`) and the flag path keep `CharacterSelection.Decide` and never show it; a
+  Retry reuses the picked character without showing the picker again; a picker that cannot open falls back
+  loudly to `CharacterSelection.Decide`. Existing `[DOTSNet]` marker lines are unchanged. EditMode tests:
+  `CharacterPickerViewModelTests`, `CharacterNameRulesTests`, `CharacterPickerWiringTests`. See
+  `docs/UI-ARCHITECTURE.md` "Character picker".
+
+- **Account recovery in MainScene: "Secure your account" popup, HUD entry and "Recover your account"
+  screen.** Both halves of recovery are now player-facing, MVVM on `com.cuvara.uitoolkit` 0.12 and on the
+  scene's one navigator. An `IAccountService` seam (`Assets/Scripts/UI/Account/`) keeps the ViewModels free
+  of Nakama types; `MainSceneInstaller.NakamaAccountService` implements it over `NakamaSessionService`
+  (`HasSession`, `GetRecoveryEmailAsync`, `LinkEmailAsync`, `RecoverWithEmailAsync` with `create: false`)
+  and maps every failure but a cancellation into `AccountException`/`AccountFailure` through
+  `MapFailure` (400 invalid input, 401 wrong password on a recovery and no session otherwise, 404 unknown
+  account, 409 email in use, 408/5xx/transport network). `SecureAccountViewModel`/`SecureAccountView`
+  (Addressables key `SecureAccount`, `RegisterPopup`) loads the recovery email on open and links one;
+  `AccountEntryViewModel`/`AccountEntryView` (key `AccountEntry`) is a "Secure account" button shown while
+  a session exists, hosted by `MainSceneInstaller.AccountEntryPoint` as its own `UIDocument` on
+  `Resources/GameplayPanelSettings` at sorting order 10 (below the navigator's 20; headless in batchmode
+  and with one warning when the settings or layout are missing); `RecoverAccountViewModel`/
+  `RecoverAccountView` (key `RecoverAccount`, `RegisterScreen` with `ScreenOptions.None`) recovers through
+  `RecoverWithEmailAsync` only, completes the Login screen's `LoginGate` with `LoginMethod.Email` and pops
+  both screens. `CredentialRules` validates before any request (email shape and 10 to 255 characters,
+  password at least 8 per Nakama, at most 128 for new links); password fields are masked in UXML and code;
+  no email or password is logged or put in an exception message. EditMode tests: `CredentialRulesTests`,
+  `SecureAccountViewModelTests`, `AccountEntryViewModelTests`, `RecoverAccountViewModelTests`,
+  `NakamaAccountServiceTests`. See `docs/ACCOUNT-RECOVERY.md`.
+
+- **MainScene Login screen (MVVM) and the automatic-login rule.** A person who launches the player by hand
+  now sees a Login screen before the gateway hop: "Play as guest" (device authentication) or "Sign in with
+  email" (existing accounts only, `create: false`), plus a disabled "Forgot password / recover account" hook
+  for the account-recovery task. `LoginViewModel`/`LoginView` on `com.cuvara.uitoolkit` 0.12
+  (`Assets/Scripts/UI/Login/`, `Assets/UI/Login/`, Addressables key `Login`) are registered with
+  `RegisterScreen<LoginViewModel, LoginView>(LoginView.AssetKey, ScreenOptions.None)` on the scene's one
+  navigator; `NakamaLoginService` implements `ILoginService` over `NakamaSessionService`, and the screen's
+  error line uses the session overlay's wording (`SessionFailureMapper.Describe`). `MainSessionDriver` waits
+  on `LoginGate` for the choice, logs `[DOTSNet] login: waiting for the login screen` and
+  `[DOTSNet] login: <Guest|Email> chosen`, and then runs the unchanged `MainSessionFlow` without a second
+  device authentication, so an email login is never replaced by a guest one and the `Auth OK` / `IN WORLD`
+  markers are unchanged. `LoginPolicy.ShouldAutoLogin` keeps the automatic device login, logged as
+  `[DOTSNet] login: automatic (<reason>)`, for an explicit `-cuvara-auto-login` / `-autoLogin` /
+  `CUVARA_AUTO_LOGIN` value, a testlab build, a batchmode player and an explicit device id (the
+  multi-client harness), so testlab S01, `run-clients.sh` and `verify-multiclient.sh` need no change;
+  `-cuvara-auto-login 0` shows the screen on purpose. A screen that cannot open falls back to the automatic
+  login with an error line. EditMode tests: `LoginPolicyTests`, `LoginViewModelTests`, `LoginDriverTests`.
+  See `docs/UI-ARCHITECTURE.md` "Login screen" and `docs/ACCOUNT-RECOVERY.md`.
+
+- **TestLab screen capture (`-testlab-open-screens`, plan action `open_screen`).** In a player built with
+  `CUVARA_TESTLAB`, the runner can push registered screens by asset key through `IScreenNavigator`
+  (for example `Shop`), wait a frame, take a labelled screenshot (`shots/c<client>-<frame>-screen-<key>.png`)
+  through the existing `Screenshot` path, and pop the screen on a later frame. The list starts after `InWorld`
+  by default, or before authentication with `-testlab-open-screens-phase pre_auth`. A bad key or a failed
+  push, capture or pop writes a `screen_error` event and is skipped; the run is not failed. Unused, S01 and
+  the `[DOTSNet]` log lines are unchanged. A key may carry a string model (`Shop=<vendorId>`, or the
+  `model` field of the `open_screen` action) and is then pushed with `PushAsync<TPresenter, string>(model)`;
+  a screen that takes another model type, an empty model or an empty key is a `screen_error`. Without it
+  the Shop screen failed with `id must not be empty`. The label stays `screen-<key>`, the model is not in the
+  file name. See `docs/TESTLAB.md`, "Screen capture".
+
+- **EditMode guard for the Penpot bridge output.** `PenpotBridgeUxmlTests` (`Assets/Tests/Editor/PenpotBridge/`)
+  loads each `Assets/UI/PenpotTest/<Screen>/<Screen>.uxml` (MainMenu, UseConfirm, Inventory, KitchenSinkSupported,
+  CrossfadeDemo), clones it, and asserts that every element named by the screen's `*.bindings.g.cs`
+  `Require<T>` calls exists with a compatible type and that every `<Style src>` and USS `url(...)` (sprites,
+  fonts) resolves. A folder guard fails when a screen is added without a case.
 - **Social client wiring (chat, friends, guild, matchmaking).** The root scope registers
   `SocialService` (owns the Netcode `NakamaSocialClient` per login generation, reconnects on a new
   login), `SharedChatFilter` and `MatchEnterWorldBridge`; `MainSceneScope` registers the chat,
@@ -180,6 +347,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The Login screen's "Forgot password / recover account" button is enabled.** `LoginViewModel.Recover`
+  was a command that could never execute; it now pushes the "Recover your account" screen while the Login
+  screen is idle (`LoginViewModelTests` updated). `docs/ACCOUNT-RECOVERY.md` describes the shipped flow,
+  validation rules, error mapping and the no-credential-logging rule in place of "What is still missing".
+
 - **`com.cuvara.netcode` v0.54.0 -> v0.56.0**, DOTS Sample recopied from the tag (`.sample-source` updated; no sample
   file differed from v0.54.0). Manifest and lock both move; the lock is what resolves. v0.55.0 adds the
   `ConnectionProfile` asset, `NetworkSettings.ApplyProfile` and the Quickstart sample; v0.56.0 adds the transport-neutral
@@ -340,6 +512,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code change was needed.
 
 ### Fixed
+
+- **Party refusals from the server are reported as refusals.** A Nakama `ApiResponseException` with a 4xx
+  status (party full, no such party, already in a party) used to reach `PartyService` callers as an
+  `InvalidOperationException`, the type that means "the call never got an answer", so a game rule read
+  like an outage. `NakamaPartyRpc` now throws `PartyException` (carrying the gRPC status code) for it; a
+  network error (status -1) or a 5xx stays `InvalidOperationException`, and so do 401 (expired or
+  rejected session), 408 (request timeout) and 429 (rate limit): none of them is a game rule, and all
+  three are worth retrying. The party screen shows only the server's own refusal text
+  (`PartyException.ServerMessage`, passed on as `PartyClientException.ServerMessage`), never the RPC
+  name or status codes, and `The party request was refused.` when the server sent none; the
+  diagnostic message goes to the log as a warning.
+- **The Shop screen UXML is now addressable.** `Assets/UI/Shop/Shop.uxml` had no Addressables entry (a
+  defect already on `develop`), so pushing the Shop screen, from the in-game vendor or from the TestLab
+  screen capture, failed with `KeyNotFoundException: Addressables failed for key 'Shop'`. The entry
+  (address `Shop`, the `ShopView.AssetKey`) is now in `Default Local Group`.
 
 - **TestLab BinderProbe now resolves `DotsWorldBridge` from its compiled type.** The old
   `NDC.Scripts.DI` assembly-qualified lookup stopped finding the bridge after it moved to

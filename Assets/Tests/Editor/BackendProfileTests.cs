@@ -46,7 +46,10 @@ namespace Tests.Editor
 
             Assert.That(profile.nakamaServerKey, Is.EqualTo("injected-nakama"));
             Assert.That(profile.transportKey, Is.EqualTo("injected-transport"));
-            CollectionAssert.AreEqual(new[] { "CUVARA_BUILD_NAKAMA_KEY", "CUVARA_BUILD_TRANSPORT_KEY" }, requested);
+            CollectionAssert.AreEqual(new[]
+            {
+                "CUVARA_GATEWAY_HOST", "CUVARA_NAKAMA_HOST", "CUVARA_BUILD_NAKAMA_KEY", "CUVARA_BUILD_TRANSPORT_KEY",
+            }, requested);
         }
 
         [TestCase("backend.gatewayHost", "gateway.example.invalid")]
@@ -57,6 +60,119 @@ namespace Tests.Editor
             var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
                 "{\"metadata\":{}}", overlayJson, name => null));
             StringAssert.Contains(".invalid placeholder", error.Message);
+        }
+
+        [TestCase("backend.gatewayHost", "CLOUD_TEST_HOST")]
+        [TestCase("backend.nakamaHost", "CLOUD_TEST_HOST")]
+        [TestCase("backend.nakamaHost", "FOO_HOST")]
+        public void Compose_RejectsUnconfiguredPlaceholderHosts_NamingTheKeyAndTheFix(string key, string value)
+        {
+            string overlayJson = "{\"metadata\":{\"" + key + "\":\"" + value + "\"}}";
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", overlayJson, name => null));
+            StringAssert.Contains(key, error.Message);
+            StringAssert.Contains("unconfigured placeholder", error.Message);
+            StringAssert.Contains(".local.json", error.Message);
+            StringAssert.Contains("CUVARA_GATEWAY_HOST", error.Message);
+            StringAssert.Contains("CUVARA_NAKAMA_HOST", error.Message);
+        }
+
+        private const string PlaceholderOverlay =
+            "{\"metadata\":{\"backend.gatewayHost\":\"CLOUD_TEST_HOST\",\"backend.nakamaHost\":\"CLOUD_TEST_HOST\"}}";
+
+        [Test]
+        public void Compose_LocalOverlay_WinsOverTheEnvironmentOverlay_AndFixesAPlaceholder()
+        {
+            const string localJson = "{\"metadata\":{\"backend.gatewayHost\":\"gw.local.example\",\"backend.nakamaHost\":\"nk.local.example\",\"backend.gatewayPort\":\"9000\"}}";
+
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", PlaceholderOverlay, localJson, name => null);
+
+            Assert.That(profile.gatewayHost, Is.EqualTo("gw.local.example"));
+            Assert.That(profile.nakamaHost, Is.EqualTo("nk.local.example"));
+            Assert.That(profile.gatewayPort, Is.EqualTo(9000));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void Compose_AbsentLocalOverlay_ChangesNothing(string localJson)
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", PlaceholderOverlay, localJson, name => null));
+            StringAssert.Contains("backend.gatewayHost", error.Message);
+        }
+
+        [Test]
+        public void Compose_HostEnvironmentVariables_WinOverTheLocalOverlay()
+        {
+            const string localJson = "{\"metadata\":{\"backend.gatewayHost\":\"gw.local.example\",\"backend.nakamaHost\":\"nk.local.example\"}}";
+
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", PlaceholderOverlay, localJson, name =>
+                name == "CUVARA_GATEWAY_HOST" ? "gw.env.example" :
+                name == "CUVARA_NAKAMA_HOST" ? "nk.env.example" : null);
+
+            Assert.That(profile.gatewayHost, Is.EqualTo("gw.env.example"));
+            Assert.That(profile.nakamaHost, Is.EqualTo("nk.env.example"));
+        }
+
+        [Test]
+        public void Compose_HostEnvironmentVariables_SupplyTheHostWhenTheJsonHoldsOnlyAPlaceholder()
+        {
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", PlaceholderOverlay, name =>
+                name == "CUVARA_GATEWAY_HOST" ? "gw.env.example" :
+                name == "CUVARA_NAKAMA_HOST" ? "nk.env.example" : null);
+
+            Assert.That(profile.gatewayHost, Is.EqualTo("gw.env.example"));
+            Assert.That(profile.nakamaHost, Is.EqualTo("nk.env.example"));
+        }
+
+        [Test]
+        public void Compose_EmptyHostEnvironmentVariables_AreIgnored()
+        {
+            const string localJson = "{\"metadata\":{\"backend.gatewayHost\":\"gw.local.example\",\"backend.nakamaHost\":\"nk.local.example\"}}";
+
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", PlaceholderOverlay, localJson, name =>
+                name == "CUVARA_GATEWAY_HOST" ? "" : name == "CUVARA_NAKAMA_HOST" ? "  " : null);
+
+            Assert.That(profile.gatewayHost, Is.EqualTo("gw.local.example"));
+            Assert.That(profile.nakamaHost, Is.EqualTo("nk.local.example"));
+        }
+
+        [Test]
+        public void Compose_HostEnvironmentVariable_ThatIsItselfAPlaceholder_Throws()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", PlaceholderOverlay, name => name == "CUVARA_GATEWAY_HOST" ? "SOME_TOKEN" : "nk.env.example"));
+            StringAssert.Contains("backend.gatewayHost", error.Message);
+        }
+
+        [TestCase("backend.nakamaServerKey")]
+        [TestCase("backend.transportKey")]
+        public void Compose_LocalOverlay_StillRejectsSecretKeys(string key)
+        {
+            string localJson = "{\"metadata\":{\"" + key + "\":\"json-secret\"}}";
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", PlaceholderOverlay, localJson, name => null));
+            StringAssert.Contains(key, error.Message);
+            StringAssert.Contains("forbidden in JSON", error.Message);
+        }
+
+        [Test]
+        public void Compose_LocalOverlay_StillRejectsUnknownBackendKeys()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", PlaceholderOverlay, "{\"metadata\":{\"backend.gateWayHost\":\"gw.example.com\"}}", name => null));
+            StringAssert.Contains("Unknown backend metadata key", error.Message);
+        }
+
+        [Test]
+        public void ExpectedSglId_LocalOverlayWinsOverTheEnvironmentOverlay()
+        {
+            string local = "{\"metadata\":{\"backend.expectedSglId\":\"" + SomeSglId + "\"}}";
+            string overlay = "{\"metadata\":{\"backend.expectedSglId\":\"sgl1-sha256:" + new string('d', 64) + "\"}}";
+
+            Assert.That(BackendProfileBaker.ExpectedSglId("{\"metadata\":{}}", overlay, local), Is.EqualTo(SomeSglId));
+            Assert.That(BackendProfileBaker.ExpectedSglId("{\"metadata\":{}}", overlay, null), Does.StartWith("sgl1-sha256:d"));
         }
 
         [Test]
@@ -159,8 +275,13 @@ namespace Tests.Editor
                 if (!File.Exists(path)) continue;
                 string overlayJson = File.ReadAllText(path);
                 // Only cloud-test carries backend.* today; the others are not bakeable profiles.
+                // Its hosts are a placeholder, so it composes only once a host is supplied.
                 if (environment == "cloud-test")
-                    Assert.DoesNotThrow(() => BackendProfileBaker.Compose(baseJson, overlayJson, name => null), environment);
+                {
+                    Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(baseJson, overlayJson, name => null), environment);
+                    Assert.DoesNotThrow(() => BackendProfileBaker.Compose(baseJson, overlayJson, name =>
+                        name == "CUVARA_GATEWAY_HOST" || name == "CUVARA_NAKAMA_HOST" ? "host.example.com" : null), environment);
+                }
                 Assert.DoesNotThrow(() => BackendProfileBaker.ExpectedSglId(baseJson, overlayJson), environment);
             }
         }
@@ -179,18 +300,24 @@ namespace Tests.Editor
         }
 
         [Test]
-        public void CloudTestOverlay_TargetsTheRealHostWithTlsAndSealing()
+        public void CloudTestOverlay_ShipsAPlaceholderHost_WithTlsAndSealing()
         {
             string configRoot = Path.Combine(Application.dataPath, "../BuildConfig");
             string baseJson = File.ReadAllText(Path.Combine(configRoot, "base.json"));
             string overlayJson = File.ReadAllText(Path.Combine(configRoot, "cloud-test.json"));
 
-            var profile = BackendProfileBaker.Compose(baseJson, overlayJson, name => null);
+            // The tracked file must never carry an address: it composes only once one is supplied.
+            Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(baseJson, overlayJson, name => null));
+            StringAssert.Contains("\"backend.gatewayHost\": \"CLOUD_TEST_HOST\"", overlayJson);
+            StringAssert.Contains("\"backend.nakamaHost\": \"CLOUD_TEST_HOST\"", overlayJson);
+            Assert.That(Regex.IsMatch(overlayJson, @"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"), Is.False,
+                "BuildConfig/cloud-test.json must not hold an IP address");
 
-            Assert.That(profile.gatewayHost.TrimEnd('.'), Does.Not.EndWith(".invalid").IgnoreCase);
-            Assert.That(profile.nakamaHost.TrimEnd('.'), Does.Not.EndWith(".invalid").IgnoreCase);
-            Assert.That(profile.gatewayHost, Is.EqualTo("16.178.84.194"));
-            Assert.That(profile.nakamaHost, Is.EqualTo("16.178.84.194"));
+            var profile = BackendProfileBaker.Compose(baseJson, overlayJson, name =>
+                name == "CUVARA_GATEWAY_HOST" || name == "CUVARA_NAKAMA_HOST" ? "host.example.com" : null);
+
+            Assert.That(profile.gatewayHost, Is.EqualTo("host.example.com"));
+            Assert.That(profile.nakamaHost, Is.EqualTo("host.example.com"));
             Assert.That(profile.nakamaScheme, Is.EqualTo("https"));
             Assert.That(profile.nakamaPort, Is.EqualTo(7350));
             Assert.That(profile.gatewayPort, Is.EqualTo(8000));
@@ -200,6 +327,18 @@ namespace Tests.Editor
             Assert.That(profile.nakamaTlsCertFile, Is.EqualTo("nakama.pem"));
             Assert.That(profile.nakamaServerKey, Is.Null.Or.Empty, "server key must come from the environment, never the overlay");
             Assert.That(profile.transportKey, Is.Null.Or.Empty, "transport key must come from the environment, never the overlay");
+        }
+
+        [Test]
+        public void CloudTestOverlay_ExpectedSglId_IsTheIdTheClientCompilesIn()
+        {
+            string configRoot = Path.Combine(Application.dataPath, "../BuildConfig");
+            string baseJson = File.ReadAllText(Path.Combine(configRoot, "base.json"));
+            string overlayJson = File.ReadAllText(Path.Combine(configRoot, "cloud-test.json"));
+
+            Assert.That(BackendProfileBaker.ExpectedSglId(baseJson, overlayJson),
+                Is.EqualTo(global::Shared.GameLogic.SglIdentity.Id),
+                "BuildConfig/cloud-test.json must name the id of the sgl-v* tag pinned in Packages/manifest.json");
         }
 
         [Test]

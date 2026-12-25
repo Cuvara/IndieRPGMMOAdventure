@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="RecoverAccount.uss" />
+    <ui:VisualElement class="recover-account-screen">
+        <ui:VisualElement class="recover-account-panel">
+            <ui:Label text="Recover your account" class="recover-account-title" />
+            <ui:Label text="This works only for accounts that linked an email and password with &quot;Secure your account&quot;. A guest account without a linked email cannot be recovered." class="recover-account-caption" />
+            <ui:TextField name="email" label="Email" class="recover-account-field" />
+            <ui:TextField name="password" label="Password" password="true" class="recover-account-field" />
+            <ui:Button name="recover" text="Recover account" class="recover-account-button recover-account-button--primary" />
+            <ui:Label name="busy" text="Recovering..." class="recover-account-busy" />
+            <ui:Label name="error" class="recover-account-error" />
+            <ui:Button name="back" text="Back" class="recover-account-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

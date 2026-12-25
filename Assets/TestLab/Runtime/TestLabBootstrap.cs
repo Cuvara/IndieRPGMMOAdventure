@@ -46,9 +46,23 @@ namespace TestLab
                 return;
             }
 
+            // Opt-in screen capture. Unused (no -testlab-open-screens) leaves the runner exactly as before.
+            bool screensOk = ScreenCaptureArgs.TryParse(ReadArg(args, ScreenCaptureArgs.OpenScreensArg),
+                ReadArg(args, ScreenCaptureArgs.PhaseArg), out var screenKeys, out var screenPhase, out string screenError);
+            if (!screensOk)
+            {
+                Debug.LogWarning("[TestLab] screen capture disabled: " + screenError);
+            }
+
             var go = new GameObject("TestLabRunner");
             UnityEngine.Object.DontDestroyOnLoad(go);
-            go.AddComponent<TestLabRunner>().Configure(plan, outDir, controlPath);
+            var runner = go.AddComponent<TestLabRunner>();
+            runner.Configure(plan, outDir, controlPath);
+            if (screenKeys.Count > 0)
+            {
+                runner.ConfigureScreenCapture(screenKeys, screenPhase);
+            }
+
             Debug.Log($"[TestLab] runner started: scenario={plan.scenario_id} client={plan.client_index} out={outDir}");
         }
 

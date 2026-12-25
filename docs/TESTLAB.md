@@ -293,6 +293,48 @@ Every streamed output goes through `BackgroundFileWriter`: `events.ndjson`, `inp
 
 `TestLabSceneBuilder.Validate` checks that the scene opens, has no missing scripts, and still has `MainSceneScope` and `DotsWorldBridge`. The scene is not in `EditorBuildSettings`; builds reach it through `-bootScene`. Regenerate it after any MainScene change (`Tools > TestLab > Rebuild MultiplayerCombatTest scene`, or `testlab.py build-client`).
 
+## Screen capture (-testlab-open-screens, open_screen)
+
+Shows a new screen in a rendered player: the runner opens a registered screen, takes a screenshot, and closes it again. Use it to give a screen task a picture of the screen without driving the UI by hand.
+
+- **Compiled only under `CUVARA_TESTLAB`.** It lives in `NDC.TestLab` (`ScreenCaptureArgs`, `ScreenCaptureSequence`, `NavigatorScreenCaptureHost`), so a normal build has none of it.
+- **Opt-in.** Without the argument and without an `open_screen` action, no sequence exists and the per-frame step returns at once. S01 behaves as before. The `[DOTSNet]` log lines are not touched.
+- **Command-line arguments** (next to `-testlab-plan`):
+  - `-testlab-open-screens <key[=model],key[=model],...>`: screen asset keys, in order. Entries are trimmed. Empty entries and repeated entries are dropped. See "Screen model" below for `=model`.
+  - `-testlab-open-screens-phase in_world|pre_auth`: when the list starts. Case-insensitive.
+    - `in_world` (default): after `NetworkClient.State` first reaches `InWorld`.
+    - `pre_auth`: as soon as `MainSceneScope` and its `IScreenNavigator` resolve, before authentication ends. Use it for screens shown before login.
+  - An unknown phase with keys present disables the feature and logs `[TestLab] screen capture disabled: ...`. The run continues. No timing is guessed.
+- **Plan action:** `{"kind": "open_screen", "t0": <s>, "screen": "<key>", "model": "<string, optional>"}`.
+  - One-shot. It fires once when the scenario clock reaches `t0` and queues the key.
+  - An empty `screen` is a plan error (`action 'open_screen' needs a non-empty 'screen' key`).
+  - The key is the screen's registered asset key, for example `ShopView.AssetKey`.
+- **Screen model.** A screen whose presenter takes a model gets none by default. Its view model then reads a null model and may fail on it (the Shop screen throws `id must not be empty`, because `ShopViewModel` needs a vendor id). Give the model with the key:
+  - Command line: `Shop=<vendorId>`. The text is split at the first `=`, so the model may contain `=`. Spaces around the key and the model are trimmed. The model cannot contain a comma, the list separator.
+  - Plan action: the `model` field. An empty `model` means none.
+  - The screen is then pushed with `IScreenNavigator.PushAsync<TPresenter, string>(model)`. That needs a presenter that implements `IUIToolkitScreenPresenter<string>`.
+  - A model for a screen that takes another model type, or none, is a `screen_error` that names the type. It is not guessed or converted.
+  - An empty model (`Shop=`) or an empty key (`=x`) is a `screen_error`. The screen is not opened without its model.
+  - The model is an id, so the screenshot label stays `screen-<key>`. The model is not in the file name.
+  - The same key with two models (`Shop=a,Shop=b`) is two captures. The frame number in the file name keeps them apart.
+- **Frame sequencing**, one screen at a time (`ScreenCaptureSequence.Step`, once per frame):
+  1. Push the screen through `IScreenNavigator` (with its string model when one is given).
+  2. When the push completes, write the `screen_open` event and hold at least one whole frame, so the screen has rendered.
+  3. Capture through the existing `TestLabRunner.Screenshot`.
+  4. Pop on a later frame than the capture. `ScreenCapture.CaptureScreenshot` writes at the end of its frame, so a pop in that frame would remove the screen first.
+  5. When the pop completes, write the `screen_close` event. Then start the next key.
+- **Output.** Screenshots go to `<out>/shots/c<client_index>-<frame:D6>-screen-<key>.png`. Characters in the key other than letters, digits, `-`, `_` and `.` become `_`.
+  - `events.ndjson`: `screen_capture_configured` (`keys`, `phase`, command-line use only), `screen_open`, `screenshot` (`file`, `label`), `screen_close`, `screen_error`.
+- **Errors never fail the run.** An unknown key (the message lists the registered keys), an unresolved navigator, or a failed push, capture or pop writes `screen_error` (`key`, `error`) and a `[TestLab]` warning. The key is skipped. After a failed capture the screen is still closed, so it does not cover later shots.
+- **Example** (Shop screen, key `Shop`, vendor id `<vendorId>`):
+
+```
+<player>.exe -testlab-plan plan.json -testlab-out out -testlab-open-screens Shop=<vendorId>
+```
+
+  Result: `out/shots/c0-<frame>-screen-Shop.png`. The default phase is `in_world`, and Shop needs it: `ShopService` sends a gameplay command, so it needs a session. Use `-testlab-open-screens-phase pre_auth` only for a screen that needs no session, for example a login or menu screen with no model.
+- **Tests:** EditMode tests cover argument parsing, the `key=model` entries, the model-type check and the sequencing with a fake host (`Assets/Tests/Editor/TestLab/`).
+
 ## Build
 
 ```

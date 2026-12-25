@@ -137,6 +137,14 @@ namespace TestLab
         private double overlayP95 = double.NaN;
         private double nextOverlayStats;
         private int nextScreenshot;
+
+        // Screen capture (-testlab-open-screens, plan action open_screen). All null/false, and the
+        // per-frame step returns at once, when neither is used.
+        private ScreenCaptureSequence screenSequence;
+        private NavigatorScreenCaptureHost screenHost;
+        private List<string> screenArgKeys;
+        private ScreenCapturePhase screenArgPhase;
+        private bool screenArgQueued;
         private int anomalyShots;
         private double lastAnomalyShot = double.NegativeInfinity;
         private int frameIndex;
@@ -197,6 +205,14 @@ namespace TestLab
             this.source.CastRead = this.OnCastRead;
             this.lifecycle = new EntityLifecycle(this.Event);
             this.oneShotFired = new bool[plan.actions.Length];
+            foreach (var action in plan.actions)
+            {
+                if (action.kind == TestLabAction.OpenScreen)
+                {
+                    this.EnsureScreenCapture();
+                    break;
+                }
+            }
 
             this.gcAllocRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
             this.usedMemoryRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Total Used Memory");
@@ -279,6 +295,80 @@ namespace TestLab
             catch (Exception ex)
             {
                 this.Fail("update: " + ex);
+            }
+
+            if (!this.finished)
+            {
+                this.StepScreenCapture();
+            }
+        }
+
+        /// <summary>
+        /// Queues the screens named by <c>-testlab-open-screens</c>; they start per
+        /// <paramref name="phase"/>. Call once, after <see cref="Configure"/>.
+        /// </summary>
+        internal void ConfigureScreenCapture(IReadOnlyList<string> keys, ScreenCapturePhase phase)
+        {
+            this.EnsureScreenCapture();
+            this.screenArgKeys = new List<string>(keys);
+            this.screenArgPhase = phase;
+            this.Event("screen_capture_configured", "\"keys\":" + this.screenArgKeys.Count + ",\"phase\":" +
+                                                    Quote(phase == ScreenCapturePhase.PreAuth ? ScreenCaptureArgs.PreAuthValue : ScreenCaptureArgs.InWorldValue));
+        }
+
+        private void EnsureScreenCapture()
+        {
+            if (this.screenSequence != null)
+            {
+                return;
+            }
+
+            this.screenHost = new NavigatorScreenCaptureHost(message => Debug.LogWarning("[TestLab] " + message))
+            {
+                onCapture = this.Screenshot,
+            };
+            this.screenSequence = new ScreenCaptureSequence(this.screenHost, this.OnScreenEvent);
+        }
+
+        private void OnScreenEvent(string kind, string key, string detail)
+        {
+            this.Event(kind, "\"key\":" + Quote(key) + (detail != null ? ",\"error\":" + Quote(detail) : string.Empty));
+            if (kind == ScreenCaptureSequence.ErrorEvent)
+            {
+                Debug.LogWarning($"[TestLab] screen capture '{key}' skipped: {detail}");
+            }
+        }
+
+        /// <summary>One frame of the screen capture queue. Never throws: a broken capture must not fail the run.</summary>
+        private void StepScreenCapture()
+        {
+            if (this.screenSequence == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!this.screenHost.TryResolve())
+                {
+                    return;
+                }
+
+                if (!this.screenArgQueued && this.screenArgKeys != null &&
+                    (this.screenArgPhase == ScreenCapturePhase.PreAuth || !double.IsNaN(this.inWorldAt)))
+                {
+                    this.screenArgQueued = true;
+                    foreach (string key in this.screenArgKeys)
+                    {
+                        this.screenSequence.Enqueue(key);
+                    }
+                }
+
+                this.screenSequence.Step();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[TestLab] screen capture step failed: " + ex.Message);
             }
         }
 
@@ -518,6 +608,10 @@ namespace TestLab
                                                           ",\"generation\":" + this.client.Generation);
                         break;
                     }
+
+                    case TestLabAction.OpenScreen:
+                        this.screenSequence?.Enqueue(action.screen, action.model);
+                        break;
 
                     case TestLabAction.Quit:
                         this.Event("quit_requested", "\"state\":" + Quote(this.client.State.ToString()));
