@@ -228,7 +228,7 @@ its rows. An icon that failed on a HUD that never rebuilds stays on the placehol
 
 ## Purchase flow on `IIapServices` and `purchase_validate`
 
-`IPurchaseService` / `PurchaseService` runs a store purchase through `IIapServices` (the `3rd.IAP` adapter)
+`IPurchaseService` / `PurchaseService` runs a store purchase through `IIapServices` (the client-owned `Scripts.Nakama.Economy.Purchase.Store` adapter that replaced the `3rd.IAP` adapter of the removed `com.gdk.3rd`)
 and validates it with Nakama:
 
 1. `BuyAsync(bundleId)` looks the bundle up in `Catalog.Bundles` and takes its product id for the active

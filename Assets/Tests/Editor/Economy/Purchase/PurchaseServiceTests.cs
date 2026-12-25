@@ -12,7 +12,7 @@ namespace Tests.Editor.Economy.Purchase
     using Scripts.Gameplay.Economy;
     using Scripts.Nakama;
     using Scripts.Nakama.Economy;
-    using ServiceImplementation.IAPServices;
+    using Scripts.Nakama.Economy.Purchase.Store;
     using Shared.GameLogic.Gameplay;
 
     public sealed class PurchaseServiceTests

@@ -25,7 +25,7 @@ namespace Tests.Editor
     using Cuvara.UIToolkit.Core;
     using Cuvara.UIToolkit.Flow;
     using Cuvara.UIToolkit.View;
-    using ServiceImplementation.IAPServices;
+    using Scripts.Nakama.Economy.Purchase.Store;
     using Shared.GameLogic.Content;
     using Shared.GameLogic.Gameplay;
     using UnityEngine.UIElements;

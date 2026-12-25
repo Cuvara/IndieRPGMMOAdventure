@@ -15,8 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `com.cysharp.r3` and `com.ivanmurzak.unity.mcp` reference `R3.dll`. Reason: `com.gdk.core` tests referenced
   `BaseUIToolkitItemPresenter` / `BaseUIToolkitItemView`, removed in com.cuvara.uitoolkit 0.13 (PR #200 01-ci run
   51764853811). Docs and the `PrimitiveViewAssetProvider` comments no longer present GameFoundation as a route.
+  Also removed: `Assets/Resources/SceneToolBarExtend.asset` (its script was `com.gdk.core`'s `SceneToolBarExtend`) and
+  `Assets/Packages/com.gdk.core` (Odin `TypeRegistryUserConfig` left over from `com.gdk.core`).
 
 ### Changed
+
+- **`IIapServices`, `DummyIapServices`, `IAPModel`, `ProductType` and `ProductData` are now client-owned**
+  (`Assets/Scripts/Nakama/Economy/Purchase/Store/`, namespace `Scripts.Nakama.Economy.Purchase.Store`), a minimal
+  port of the `3rd.IAP` adapter of the removed `com.gdk.3rd` with the same type names and member signatures. No
+  asmdef references `3rd.IAP` any more. Behaviour is unchanged: only `DummyIapServices` validates (store `fake`).
 
 - **`GameVersion` namespace** is now `BuildScripts.Runtime` (was `GameFoundation.BuildScripts.Runtime`); it has no callers.
 
