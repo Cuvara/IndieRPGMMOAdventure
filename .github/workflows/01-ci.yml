@@ -20,12 +20,31 @@
 # Automatic on push and pull request. There is nothing here for a human to fill
 # in: everything resolves per branch from the repository variables.
 #
+# Exact toolkit tag: this caller and the unity-build-workflows submodule gitlink
+# are pinned to the exact tag v7.5.0. The moving major tag @v7 is never relied
+# on, so an upstream release cannot change client CI without a client PR. Move
+# the tag here, in 'toolkit-ref' below, and in the gitlink together.
+#
 # Proving the tests on a topic branch: push/pull_request only fire for
-# develop, staging and release-*, so a topic branch proves its tests through
-# its pull request run. There is no workflow_dispatch here on purpose: the
-# toolkit's manual flow rejects platform 'None' ("Unknown platform 'None'",
-# run 51687404168), so a dispatched run would have to build a player. See
-# docs/CI.md.
+# develop, staging and release-*, so a topic branch can prove its tests through
+# its pull request run, or by hand with
+#   gh workflow run 01-ci.yml --ref <branch>
+# workflow_dispatch exists because toolkit >= v7.2.0 accepts platform 'None' on
+# a dispatch (before it, the manual flow rejected it: "Unknown platform 'None'",
+# run 51687404168). A dispatched run validates the project and runs the
+# EditMode and PlayMode tests. It builds no player. See docs/CI.md.
+#
+# Why 'environment' is cloud-test on a dispatch: the toolkit defaults it to
+# 'production', and the production GitHub Environment accepts deployments only
+# from main and release-*; development accepts only develop, staging only
+# staging. A dispatch from a topic branch under any of them is rejected in
+# Resolve Build Config. 'cloud-test' is the only Environment with no branch
+# policy and no protection rules. All secrets (UNITY_LICENSE, DISCORD_WEBHOOK_URL)
+# are repository-level, so nothing is lost. Push and pull_request runs pass
+# 'production', which is the toolkit's own default: they are unchanged, because
+# on those events the toolkit derives the environment from the branch and ignores
+# this input. A dispatched run has platform 'None' and builds no player, so
+# BuildConfig/cloud-test.json (placeholder host) is never read for a build.
 #
 # Reading the result: the real EditMode/PlayMode counts are in the run of
 # "CI / Validate & Test" (job "CI / Unity Tests / All"). The ~2 s check with
@@ -45,6 +64,9 @@ on:
     branches: [develop, staging, 'release-*']
     paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore']
 
+  # No inputs: the caller below passes platform 'None' and run-tests true.
+  workflow_dispatch:
+
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -52,11 +74,12 @@ concurrency:
 jobs:
   ci:
     name: CI
-    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7
+    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7.5.0
     secrets: inherit
     with:
       project-path: '.'
-      toolkit-ref: 'v7'
+      toolkit-ref: 'v7.5.0'
       platform: 'None'
+      environment: ${{ github.event_name == 'workflow_dispatch' && 'cloud-test' || 'production' }}
       run-tests: true
       build-addressables: false

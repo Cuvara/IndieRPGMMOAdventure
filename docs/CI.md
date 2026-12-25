@@ -6,14 +6,14 @@ How continuous integration runs in this repository, which workflow owns the real
 
 | Workflow | Check names it reports | Purpose |
 |---|---|---|
-| `.github/workflows/01-ci.yml` (`CI / Validate & Test`) | `CI / Resolve Build Config`, `CI / Validate Unity Project`, `CI / Validate Unity License`, `CI / Unity Tests / All`, `CI / Quality Gate`, `CI / Final Report` | **The real merge gate.** Calls `unity-pipeline.yml@v7` of `unity-build-workflows`. Runs the EditMode and PlayMode suites. Builds no player. |
+| `.github/workflows/01-ci.yml` (`CI / Validate & Test`) | `CI / Resolve Build Config`, `CI / Validate Unity Project`, `CI / Validate Unity License`, `CI / Unity Tests / All`, `CI / Quality Gate`, `CI / Final Report` | **The real merge gate.** Calls `unity-pipeline.yml@v7.5.0` of `unity-build-workflows` (an exact tag, see "Toolkit pin"). Runs the EditMode and PlayMode suites. Builds no player. |
 | `.github/workflows/01-ci-docs.yml` (`CI / Validate & Test (docs)`) | the same six names | **A shim, not a test run.** Posts each required context as an `echo` no-op so that a docs-only PR is not blocked. |
 | `10-build-development.yml`, `11-build-release.yml` | n/a | Dispatch-only player builds. Not part of the merge gate. |
 
 ## Triggers of `01-ci.yml`
 
 - `push` and `pull_request` on `develop`, `staging` and `release-*`, except when the change touches only `**.md`, `docs/**`, `LICENSE` or `.gitignore` (`paths-ignore`).
-There is no `workflow_dispatch` trigger, on purpose (see below).
+- `workflow_dispatch`, with no inputs, runs the suite by hand (see "Dispatching the suite by hand").
 
 ## The docs shim and its same-name caveat
 
@@ -39,15 +39,29 @@ The run uses the filter `-testCategory !LiveBackend`: tests that need a live bac
 
 A topic branch proves its tests through its pull request to `develop`: the `pull_request` run of `01-ci.yml` runs EditMode and PlayMode. A push to a feature branch resolves flow `none` and runs no tests.
 
-There is no manual dispatch of the real suite. A `workflow_dispatch` trigger on `01-ci.yml` was tried and reverted. Proof run `51687404168` (`gh workflow run 01-ci.yml --ref feat/client/s14-client-mvp`) failed in `CI / Select Environment`:
+## Dispatching the suite by hand
 
+`01-ci.yml` has a `workflow_dispatch` trigger with no inputs. The caller passes platform `None` and `run-tests: true`, so a dispatched run validates the project and the licence, runs the EditMode and PlayMode suites, and builds no player:
+
+```bash
+gh workflow run 01-ci.yml --ref <branch>
 ```
-[ERROR] resolve-build-flow: Unknown platform 'None'. Valid: Android, iOS, WebGL, Windows, Linux, Linux Server, Desktop, All.
-```
 
-The toolkit (`unity-build-workflows`, `scripts/common/resolve_build_flow.sh`, `workflow_dispatch` branch) requires a real platform for a manual run, so a dispatched `01-ci.yml` would build a player.
+This works since toolkit v7.2.0, whose `resolve_build_flow.sh` accepts platform `None` on `workflow_dispatch`. Before that, the first attempt (run `51687404168`, `--ref feat/client/s14-client-mvp`) failed in `CI / Select Environment` with `Unknown platform 'None'`, and the trigger was reverted until the toolkit was fixed.
 
-**HUMAN_REQUIRED (upstream):** `unity-build-workflows` must accept platform `None` (tests only, no player) in its `workflow_dispatch` flow before a test-only dispatch is possible. Do not edit the submodule from this repository.
+A dispatched run passes `environment: cloud-test` (push and `pull_request` runs pass `production`, the toolkit default, and the toolkit ignores the input there because it derives the environment from the branch). Reason: with no `environment`, the toolkit defaults to `production`, and the `production` GitHub Environment accepts deployments only from `main` and `release-*` (`development` only from `develop`, `staging` only from `staging`), so a dispatch from a topic branch is rejected in Resolve Build Config. `cloud-test` is the only Environment with no branch policy and no protection rules. All secrets (`UNITY_LICENSE`, `DISCORD_WEBHOOK_URL`) are repository-level and every Environment holds none, so nothing is lost. With platform `None` no player is built, so `BuildConfig/cloud-test.json` (placeholder host) is never read for a build and the placeholder-host check of `BackendProfileBaker` does not run.
+
+`01-ci-docs.yml` has no dispatch trigger and must not gain one: it is only a shim for docs-only PRs. The concurrency group of `01-ci.yml` contains `github.event_name`, so a dispatched run does not cancel a `push` or `pull_request` run of the same ref.
+
+## Toolkit pin
+
+Every caller of `unity-build-workflows` is pinned to the exact tag `v7.5.0`, in the `uses:` line and in `toolkit-ref:`. The `unity-build-workflows` submodule gitlink points to the same commit (`67d3a598d708cdaa6bd727d293383db339094dae`). The moving major tag `@v7` is not relied on, so an upstream release cannot change client CI without a client PR. The two licence callers (`generate-license.yml`, `license-check.yml`) stay on `@main`.
+
+The UPM half `com.company.build-pipeline` stays at `v5.2.0` in `Packages/manifest.json` and `Packages/packages-lock.json`: the workflow installs its own copy of the package as an embedded copy for each build.
+
+Move the tag in all places together: every `uses:` line, every `toolkit-ref:`, and the gitlink.
+
+**Known interaction:** `.github/workflows/update-submodule.yml` (weekly, on `repository_dispatch`, and by hand) checks the submodule out at `origin/main` of `unity-build-workflows` and opens a PR. That PR moves the gitlink away from the tag the callers use. Merge it only when the callers and `toolkit-ref` move to the matching tag in the same change. The workflows themselves run the tag named in the callers, not the gitlink.
 
 ## Evidence
 
