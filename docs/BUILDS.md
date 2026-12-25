@@ -1,0 +1,105 @@
+# Build ledger
+
+One row per recorded CI build. Append a row for every build whose result is relied on; never edit an old row except
+to fill in a result that was pending. This file holds no host, IP, key or secret; the address of a backend is
+never recorded here.
+
+Related: [BACKEND-PROFILE.md](BACKEND-PROFILE.md) (how a backend profile is baked), [CI.md](CI.md) (which
+workflow owns which gate).
+
+## Runs
+
+| Date | Workflow | Inputs | Run id | Head sha | Result | Artifact | Size |
+|------|----------|--------|--------|----------|--------|----------|------|
+| 2026-12-25 | `10-build-development.yml` | `environment=cloud-test`, `platform=Windows`, run-tests on, test-mode `All` | 51690604219 | `d6783fc` (`d6783fc9c2c5c902a4da56bf8dda4567a341539c`) | success | `IndieRPGMMOAdventure_0.5.0_4_development_windows` | 53131242 bytes (zip) |
+| 2026-12-25 | `11-build-release.yml` | `platform=Windows` | 51690609495 | `d6783fc` (`d6783fc9c2c5c902a4da56bf8dda4567a341539c`) | failure (DEFERRED, HUMAN_REQUIRED) | none | n/a |
+
+Both runs: branch `feat/client/s14-client-mvp`, version 0.5.0, build number 4, Unity 6000.6.7f1.
+
+### Run 51690604219 (development build, `cloud-test`)
+
+- Jobs green: Unity Tests / All, Quality Gate, Windows / Standalone, Windows / Validate EXE. Addressables skipped.
+- Artifacts (name, size of the GitHub zip in bytes):
+
+  | Artifact | Bytes |
+  |----------|-------|
+  | `IndieRPGMMOAdventure_0.5.0_4_development_windows` | 53131242 |
+  | `IndieRPGMMOAdventure_0.5.0_4_development_windows-logs` | 103649 |
+  | `IndieRPGMMOAdventure_0.5.0_4_development_windows-manifest` | 1023 |
+  | `IndieRPGMMOAdventure_0.5.0_4_development_windows-validation-report` | 458 |
+  | `IndieRPGMMOAdventure_0.5.0_4_development_windows-log-summary` | 375 |
+  | `unity-tests-All` | 502621 |
+
+- Unpacked player: `StandaloneWindows64/StandaloneWindows64.exe`, 131 MB on disk. The manifest records
+  `artifactSha256` (of the exe) `9806abde4a406ed68647e9505852c49f6aa72a372f4f084e2aa2821affea57a2` and
+  environment `Cloud-test`.
+- The artifact name says `development` although the environment is `cloud-test`: toolkit v7 names artifacts by
+  build type, not by environment.
+
+### Run 51690609495 (release build)
+
+- Failed at `Release / Resolve Build Config`, before any Unity step. Annotation: `Branch
+  "feat/client/s14-client-mvp" is not allowed to deploy to production due to environment protection rules.`
+- Cause: the GitHub Environment `production` has a custom branch policy that allows only `main` and `release-*`.
+- Status: **DEFERRED / HUMAN_REQUIRED.** Re-dispatch from `main` or a `release-*` branch after the merge, or after
+  the owner widens the policy. No `release-*` branch was created for this run.
+
+## Baked backend profile
+
+A CI `cloud-test` build bakes **no backend profile**. Toolkit `unity-pipeline.yml@v7` (`unity-build-workflows`)
+cannot pass `-backendProfile` or the `CUVARA_*` environment variables into the Unity build step, so the GitHub
+Environment `cloud-test` variables cannot reach `BackendProfileBaker`. The artifact therefore reaches a stack
+only through the `BackendCommandLine` runtime flags (`-cuvara-gateway-host`, `-cuvara-gateway-port`,
+`-cuvara-nakama-*`, or the `CUVARA_*` fallbacks). Follow-up: add the passthrough to the toolkit, then bake the
+profile in CI. See [BACKEND-PROFILE.md](BACKEND-PROFILE.md) and [CI.md](CI.md).
+
+## Boot against the cloud test stack
+
+Result for run 51690604219 (`d6783fc`), 2026-12-25, 00:38Z-00:43Z: **PASS.** The unbaked CI artifact reached
+`InWorld` using runtime flags only.
+
+Setup:
+
+- Player: the unpacked artifact `StandaloneWindows64/StandaloneWindows64.exe`, started directly (not through
+  `Tools/run-clients.sh`).
+- Stack: a scratch stack on the cloud test VM (compose project `rpgs-*`). Nakama and gateway plaintext, game
+  server unsealed, no transport key. Gateway and Nakama were reached through an SSH local forward; the game
+  server was reached over KCP/UDP directly.
+- The stack was brought up by a one-client TestLab S01 copy (run `20261225T003948Z-S01-jyqd`, PASS) with
+  `--keep-stack`; the CI player was then booted against it. The stack was torn down afterwards.
+
+Command shape used (every value is a placeholder; take real values from your private environment, never from git):
+
+```bash
+StandaloneWindows64.exe \
+  -cuvara-gateway-host <gateway-host> -cuvara-gateway-port <gateway-port> \
+  -cuvara-nakama-host <nakama-host> -cuvara-nakama-port <nakama-port> \
+  -cuvara-nakama-key <nakama-server-key> \
+  -cuvara-map map_01 -cuvara-device <device-id> -logFile <path>
+```
+
+Alternative, several clients at once:
+
+```bash
+Tools/run-clients.sh --exe <unpacked-artifact>/StandaloneWindows64/StandaloneWindows64.exe \
+  --count 1 --gateway-host <gateway-host> --gateway-port <gateway-port> \
+  --nakama-host <nakama-host> --nakama-port <nakama-port> --nakama-key <nakama-server-key> \
+  --map map_01
+```
+
+Player log (verbatim):
+
+```
+[DOTSNet] Auth OK, user_id=56a66615-bbaf-4c70-a67c-6c8a8e0e610a
+[DOTSNet] character: Hero_56a66615bba (id=59a1fff1-8284-4433-b89d-741bc73ad030, created)
+[DOTSNet] State -> Authenticating / Assigning / Joining / InWorld
+[DOTSNet] IN WORLD as 56a66615-bbaf-4c70-a67c-6c8a8e0e610a
+```
+
+- Game server `/status` during the boot: `players_online` 1, connections 1.
+- One `InWorld` transition in about 15 s, no reconnect.
+- Transport-security lines: all hops plaintext, gameplay hop KCP/UDP, transport key not set, sealing not
+  requested. That is expected for this scratch stack; a sealed fleet needs `-cuvara-sealed 1`.
+
+Limitation: this proves the unbaked CI artifact with runtime flags against a scratch stack. It does not prove
+the shared long-lived cloud test stack, and it does not exercise TLS or sealing.

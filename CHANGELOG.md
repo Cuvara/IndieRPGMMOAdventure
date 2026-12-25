@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`docs/BUILDS.md`.** A reusable build ledger: one row per recorded CI build with run id, head sha, result,
+  artifact and size. First entries: `10-build-development.yml` `environment=cloud-test` `platform=Windows`
+  (run 51690604219, success) and `11-build-release.yml` `platform=Windows` (run 51690609495, failed at
+  environment protection, DEFERRED). It notes that a CI cloud-test build bakes no backend profile until the
+  toolkit passes `-backendProfile`, and holds the "Boot against the cloud test stack" section (result PASS: the CI artifact reached IN WORLD against a scratch stack).
 - **`docs/CI.md`.** Explains which workflow owns the real Unity test gate (`01-ci.yml`), that the ~2 s
   `CI / Unity Tests / All` check on docs-only PRs is the `01-ci-docs.yml` shim (same required context names,
   `echo` no-ops), where the EditMode/PlayMode counts are in the run log (`<test-run` lines), and that a
