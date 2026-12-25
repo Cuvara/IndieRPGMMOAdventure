@@ -515,7 +515,7 @@ the editor (`6.6.x`), not on its own `1.x` line.
 - In Unity Editor: `Window > AI Game Developer` to auto-generate skills
 
 ### OpenUPM Scoped Registries
-Packages from `package.openupm.com` scoped to: `com.cysharp.*`, `com.frostbun.*`, `com.google.*`, `jp.hadashikick.*`
+Packages from `package.openupm.com` scoped to: `com.cysharp.*`, `com.google.*`, `jp.hadashikick.*`
 
 ## Conventions
 
