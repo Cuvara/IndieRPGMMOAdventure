@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`update-submodule.yml` is now a read-only `unity-build-workflows` pin guard.** It runs on pull requests and
+  pushes that touch `unity-build-workflows`, `.gitmodules` or `.github/workflows/**`, and on
+  `workflow_dispatch`. It reads the tag from every `Cuvara/unity-build-workflows` caller `uses: ...@vX.Y.Z`
+  (the `@main` licence callers excluded), requires every `toolkit-ref` to equal it, resolves the tag's peeled
+  commit with `git ls-remote` and fails when the `unity-build-workflows` gitlink differs, so the gitlink cannot
+  move off the pinned tag. Removed: the weekly schedule and `repository_dispatch` updater that checked out
+  toolkit `origin/main` and opened a pull request (it moved the gitlink off the pinned tag and failed on a
+  bot 403, issue #40) and its Discord failure report. A toolkit bump moves every caller tag, every
+  `toolkit-ref` and the gitlink in one commit. Docs: `docs/BUILDS.md` ("Toolkit pin guard").
 - **`unity-build-workflows` pinned to the exact tag `v7.5.0`** (was the moving `@v7` = v7.1.2) in every caller
   (`01-ci`, `10-build-development`, `11-build-release`, `20-release-android`, `22-release-webgl`,
   `23-release-windows`, `24-release-linux`: the `uses:` line and `toolkit-ref`) and in the submodule gitlink
