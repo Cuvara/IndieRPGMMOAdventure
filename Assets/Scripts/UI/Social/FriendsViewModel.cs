@@ -1,7 +1,3 @@
-// The friends and chat ViewModel tests (NDC.Tests.Editor.Social) replace OpenReport, the
-// internal seam that pushes the report screen, so they run without a navigator.
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NDC.Tests.Editor.Social")]
-
 namespace Scripts.UI.Social
 {
     using System;
