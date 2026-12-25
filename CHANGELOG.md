@@ -562,6 +562,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`HudEcsBootstrap.Uninstall` left the destroyed HUD systems in their groups' update lists.** `World.DestroySystem` /
+  `DestroySystemManaged` do not remove a system from its parent `ComponentSystemGroup`, so the next `SortSystems` of
+  `SimulationSystemGroup` resolved the destroyed `HudStateSystem` handle and threw a `NullReferenceException` in
+  `ComponentSystemGroup.GenerateMasterUpdateList` (PR #200 01-ci run 51794128670,
+  `HudWorldBridgeBindOnceTests.Install_AfterTeardown_BindsOneFreshView`). The same defect broke a MainScene reload in
+  the long-lived default world. `Uninstall` now calls `RemoveSystemFromUpdateList` and `SortSystems` on
+  `SimulationSystemGroup` / `PresentationSystemGroup` (skipped when absent) before destroying each system.
+- **`CountingInventory` in `GameplayPanelDriverBindOnceTests` now models real event remove semantics.** The fake
+  kept a hand counter that went negative when `Dispose` removed a handler that was never added, so
+  `Dispose_ReleasesTheBinding_AndAStartAfterItBindsNothing` failed with `Expected: 0 But was: -1` (run 51794128670).
+  `Subscribers` is now derived from the delegate (`GetInvocationList().Length`), like a real `event`, where removing an
+  absent handler is a no-op (commit f4401d7). Test-only change, no production code.
 - **`HudWorldBridge` and `GameplayPanelDriver` can no longer bind a second view.** `HudWorldBridge.Install` is a no-op while a view exists, and `GameplayPanelDriver.Start` runs once (and not after `Dispose`), so a re-entered call cannot leave a second view bound to a second ViewModel or leak the first one's inventory subscription.
 - **Party refusals from the server are reported as refusals.** A Nakama `ApiResponseException` with a 4xx
   status (party full, no such party, already in a party) used to reach `PartyService` callers as an

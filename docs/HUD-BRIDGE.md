@@ -73,8 +73,11 @@ in spirit) composes everything:
    arms its one-shot catch-up push.
 3. Teardown (`OnDestroy`), in reverse: **sink first** (a registered sink keeps
    sink → ViewModel → visual tree alive — the standard silent UI leak), then
-   `HudEcsBootstrap.Uninstall` (destroys both systems; `HudStateSystem.OnDestroy` takes its
-   singleton with it, so a reinstall catches up from fresh data, not stale), then the view (`DestroySelf` also unbinds it).
+   `HudEcsBootstrap.Uninstall` (removes each system from its group's update list and re-sorts the group,
+   then destroys both systems — `World.DestroySystem` alone leaves the destroyed handle in the group's list,
+   and the next `SortSystems` throws a `NullReferenceException` in `GenerateMasterUpdateList`;
+   `HudStateSystem.OnDestroy` takes its singleton with it, so a reinstall catches up from fresh data, not stale),
+   then the view (`DestroySelf` also unbinds it).
    Unlike the dots view systems, these are destroyed on scene teardown: they exist only for
    the HUD and the default world outlives the scene.
 
