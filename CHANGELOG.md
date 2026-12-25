@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again (toolkit >= v7.2.0 accepts platform `None`), so `gh workflow run 01-ci.yml --ref <branch>` runs the
   EditMode and PlayMode suites with no player build. Docs: `docs/CI.md`, `docs/BACKEND-PROFILE.md`,
   `docs/BUILDS.md`.
+- **`com.cuvara.netcode` v0.57.0 → v0.57.1**, DOTS Sample recopied from the tag (`.sample-source` updated; the
+  sample files are byte-identical to v0.57.0). Manifest and lock both move; the lock is what resolves. No wire
+  change: the release adds `WorldState.CountRemotePlayers(selfId)` and refreshes the package docs and CI pins.
+  No client code change.
 - **`com.cuvara.netcode` v0.56.0 → v0.57.0**, DOTS Sample recopied from the tag (`.sample-source`
   updated; the sample files are byte-identical to v0.56.0). Manifest and lock both move; the lock is what
   resolves. No wire change; the package's own CI moved to the current sgl pin and the E2ECertification
