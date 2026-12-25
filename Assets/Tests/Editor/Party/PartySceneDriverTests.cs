@@ -89,7 +89,7 @@ namespace Tests.Editor.Party
         {
             public int Depth => 0;
 
-            public IUIToolkitScreenPresenter Top => null;
+            public IUIToolkitScreen Top => null;
 
             public bool IsBusy { get; set; }
 
@@ -101,29 +101,29 @@ namespace Tests.Editor.Party
                 remove { }
             }
 
-            public event Action<IUIToolkitScreenPresenter> ScreenActivated
+            public event Action<IUIToolkitScreen> ScreenActivated
             {
                 add { }
                 remove { }
             }
 
-            public event Action<IUIToolkitScreenPresenter> ScreenDeactivated
+            public event Action<IUIToolkitScreen> ScreenDeactivated
             {
                 add { }
                 remove { }
             }
 
-            public UniTask<TPresenter> PushAsync<TPresenter>() where TPresenter : class, IUIToolkitScreenPresenter =>
+            public UniTask<TScreen> PushAsync<TScreen>() where TScreen : class, IUIToolkitScreen =>
                 throw new NotSupportedException();
 
-            public UniTask<TPresenter> PushAsync<TPresenter, TModel>(TModel model)
-                where TPresenter : class, IUIToolkitScreenPresenter<TModel> => throw new NotSupportedException();
+            public UniTask<TScreen> PushAsync<TScreen, TModel>(TModel model)
+                where TScreen : class, IUIToolkitScreen<TModel> => throw new NotSupportedException();
 
-            public UniTask<TPresenter> ReplaceAsync<TPresenter>()
-                where TPresenter : class, IUIToolkitScreenPresenter => throw new NotSupportedException();
+            public UniTask<TScreen> ReplaceAsync<TScreen>()
+                where TScreen : class, IUIToolkitScreen => throw new NotSupportedException();
 
-            public UniTask<TPresenter> ReplaceAsync<TPresenter, TModel>(TModel model)
-                where TPresenter : class, IUIToolkitScreenPresenter<TModel> => throw new NotSupportedException();
+            public UniTask<TScreen> ReplaceAsync<TScreen, TModel>(TModel model)
+                where TScreen : class, IUIToolkitScreen<TModel> => throw new NotSupportedException();
 
             public UniTask PopAsync() => throw new NotSupportedException();
 
@@ -131,7 +131,7 @@ namespace Tests.Editor.Party
 
             public UniTask PopAllAsync() => throw new NotSupportedException();
 
-            public ScreenLifecycleState? StateOf<TPresenter>() where TPresenter : class, IUIToolkitScreenPresenter =>
+            public ScreenLifecycleState? StateOf<TScreen>() where TScreen : class, IUIToolkitScreen =>
                 throw new NotSupportedException();
 
             public bool HandleBack() => false;
