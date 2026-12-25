@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **The `com.frostbun` scope** from the OpenUPM registry in `Packages/manifest.json` `scopedRegistries` and from
+  `ProjectSettings/PackageManagerSettings.asset`. The GameFoundation removal left it behind and nothing in
+  `manifest.json` or `packages-lock.json` uses it. The registry stays for its other scopes.
+- **`CurrencyHudPresenter`, `ICurrencyHudView`, `SessionStatusPresenter`, `ISessionStatusView` and
+  `SessionStatusOverlay`**, replaced by the MVVM types under Changed. No UI presenter is left in the client.
 - **Submodules `Packages/com.gdk.core` (GameFoundation) and `Packages/com.gdk.3rd` (ThirdPartyServices)**, with their
   `.gitmodules` entries and lock-only dependencies (`com.frostbun.unit.*` x5, `org.nuget.sylvan.data.csv`). The client
   does not use GameFoundation. `org.nuget.r3` 1.3.0 is promoted to a direct manifest dependency because
@@ -19,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Assets/Packages/com.gdk.core` (Odin `TypeRegistryUserConfig` left over from `com.gdk.core`).
 
 ### Changed
+
+- **The currency HUD and the session-status overlay moved to MVVM** (com.cuvara.uitoolkit v0.14.0):
+  `CurrencyHudViewModel` / `CurrencyRowViewModel` / `CurrencyHudView` (`Assets/Scripts/UI/Hud/Currency/`) and
+  `SessionStatusViewModel` / `SessionStatusView` (`Assets/Scripts/UI/Session/`), each a `BindableViewModel` plus a
+  `BaseBindableView`. Behaviour is unchanged; the tests keep their assertions. `docs/UI-ARCHITECTURE.md` states MVVM as
+  the only UI pattern.
 
 - **`IIapServices`, `DummyIapServices`, `IAPModel`, `ProductType` and `ProductData` are now client-owned**
   (`Assets/Scripts/Nakama/Economy/Purchase/Store/`, namespace `Scripts.Nakama.Economy.Purchase.Store`), a minimal

@@ -184,9 +184,9 @@ So:
   the only thing standing between a contributor and that.
 - New screens are a package `BaseScreenViewModel` plus a `BaseBindableView`, are registered with
   `RegisterScreen<TViewModel, TView>(key)`, and are opened through `IScreenNavigator`
-  (`PushAsync<TViewModel, TModel>(model)`). The package's earlier presenter bases were
-  deprecated in 0.12 and removed in 0.13 (see its `MIGRATION-0.13.md`); MVVM is the only screen
-  pattern and the client has no screen left on the old one.
+  (`PushAsync<TViewModel, TModel>(model)`). MVVM is the only UI pattern: the package's
+  earlier base types were removed in 0.13 (see its `MIGRATION-0.13.md`), and the client has no
+  screen, HUD panel or overlay on any other pattern.
   The social screens (zone chat, friends, guild) are registered this way in `MainSceneInstaller`;
   see `docs/SOCIAL.md`.
 - Nothing in the package may reference GameFoundation. `check_standalone.py` enforces that
@@ -482,6 +482,24 @@ export CUVARA_CLOUDTEST_NAKAMA_HOST=<host> CUVARA_CLOUDTEST_NAKAMA_PORT=<port> C
 
 Do not pass `-quit` with `-runTests`. Never write a real host, address or key into this document,
 a script or any tracked file.
+
+## Panels outside the navigator
+
+Not every MVVM surface is a navigator screen. A HUD panel or an overlay that must show while no
+screen is open derives `BindableViewModel` (not `BaseScreenViewModel`). Its host (a scene driver)
+creates the `BaseBindableView<TViewModel>`, calls `view.Bind(vm)` and disposes both. There is no
+`IXxxView` interface and no presenter between them: the ViewModel holds the state, the View holds
+the `VisualElement`s and `ViewBindings`.
+
+| Surface | ViewModel | View | Host |
+|---|---|---|---|
+| Currency HUD | `CurrencyHudViewModel` (rows: `CurrencyRowViewModel` in a `BindableList`) | `CurrencyHudView` | `EconomySceneDriver` |
+| Session status overlay | `SessionStatusViewModel` (`Caption`, visibility, `Retry` `UICommand`) | `SessionStatusView` | `MainSessionDriver` |
+
+Files: `Assets/Scripts/UI/Hud/Currency/` and `Assets/Scripts/UI/Session/`; registration in
+`MainSceneInstaller`. Tests drive the ViewModels as plain C# classes (`CurrencyHudTests`,
+`SessionRecoveryTests`). See `docs/ECONOMY.md`, `docs/HUD-BRIDGE.md` and
+`docs/SESSION-RECOVERY.md`.
 
 ## Testability
 
