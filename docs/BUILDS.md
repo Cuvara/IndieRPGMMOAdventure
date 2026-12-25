@@ -174,7 +174,8 @@ Three things name the `unity-build-workflows` toolkit version, and they must nam
 It runs on `pull_request` and `push` when `unity-build-workflows`, `.gitmodules` or `.github/workflows/**` change,
 and on `workflow_dispatch`. It:
 
-1. reads the tag from every `Cuvara/unity-build-workflows` caller `uses:` line. The `@main` licence callers
+1. reads the tag from every `Cuvara/unity-build-workflows` caller `uses:` line in `.github/workflows/*.yml` and
+   `*.yaml`. The `@main` licence callers
    (`generate-license.yml`, `license-check.yml`) are excluded. The guard fails when the callers pin more than one
    ref or the ref is not a `vX.Y.Z` tag;
 2. requires every `toolkit-ref` value to equal that tag;
@@ -182,7 +183,9 @@ and on `workflow_dispatch`. It:
    gitlink recorded in `HEAD` is a different commit.
 
 So the gitlink cannot move off the pinned tag without a red check. The guard writes nothing: no push, no pull
-request, no bot token.
+request, no bot token. It blocks a merge only when the check `unity-build-workflows gitlink matches the pinned tag`
+is a required status check on `develop`, `staging` and `release-*`; on `push` it reports after the fact. Making it
+required is a repository admin action.
 
 The previous version of this workflow was an auto-updater (weekly schedule and `repository_dispatch`). It checked
 out `origin/main` of the toolkit and opened a pull request, which moved the gitlink off the pinned tag, and it

@@ -14,10 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `workflow_dispatch`. It reads the tag from every `Cuvara/unity-build-workflows` caller `uses: ...@vX.Y.Z`
   (the `@main` licence callers excluded), requires every `toolkit-ref` to equal it, resolves the tag's peeled
   commit with `git ls-remote` and fails when the `unity-build-workflows` gitlink differs, so the gitlink cannot
-  move off the pinned tag. Removed: the weekly schedule and `repository_dispatch` updater that checked out
-  toolkit `origin/main` and opened a pull request (it moved the gitlink off the pinned tag and failed on a
-  bot 403, issue #40) and its Discord failure report. A toolkit bump moves every caller tag, every
-  `toolkit-ref` and the gitlink in one commit. Docs: `docs/BUILDS.md` ("Toolkit pin guard").
+  move off the pinned tag. Callers in both `*.yml` and `*.yaml` are scanned. A toolkit bump moves every caller
+  tag, every `toolkit-ref` and the gitlink in one commit. Docs: `docs/BUILDS.md` ("Toolkit pin guard"),
+  `docs/CI.md` ("Toolkit pin").
 - **`unity-build-workflows` pinned to the exact tag `v7.5.0`** (was the moving `@v7` = v7.1.2) in every caller
   (`01-ci`, `10-build-development`, `11-build-release`, `20-release-android`, `22-release-webgl`,
   `23-release-windows`, `24-release-linux`: the `uses:` line and `toolkit-ref`) and in the submodule gitlink
@@ -59,6 +58,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes. Platform `All` resolves to the release list for this environment; name a platform.
 - **`docs/BACKEND-PROFILE.md`** no longer names an address; it documents the placeholder, the local overlay,
   the environment overrides and precedence, the CI variables and the limitation.
+
+### Removed
+
+- **The `unity-build-workflows` auto-updater in `update-submodule.yml`**: the weekly schedule, the
+  `repository_dispatch` trigger, the pull request step and the Discord failure report. It checked out toolkit
+  `origin/main` and opened a pull request, which moved the gitlink off the pinned tag, and it failed on a bot 403
+  (issue #40). The file now holds the read-only pin guard (see Changed). `docs/CI.md` no longer describes the
+  updater.
 
 ### Added
 

@@ -49,7 +49,8 @@ jobs:
           # Workflow files that carry a pin: everything except this file and the licence
           # callers, which stay on @main on purpose.
           FILES=()
-          for f in "${WF_DIR}"/*.yml; do
+          shopt -s nullglob
+          for f in "${WF_DIR}"/*.yml "${WF_DIR}"/*.yaml; do
             case "${f}" in
               "${SELF}"|"${WF_DIR}/generate-license.yml"|"${WF_DIR}/license-check.yml") continue ;;
             esac
