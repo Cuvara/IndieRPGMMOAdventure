@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.netcode` v0.56.0 → v0.57.0**, DOTS Sample recopied from the tag (`.sample-source`
+  updated; the sample files are byte-identical to v0.56.0). Manifest and lock both move; the lock is what
+  resolves. No wire change; the package's own CI moved to the current sgl pin and the E2ECertification
+  sample's TLS handling was fixed. No client code change.
+- **`com.cuvara.dots` v0.35.0 → v0.35.1**. Manifest and lock both move; the lock is what resolves. Patch
+  release: a StressBenchmark sample fix, no runtime change. `com.cuvara.uitoolkit` (v0.12.0) and
+  `com.rpgmmo.shared-gamelogic` (sgl-v0.14.0) are unchanged.
 - **`cloud-test` backend profile keeps the address out of git.** `BuildConfig/cloud-test.json` now holds
   the placeholder `CLOUD_TEST_HOST` in `backend.gatewayHost` and `backend.nakamaHost`; `BackendProfileBaker`
   refuses to bake a host containing `_` or ending in `.invalid`. Host precedence at build time, lowest to
