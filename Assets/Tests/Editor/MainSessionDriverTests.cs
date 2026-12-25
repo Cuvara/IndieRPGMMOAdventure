@@ -72,6 +72,17 @@ namespace Tests.Editor
         /// <summary>The status view factory of a headless run: the ViewModel is real, no panel is made.</summary>
         private static SessionStatusView NoView() => null;
 
+        /// <summary>A credential for the first login, then a refusal: the second call cannot succeed.</summary>
+        private sealed class RefusingAuth : Cuvara.Netcode.Auth.IAuthProvider
+        {
+            private int calls;
+
+            public UniTask<string> GetJwtAsync(CancellationToken ct) =>
+                ++this.calls == 1
+                    ? UniTask.FromResult("jwt1")
+                    : throw new InvalidOperationException("Nakama refused the session");
+        }
+
         private sealed class Rig
         {
             public ScriptedFactory Factory;

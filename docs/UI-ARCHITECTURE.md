@@ -496,8 +496,9 @@ the `VisualElement`s and `ViewBindings`.
 | Currency HUD | `CurrencyHudViewModel` (rows: `CurrencyRowViewModel` in a `BindableList`) | `CurrencyHudView` | `EconomySceneDriver` |
 | Session status overlay | `SessionStatusViewModel` (`Caption`, visibility, `Retry` `UICommand`) | `SessionStatusView` | `MainSessionDriver` |
 
-Files: `Assets/Scripts/UI/Hud/Currency/` and `Assets/Scripts/UI/Session/`; registration in
-`MainSceneInstaller`. Tests drive the ViewModels as plain C# classes (`CurrencyHudTests`,
+Files: `Assets/Scripts/UI/Hud/Currency/` and `Assets/Scripts/UI/Session/`. The currency HUD
+(`CurrencyHudViewModel`, `CurrencyHudView`) is registered in `MainSceneInstaller`;
+`MainSessionDriver.Start` creates the session-status ViewModel and view itself. Tests drive the ViewModels as plain C# classes (`CurrencyHudTests`,
 `SessionRecoveryTests`). See `docs/ECONOMY.md`, `docs/HUD-BRIDGE.md` and
 `docs/SESSION-RECOVERY.md`.
 
