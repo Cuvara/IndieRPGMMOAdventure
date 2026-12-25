@@ -4,7 +4,7 @@ PASS: PR pending (opened from this report), CI pending - see the PR checks
 
 Candidate SHA: be5caf9d019b917b9357c840e37956e130691e54   (`git rev-parse HEAD` in the QA tree: be5caf9d019b917b9357c840e37956e130691e54 - equal)
 QA agent: claude (integrator session, re-run after client-develop-sync)   Implementers: client-pin-013 (pin, mvp-docs, panel-shop-tests, bind-once, changelog): claude; client-pin-014 (pin, docs-changelog): claude; client-develop-sync (merge: lead; runtime-migrate, tests-migrate): claude
-Tree: C:/Workspaces/UnityIndie/wt/client-mvvm-rollout (linked worktree, branch feat/ui/mvvm-rollout; owner waiver 2026-12-25 for the no-worktree policy)
+Tree: ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-rollout (linked worktree, branch feat/ui/mvvm-rollout; owner waiver 2026-12-25 for the no-worktree policy)
 
 Topic diff: `git diff origin/develop...be5caf9` - 10 commits on top of origin/develop 4e802cf (PR #198), 36 files, +1272 / -109.
 Since the previous integration QA at 8bf4f88: d1be606 merges origin/develop 4e802cf; 80e7bb7 and be5caf9 move develop's DI, TestLab and test code to the uitoolkit 0.13 names.
@@ -19,12 +19,12 @@ Since the previous integration QA at 8bf4f88: d1be606 merges origin/develop 4e80
 | client-pin-013 | ... and pass in CI | PENDING | external; graded on the client PR's 01-ci.yml run (PR not opened: coordinator hold) |
 | client-pin-013 | Bind-once wiring of HudWorldBridge and GameplayPanelDriver is tested | PASS | Assets/Tests/Editor/BindOnce/HudWorldBridgeBindOnceTests.cs, GameplayPanelDriverBindOnceTests.cs; `OK NDC.Tests.Editor: files=76 errors=0` |
 | client-pin-013 / 014 | CHANGELOG entry | PASS | CHANGELOG.md [Unreleased]: v0.12.0 -> v0.13.0, v0.13.0 -> v0.14.0, binding/bind-once tests, bind-once fix, and the develop-sync 0.13-name migration bullet |
-| client-pin-013 / 014 | Client main checkout untouched | PASS | run-checks `runner/canonical-checkout-guard` PASS; main checkout C:/Workspaces/UnityIndie/IndieRPGMMOAdventure is on `develop`, manifest uitoolkit `#v0.12.0`, none of this plan's files there |
+| client-pin-013 / 014 | Client main checkout untouched | PASS | run-checks `runner/canonical-checkout-guard` PASS; main checkout ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure is on `develop`, manifest uitoolkit `#v0.12.0`, none of this plan's files there |
 | client-pin-014 | Client on com.cuvara.uitoolkit v0.14.0 (manifest = lock, tag commit 7b03bdd) | PASS | pin-status.py --remote (temp workspace, junction IndieRPGMMOAdventure -> this worktree): `com.cuvara.uitoolkit v0.14.0 True True ... remote-tag=True`; dots v0.35.1, netcode v0.57.0, shared-gamelogic sgl-v0.14.0 all lock=manifest, tag exists; DOTS Sample .sample-source v0.57.0 = pin; `OK: 6 git-URL pins checked, 0 problem(s), 0 warning(s)` |
 | client-pin-014 | Touched assemblies compile with 0 errors | PASS | csc harness, uitoolkit built by this QA from a fresh `git archive v0.14.0` (7 package assemblies, errors=0 each) with the shipped source-generator analyzer; full client chain of 22 assemblies errors=0, including NDC.Scripts.UI (62 files), NDC.Scripts.UI.Hud.Ecs (8), NDC.Scripts.UI.Social (10), NDC.Scripts.DI (19), NDC.TestLab (23), NDC.Tests.Editor (76), NDC.Tests.Editor.Party (8), NDC.Tests.Editor.Social (6), NDC.Tests.Runtime (4). One CS0618 warning in BuildScript.Editor (not an error) |
 
 ## Checks
-`run-checks.py --repo client --repo-path C:/Workspaces/UnityIndie/wt/client-mvvm-rollout --tier fast`
+`run-checks.py --repo client --repo-path ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-rollout --tier fast`
 (evidence client-20261225T125042-36564-5da1de21.json):
 | Tier | Check | State | Evidence |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Integration QA verdict recorded: `factory-pipeline.py verdict ... --task integra
 - integration:plugin QA PASS under the owner waiver.
 
 ## Gate
-Command: `factory-pipeline.py gate C:\Workspaces\UnityIndie\IndieRPGMMOAdventure\docs\plans\mvvm-rollout\plan.json`
+Command: `factory-pipeline.py gate docs/plans/mvvm-rollout/plan.json`
 - First run at be5caf9 (before the run lead's go): NOT READY with stale client-pin-013/014 reviews and QA, no
   integration:uitoolkit verdict and uitoolkit check-metas STALE; all of these were cleared by the run lead.
 - Run before the report commit: the only remaining blockers are the untracked report.md files in the integration
@@ -77,7 +77,7 @@ Command: `factory-pipeline.py gate C:\Workspaces\UnityIndie\IndieRPGMMOAdventure
   proven by this PR's CI.
 
 ## Gate waivers
-- `client: no-worktree repo has pipeline worktrees C:/Workspaces/UnityIndie/wt/client-mvvm-rollout` - waived by the
+- `client: no-worktree repo has pipeline worktrees ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-rollout` - waived by the
   owner (decision 2026-12-25): the linked worktree is the owner's choice for this run.
 - `<repo>: integration tree ... has uncommitted changes` - the untracked docs/plans/mvvm-rollout/report.md in each
   integration tree, which is this run report itself; accepted by the run lead's go (2026-12-25) and committed with the
