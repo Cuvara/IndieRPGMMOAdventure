@@ -140,6 +140,8 @@ namespace Scripts.UI.Social
                 return;
             }
 
+            // ChatMessage carries only the chat join target (e.g. zone.<game>.<map>), not Nakama's
+            // channel id, so the target is what the report sends as channel_id. It pairs with message_id.
             var request = new ReportPlayerRequest(
                 message.SenderUserId,
                 message.SenderUsername,

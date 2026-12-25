@@ -69,7 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registers the screen (`ScreenOptions.Modal`), `ReportPlayerRpc` and the adapter after the party block.
   `FriendsViewModel` and `SocialChatViewModel` now take `IReportPlayerClient` (for the player's own
   user id) and expose `Report` and `CanReport`. EditMode tests: `ReportPlayerViewModelTests`
-  (`NDC.Tests.Editor.UI.Social.Report`), `ReportPlayerRpcTests`, and new report cases in
+  (`NDC.Tests.Editor.UI.Social.Report`), `NakamaReportPlayerClientTests`, `ReportPlayerRpcTests`, and new report cases in
   `FriendsViewModelTests` and `SocialChatViewModelTests` (`NDC.Tests.Editor.Social`). See
   `docs/UI-ARCHITECTURE.md` "Report-player screen".
 

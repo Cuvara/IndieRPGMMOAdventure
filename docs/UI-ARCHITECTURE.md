@@ -546,8 +546,18 @@ Tests: `Assets/Tests/Editor/UI/Social/Report/` (assembly `NDC.Tests.Editor.UI.So
 `NDC.Tests.Editor.Social`) `ReportPlayerRpcTests` for the payload, the reply and the error contract, and
 the report cases of `FriendsViewModelTests` and `SocialChatViewModelTests` for the push and the hidden
 own-row action. The adapter's mapping (`NakamaReportPlayerClient.Map` / `ToFailure`) is public and static
-so it can be tested without a session, but no test assembly in `Assets/Tests/Editor/Social/` references
-`NDC.Scripts.DI`, so it has no EditMode test yet.
+so it can be tested without a session; `NakamaReportPlayerClientTests` (assembly
+`NDC.Tests.Editor.UI.Social.Report`, which references `NDC.Scripts.DI`) covers it.
+
+**Chat channel id.** A chat report sends the chat join target (for example `zone.<game>.<map>`) as
+`channel_id`, next to the message id. Netcode's `ChatMessage` carries only that `ChatChannelId` target,
+not Nakama's own channel id, so the target is the only channel value the client has.
+
+**Reason bound.** A reason over 64 UTF-8 bytes reports `ReasonTooLongText`, not `NoReasonText`. The fixed
+reason list cannot reach it; only `ReportPlayerViewModel.Validate` called directly does.
+
+**Retry.** Starting a submit clears the previous `Error`, so a failure line does not stay up while the
+retry is in flight.
 
 ## Testability
 

@@ -57,6 +57,9 @@ namespace Scripts.UI.Social.Report
         /// <summary>The validation line while no reason is chosen.</summary>
         public const string NoReasonText = "Choose a reason.";
 
+        /// <summary>The validation line when the reason is over <see cref="MaxReasonBytes"/> (not reachable from the fixed reason list).</summary>
+        public const string ReasonTooLongText = "The reason is too long.";
+
         /// <summary>The validation line when the note is over <see cref="MaxNoteBytes"/>.</summary>
         public const string NoteTooLongText = "The note is too long.";
 
@@ -222,7 +225,7 @@ namespace Scripts.UI.Social.Report
             if (request == null) throw new ArgumentNullException(nameof(request));
 
             if (string.IsNullOrWhiteSpace(request.Reason)) return NoReasonText;
-            if (Utf8Bytes(request.Reason) > MaxReasonBytes) return NoReasonText;
+            if (Utf8Bytes(request.Reason) > MaxReasonBytes) return ReasonTooLongText;
             if (Utf8Bytes(request.Note) > MaxNoteBytes) return NoteTooLongText;
             if (Utf8Bytes(request.TargetUserId) > MaxTargetBytes
                 || Utf8Bytes(request.ChannelId) > MaxIdBytes
@@ -344,6 +347,8 @@ namespace Scripts.UI.Social.Report
             var token = current.Token;
             if (token.IsCancellationRequested) return;
 
+            // A retry starts clean: the previous failure's line must not stay up while the call is in flight.
+            this.Error = string.Empty;
             this.Begin();
             try
             {

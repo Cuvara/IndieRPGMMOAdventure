@@ -323,7 +323,7 @@ namespace Tests.Editor.UI.Social.Report
         {
             Assert.That(ReportPlayerViewModel.Validate(new ReportPlayerRequest(Target, reason: "spam"), Me), Is.Empty);
             Assert.That(ReportPlayerViewModel.Validate(new ReportPlayerRequest(Target, reason: " "), Me), Is.EqualTo(ReportPlayerViewModel.NoReasonText));
-            Assert.That(ReportPlayerViewModel.Validate(new ReportPlayerRequest(Target, reason: new string('r', 65)), Me), Is.EqualTo(ReportPlayerViewModel.NoReasonText));
+            Assert.That(ReportPlayerViewModel.Validate(new ReportPlayerRequest(Target, reason: new string('r', 65)), Me), Is.EqualTo(ReportPlayerViewModel.ReasonTooLongText));
             Assert.That(ReportPlayerViewModel.Validate(new ReportPlayerRequest(Target, reason: new string('r', 64)), Me), Is.Empty);
             Assert.That(ReportPlayerViewModel.Validate(new ReportPlayerRequest(new string('t', 129), reason: "spam"), Me), Is.EqualTo(ReportPlayerViewModel.IdTooLongText));
             Assert.That(ReportPlayerViewModel.Validate(new ReportPlayerRequest(new string('t', 128), reason: "spam"), Me), Is.Empty);
@@ -379,6 +379,26 @@ namespace Tests.Editor.UI.Social.Report
 
             Assert.That(this.client.Requests.Count, Is.EqualTo(2));
             Assert.That(this.viewModel.Error, Is.Empty);
+            Assert.That(this.viewModel.Succeeded, Is.True);
+        }
+
+        [Test]
+        public void Retry_ClearsThePreviousError_WhileTheCallIsInFlight()
+        {
+            this.client.Failure = new ReportPlayerException(ReportPlayerFailure.Unavailable, "down");
+            this.OpenReady();
+            this.Run(this.viewModel.Submit);
+            Assert.That(this.viewModel.HasError, Is.True);
+
+            this.client.Failure = null;
+            this.client.Hold = new UniTaskCompletionSource<string>();
+            this.viewModel.Submit.ExecuteAsync(CancellationToken.None).Forget();
+
+            Assert.That(this.viewModel.Busy, Is.True);
+            Assert.That(this.viewModel.Error, Is.Empty, "the old failure is gone once the retry begins");
+            Assert.That(this.viewModel.HasError, Is.False);
+
+            this.client.Hold.TrySetResult("report-2");
             Assert.That(this.viewModel.Succeeded, Is.True);
         }
 
