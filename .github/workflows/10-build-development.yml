@@ -26,12 +26,16 @@
 # environment 'cloud-test' builds against the cloud test backend. It reads
 # BuildConfig/cloud-test.json, which holds only the placeholder CLOUD_TEST_HOST,
 # never an address. The address is meant to come from the GitHub Environment
-# 'cloud-test' variables CLOUD_TEST_GATEWAY_HOST and CLOUD_TEST_NAKAMA_HOST,
-# exported to the build as CUVARA_GATEWAY_HOST and CUVARA_NAKAMA_HOST.
-# LIMITATION: toolkit v7 (unity-pipeline.yml) has no input that forwards
-# environment variables or -backendProfile into the Unity build step, so a CI
-# cloud-test build bakes no backend profile until the toolkit changes. Build
-# cloud-test locally for now (docs/BACKEND-PROFILE.md).
+# REPOSITORY variables CLOUD_TEST_GATEWAY_HOST and CLOUD_TEST_NAKAMA_HOST,
+# exported to the build as CUVARA_GATEWAY_HOST and CUVARA_NAKAMA_HOST. They are
+# repository variables, not GitHub Environment variables, because a job that
+# calls a reusable workflow cannot declare 'environment:'.
+# The toolkit's 'build-env' input (v7.5.0) carries them into the Unity build
+# step together with BUILD_BACKEND_PROFILE=cloud-test, which PlayerBuilder reads
+# to bake the profile. On development and staging every line is commented out
+# (the '# ' prefix), so those builds get no variables. If either host variable
+# is unset, BackendProfileBaker refuses the placeholder host and fails the build
+# (docs/BACKEND-PROFILE.md).
 # Platform 'All' on an environment other than development or staging resolves
 # to the release platform list. Name a platform for a cloud-test build.
 # ────────────────────────────────────────────────────────────────────────────
@@ -135,11 +139,11 @@ concurrency:
 jobs:
   build:
     name: Dev
-    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7
+    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7.5.0
     secrets: inherit
     with:
       project-path: '.'
-      toolkit-ref: 'v7'
+      toolkit-ref: 'v7.5.0'
       build-type: development
       platform: ${{ inputs.platform }}
       environment: ${{ inputs.environment }}
@@ -152,3 +156,7 @@ jobs:
       runner-type: ${{ inputs.runner-type != 'auto' && inputs.runner-type || '' }}
       build-engine: ${{ inputs.build-engine != 'auto' && inputs.build-engine || '' }}
       runner-labels: ${{ inputs.runner-labels }}
+      build-env: |
+        ${{ inputs.environment != 'cloud-test' && '# ' || '' }}BUILD_BACKEND_PROFILE=cloud-test
+        ${{ inputs.environment != 'cloud-test' && '# ' || '' }}CUVARA_GATEWAY_HOST=${{ vars.CLOUD_TEST_GATEWAY_HOST }}
+        ${{ inputs.environment != 'cloud-test' && '# ' || '' }}CUVARA_NAKAMA_HOST=${{ vars.CLOUD_TEST_NAKAMA_HOST }}

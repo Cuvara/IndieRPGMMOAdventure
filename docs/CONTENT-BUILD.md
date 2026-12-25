@@ -308,7 +308,7 @@ as owner evidence:
 
 ## Why not the `unity-build-workflows` reusable workflows
 
-The other entry workflows are thin callers of `unity-pipeline.yml@v7`. This one calls
+The other entry workflows are thin callers of `unity-pipeline.yml@v7.5.0`. This one calls
 `game-ci/unity-builder` directly, the same way `gameci-baseline.yml` does, with the same licence secret
 names. The toolkit's `reusable-build-platform.yml` accepts a `build-method`, but it builds its own
 `customParameters` from the platform map. It has no input for the runner's `-content*` arguments, and
