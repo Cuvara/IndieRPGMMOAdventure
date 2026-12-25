@@ -1,0 +1,14 @@
+.matchmaking-screen { flex-grow: 1; align-items: center; justify-content: center; background-color: var(--cuvara-color-scrim, rgba(0, 0, 0, 0.6)); color: var(--cuvara-color-on-surface, white); }
+.matchmaking-panel { width: 90%; max-width: 520px; padding: var(--cuvara-space-lg, 16px); border-radius: var(--cuvara-radius-md, 8px); background-color: var(--cuvara-color-surface, rgb(32, 35, 42)); }
+.matchmaking-header { flex-direction: row; align-items: center; margin-bottom: var(--cuvara-space-md, 12px); }
+.matchmaking-title { flex-grow: 1; -unity-font-style: bold; font-size: 24px; }
+.matchmaking-section { padding: var(--cuvara-space-md, 12px); border-radius: var(--cuvara-radius-sm, 4px); background-color: var(--cuvara-color-surface-raised, rgb(44, 48, 58)); }
+.matchmaking-status { white-space: normal; font-size: var(--cuvara-font-size-md, 14px); -unity-font-style: bold; margin-bottom: var(--cuvara-space-sm, 8px); }
+.matchmaking-caption { font-size: var(--cuvara-font-size-sm, 12px); opacity: 0.6; white-space: normal; margin: var(--cuvara-space-xs, 4px); }
+.matchmaking-field { margin: var(--cuvara-space-xs, 4px); font-size: var(--cuvara-font-size-md, 14px); }
+.matchmaking-actions { flex-direction: row; flex-wrap: wrap; margin-top: var(--cuvara-space-sm, 8px); }
+.matchmaking-button { height: 40px; min-width: 88px; flex-grow: 1; margin: var(--cuvara-space-xs, 4px); font-size: var(--cuvara-font-size-md, 14px); border-radius: var(--cuvara-radius-sm, 4px); }
+.matchmaking-button--primary { background-color: var(--cuvara-color-primary, rgb(64, 120, 220)); color: var(--cuvara-color-on-primary, white); }
+.matchmaking-notice { white-space: normal; margin-top: var(--cuvara-space-sm, 8px); font-size: var(--cuvara-font-size-md, 14px); }
+.matchmaking-busy { -unity-text-align: middle-center; margin-top: var(--cuvara-space-sm, 8px); }
+.matchmaking-error { color: var(--cuvara-color-toast-error, rgb(255, 140, 140)); white-space: normal; margin-top: var(--cuvara-space-sm, 8px); }

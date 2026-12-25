@@ -1,0 +1,21 @@
+{
+    "name": "NDC.Tests.Editor.UI.Social.Matchmaking",
+    "rootNamespace": "Tests.Editor.UI.Social.Matchmaking",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "NDC.Scripts.UI.Social",
+        "Cuvara.UIToolkit",
+        "Cuvara.Netcode.Social",
+        "UniTask"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

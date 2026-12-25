@@ -1,0 +1,25 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Matchmaking.uss" />
+    <ui:VisualElement class="matchmaking-screen">
+        <ui:VisualElement class="matchmaking-panel">
+            <ui:VisualElement class="matchmaking-header">
+                <ui:Label text="Matchmaking" class="matchmaking-title" />
+            </ui:VisualElement>
+            <ui:VisualElement class="matchmaking-section">
+                <ui:Label name="status" class="matchmaking-status" />
+                <ui:VisualElement name="queue-section">
+                    <ui:TextField name="content-id" label="Content" class="matchmaking-field" />
+                    <ui:Label name="content-hint" class="matchmaking-caption" />
+                </ui:VisualElement>
+                <ui:VisualElement class="matchmaking-actions">
+                    <ui:Button name="queue" text="Queue" class="matchmaking-button matchmaking-button--primary" />
+                    <ui:Button name="cancel" text="Cancel queue" class="matchmaking-button" />
+                    <ui:Button name="close" text="Close" class="matchmaking-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="notice" class="matchmaking-notice" />
+            <ui:Label name="busy" text="Please wait..." class="matchmaking-busy" />
+            <ui:Label name="error" class="matchmaking-error" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
