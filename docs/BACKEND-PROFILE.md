@@ -271,6 +271,13 @@ A hop can be pinned in three ways. The first that has a value wins, per hop:
 
 So an explicit path beats a baked inline PEM, and a baked inline PEM beats the trust store.
 
+The Nakama social WebSocket uses the same resolved Nakama pin as HTTP. A pinned connection creates a fresh
+`ClientWebSocket` for each connect and sets its per-socket `RemoteCertificateValidationCallback`; the callback accepts
+only a byte-for-byte match of the presented leaf certificate and does not change global TLS validation. With no pin,
+the SDK's default socket and system trust behaviour remain in use. `ClientExtensions.NewSocket` selects the browser
+adapter in WebGL, so WebGL cannot pin the social socket and requires browser-trusted TLS. EditMode tests cover the
+trust decision; Android IL2CPP runtime behaviour is proven only by the device rerun.
+
 **Producing the pin value.** Encode the server's public certificate (never the key). One certificate
 serves both hops:
 

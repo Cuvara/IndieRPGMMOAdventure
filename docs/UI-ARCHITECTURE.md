@@ -67,6 +67,19 @@ The client pins `com.cuvara.uitoolkit` v0.14.0, which adds the opt-in `[Observab
 `[UICommand]` source generator. The client's ViewModels do not use it: their properties and
 commands are hand-written.
 
+## Screen layout loading and safe areas
+
+`AddressableAssetLoader` resolves UXML layouts in this order: an Addressables location for the key, then
+`Resources.LoadAsync` using that key. A missing asset in both places throws `KeyNotFoundException`. Catalog visuals
+remain Addressables-only. This lets layouts such as `Social/Matchmaking` and `Social/ReportPlayer` live under
+`Resources` without requiring Addressables entries.
+
+In-game UI Toolkit documents call `DocumentSafeArea.Attach` after their views are added. The helper applies
+`Screen.safeArea` padding and, on Android, stable system-bar and display-cutout insets so controls remain inside the
+safe content box even while system bars are revealed. It refreshes on geometry changes and polls for safe-area or
+orientation changes. Current attachments are the HUD/gameplay document, the session-status overlay, and the economy
+document (with its fallback document covered by the same host).
+
 **Service** — application and gameplay logic. Knows nothing about UI Toolkit. May talk to
 ECS, repositories, the network layer and persistence.
 

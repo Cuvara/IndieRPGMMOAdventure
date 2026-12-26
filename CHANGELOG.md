@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Nakama social WebSocket now pins the Nakama leaf certificate** with the same resolved pin as HTTP. With no
+  pin, the SDK system-trust path is unchanged; WebGL uses browser TLS and cannot pin this socket.
+- **Matchmaking and report-player layouts now load from Resources** when Addressables has no location for their key.
+  The screen-key EditMode test checks that each registered screen key resolves to an existing layout.
+- **In-game UI documents now honour the safe area**, including Android stable system-bar insets, keeping HUD and
+  overlay controls clear of status and navigation bars.
+
 ### Removed
 
 - **Submodules `Packages/com.gdk.core` (GameFoundation) and `Packages/com.gdk.3rd` (ThirdPartyServices)**, with their
