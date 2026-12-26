@@ -393,6 +393,57 @@ Tests: `Assets/Tests/Editor/Inventory/` (`InventoryViewModelTests` for the serve
 commands, the empty state and refusals; `InventoryScreenToggleTests` for push, pop, busy skip,
 logging and the registration), plus `InventoryTests` for the service and the gameplay panel.
 
+## Settings screen
+
+Settings is a modal UI Toolkit screen opened from the lower-left HUD button while signed in.
+Its entry document uses `Resources/GameplayPanelSettings` at sorting order 10, below the
+navigator document at order 20. The entry attaches `DocumentSafeArea`, and its full-screen
+containers ignore picking so only the button receives input. The screen uses the navigator's
+safe-area host. Its button, controls and radio rows have a 256-pixel minimum height in the
+1920x1080 reference layout; at the 720-pixel phone width this scales to 96 physical pixels.
+The screen body scrolls while Back stays outside the scroll content. Device rendering and
+landscape behavior have not yet been verified.
+
+**MVVM and persistence.** `SettingsViewModel` and `SettingsView` live in
+`Assets/Scripts/UI/Settings/`; the UXML and USS live under
+`Assets/UI/Settings/Resources/Settings/`. The screen is registered as
+`RegisterScreen<SettingsViewModel, SettingsView>(SettingsView.AssetKey, ScreenOptions.Modal)`
+with key `Settings/Settings`. The package's `Cuvara.UIToolkit.Flow.SettingsModel` owns loading,
+saving and applying settings through PlayerPrefs; the ViewModel and View do not implement a
+second persistence path.
+
+- **Master volume** is clamped to 0..1, saved by `SettingsModel`, and applied through its
+  runtime adapter.
+- **Graphics quality** shows up to the first four Unity quality levels, preserving Unity's
+  index order because `SettingsModel` supports indices 0..3. The current client ships Mobile
+  and PC levels. Selection is saved and applied through the model.
+- **Language** currently offers English only and stores language code `en` through the model.
+  The client has no shipped translation table or localized catalog JSON; OS language detection
+  is metadata and does not provide translated client content. Other locale strings in tests
+  are fixtures, not shipped choices.
+- **Logout** asks for confirmation, then `ISettingsSession` calls the existing Nakama
+  `SignOut`, disconnects the network client, and reloads the active scene. The session driver
+  shows Login afterwards. Auto-login under batchmode and harness flags remains expected; use
+  the existing `-cuvara-auto-login 0` or `CUVARA_AUTO_LOGIN=0` override for a phone check that
+  needs to stay on Login. Back first dismisses the confirmation; otherwise it closes Settings,
+  and is consumed while logout is running.
+
+**Resources and theme.** Layout keys `Settings/Settings` and `Settings/SettingsEntry`, and
+theme sheets `Settings/SettingsLight` and `Settings/SettingsDark`, resolve from Resources.
+The layouts use semantic `--cuvara-*` theme tokens. A single `CuvaraThemeService` registers
+the light and dark mode sheets and applies the selected mode to both the HUD entry document
+and Settings screen. Screen theme registrations are released with their ViewBindings on
+unbind; the entry host releases its document and remaining roots on disposal. These assets
+use Resources rather than requiring Addressables entries because this authoring checkout has
+no Unity Editor available to create or validate Addressables configuration; Resources keys
+are directly loadable in this workflow.
+
+Tests: `Assets/Tests/Editor/UI/Settings/` (`SettingsViewModelTests` covers persisted reads,
+normalization, edits, confirmation, logout and Back; `SettingsScreenToggleTests` covers push,
+pop and busy/reentrant presses; the persistence tests reload `SettingsModel` from PlayerPrefs).
+Unity tests run in PR CI. Device rendering, touch interaction and the complete logout-to-Login
+flow remain unverified on a phone.
+
 ## Party screen
 
 The in-world party screen: create a party, join one by its party id, see its members (the

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A Settings screen** opens from the safe-area HUD entry and provides master volume, graphics quality,
+  English language and confirmed logout controls, with settings persisted through `SettingsModel`.
+
 ### Fixed
 
 - **The Nakama social WebSocket now pins the Nakama leaf certificate** with the same resolved pin as HTTP.
