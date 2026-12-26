@@ -1,4 +1,4 @@
-PASS: PR pending, CI pending
+PASS: https://github.com/Cuvara/IndieRPGMMOAdventure/pull/203, CI green on rerun (attempt 2 of run 51930843154); attempt 1 failed 3 PlayMode PrototypeTransitionTests (UIToolkit timing flake)
 
 # Run report - s28b-client-rejoin-events / client (integration)
 
@@ -48,15 +48,32 @@ Command: `factory-pipeline.py gate C:\Users\duycu\.claude\plans\s28b-client-rejo
 - Commands the gate printed: `git push -u origin feat/measure/s28b-client-rejoin-events`, `gh pr create --base origin/develop --head feat/measure/s28b-client-rejoin-events --title 'G5 prerequisite R2: client TestLab rejoin events'`, `gh pr checks <pr> --watch`
 
 ## PR
-- URL: pending - opened after this report is committed
+- URL: https://github.com/Cuvara/IndieRPGMMOAdventure/pull/203
 - Title: G5 prerequisite R2: client TestLab rejoin events
 - Base: develop   Head: feat/measure/s28b-client-rejoin-events
 
 ## CI
 Command: `gh pr checks <pr> --watch`
-Pending - CI starts when the PR opens.
+| Check | State | Link |
+|---|---|---|
+| CI / Unity Tests / All (run 51930843154) | fail | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/51930843154/job/160559539256 |
+| CI / Quality Gate (run 51930843154) | fail (blocked by Unity Tests) | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/51930843154/job/160564297913 |
+| CI / Final Report (run 51930843154) | fail (reports Unity Tests) | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/51930843154/job/160564343835 |
+| CI / Select Environment, Resolve Build Config, Validate Unity License, Validate Unity Project (run 51930843154) | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/51930843154 |
+| CI / Notify Discord (run 51930843154) | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/51930843154/job/160564461310 |
+| CI / Addressables, matrix builds, Release Manifest (run 51930843154) | skipped | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/51930843154 |
+| CI / Unity Tests / All, Quality Gate, Final Report, Resolve Build Config, Validate Unity License, Validate Unity Project (run 51930842536, docs shim) | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/51930842536 |
 
-Final state: pending
+Unity Tests detail (run 51930843154, PR merge SHA b1ae797):
+- EditMode: 3773 total, 3772 passed, 0 failed, 1 skipped. `Test run completed. Exiting with code 0 (Ok).`
+- PlayMode: 555 total, 547 passed, 3 failed, 5 inconclusive. `Test run completed. Exiting with code 2 (Failed). One or more tests failed.`
+- Failed tests, all in package `com.cuvara.uitoolkit@7b03bdd8fb99` (`Tests/Runtime/Prototype`), class `Cuvara.UIToolkit.Prototype.Tests.PrototypeTransitionTests`:
+  - `BindingsHearOneTransitionFinishedPerTransitionWhateverEndedIt` - "the transition ended" expected, stack in `WaitIdle`
+  - `SlideInMovesTheNewScreenAcrossThePanelInAboutItsDuration` - `Expected: False`
+  - `SlowFramesBeforeTheAnimationStartsDoNotCutItShort` - "condition reached within 3 s"
+- Attribution: the branch diff against develop touches only `Assets/TestLab/Runtime/*`, `Assets/Tests/Editor/TestLab/*`, `CHANGELOG.md`, `docs/TESTLAB.md` and this report; no UI Toolkit code or package pin. The failing tests are frame-timing PlayMode tests in a package, and develop's CI at the branch base c2d4189 (run 51924986789) was green. This points to a flaky timing test on the CI runner, not to this change, The run lead re-ran the failed jobs once (attempt 2 of run 51930843154): every check passed, including CI / Unity Tests / All, so the failures are recorded as a pre-existing UIToolkit timing flake (the subject of plan s33-uitoolkit-flaky-motion), not caused by this change.
+
+Final state: green on attempt 2 (attempt 1 red: PlayMode, 3 flaky failures in PrototypeTransitionTests)
 
 ## Cost
 - Sessions: 2 integrators (ctx_59e0c92fa1dd blocked at the gate, ctx_b8e97adecf43 delivered); task-lead sessions not counted here.
