@@ -45,13 +45,26 @@ namespace Scripts.UI
         {
             // Probe first: missing Addressables keys must not log InvalidKeyException before
             // their Resources layout (for example Social/Matchmaking) can be loaded.
-            if (await layouts.HasAddressableLocationAsync(key))
+            Exception locationException = null;
+            var hasLocation = false;
+            try
+            {
+                hasLocation = await layouts.HasAddressableLocationAsync(key);
+            }
+            catch (Exception exception) when (!(exception is OperationCanceledException))
+            {
+                // A catalog failure must not prevent a Resources fallback, but keep its cause
+                // so a missing fallback does not hide the original Addressables error.
+                locationException = exception;
+            }
+            if (hasLocation)
                 return await layouts.LoadAddressableAsync(key);
 
             var resource = await layouts.LoadResourceAsync(key);
             if (resource != null) return resource;
             throw new KeyNotFoundException(
-                $"No UXML asset for key '{key}' in Addressables or Resources. Check its address or Resources path.");
+                $"No UXML asset for key '{key}' in Addressables or Resources. Check its address or Resources path.",
+                locationException);
         }
 
         /// <summary>Loads a catalog visual or the generic placeholder; returns null if neither is available.</summary>
@@ -86,7 +99,10 @@ namespace Scripts.UI
                 try
                 {
                     await handle.Task;
-                    return handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null && handle.Result.Count > 0;
+                    if (handle.Status != AsyncOperationStatus.Succeeded)
+                        throw handle.OperationException ?? new InvalidOperationException(
+                            $"Addressables location lookup failed for key '{key}'. Status: {handle.Status}.");
+                    return handle.Result != null && handle.Result.Count > 0;
                 }
                 finally
                 {

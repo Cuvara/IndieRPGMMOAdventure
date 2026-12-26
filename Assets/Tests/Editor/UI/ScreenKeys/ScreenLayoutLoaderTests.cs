@@ -47,12 +47,42 @@ namespace Tests.Editor.UI.ScreenKeys
             var exception = Assert.ThrowsAsync<KeyNotFoundException>(async () => await loader.LoadAsync("Missing/Layout"));
 
             Assert.That(exception.Message, Does.Contain("Missing/Layout").And.Contain("Addressables").And.Contain("Resources"));
+            Assert.That(exception.InnerException, Is.Null);
+            Assert.That(sources.Calls, Is.EqualTo(new[] { "location:Missing/Layout", "resource:Missing/Layout" }));
+        }
+
+        [Test]
+        public async Task AddressablesLocationFails_LoadsResourcesBeforeReportingAnError()
+        {
+            var sources = new FakeLayoutSources
+            {
+                LocationException = new System.InvalidOperationException("Catalog unavailable."),
+                Resource = layout
+            };
+            var loader = new AddressableAssetLoader(new UnusedVisuals(), sources);
+
+            Assert.That(await loader.LoadAsync("Social/Matchmaking"), Is.SameAs(layout));
+            Assert.That(sources.Calls, Is.EqualTo(new[] { "location:Social/Matchmaking", "resource:Social/Matchmaking" }));
+        }
+
+        [Test]
+        public void AddressablesLocationFailsAndResourcesMiss_PreservesTheLocationException()
+        {
+            var locationException = new System.InvalidOperationException("Catalog unavailable.");
+            var sources = new FakeLayoutSources { LocationException = locationException };
+            var loader = new AddressableAssetLoader(new UnusedVisuals(), sources);
+
+            var exception = Assert.ThrowsAsync<KeyNotFoundException>(async () => await loader.LoadAsync("Missing/Layout"));
+
+            Assert.That(exception.Message, Does.Contain("Missing/Layout").And.Contain("Addressables").And.Contain("Resources"));
+            Assert.That(exception.InnerException, Is.SameAs(locationException));
             Assert.That(sources.Calls, Is.EqualTo(new[] { "location:Missing/Layout", "resource:Missing/Layout" }));
         }
 
         private sealed class FakeLayoutSources : IVisualTreeAssetSources
         {
             public bool HasLocation;
+            public System.Exception LocationException;
             public VisualTreeAsset Addressable;
             public VisualTreeAsset Resource;
             public readonly List<string> Calls = new List<string>();
@@ -60,6 +90,7 @@ namespace Tests.Editor.UI.ScreenKeys
             public UniTask<bool> HasAddressableLocationAsync(string key)
             {
                 Calls.Add("location:" + key);
+                if (LocationException != null) return UniTask.FromException<bool>(LocationException);
                 return UniTask.FromResult(HasLocation);
             }
 
