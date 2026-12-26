@@ -1,10 +1,76 @@
-READY_FOR_PR by parent authorization (option B, this PR only): the gate is NOT_READY on exactly the two tooling blockers listed under Gate; integration QA is PASS at f999990.
+READY_FOR_PR by parent authorization (option B, this PR only). Round 2 at the merged head cdeb230: CI 01-ci green, S01 player boot smoke PASS. The gate is NOT_READY; its blockers are listed verbatim under "Round 2 gate".
 
 # Run report - s25-client-catchup / client (integration)
 
-Candidate SHA: f9999908c317d7aa3c11e12dc5dfe858c31d2dda   (`git rev-parse HEAD` in the QA tree: f9999908c317d7aa3c11e12dc5dfe858c31d2dda - equal)
+Candidate SHA: cdeb230062bead1c63980d6c6e2c1747da89674a (round 2, merged head). `git rev-parse HEAD` in the S01 tree C:/Workspaces/UnityIndie/wt/s25-s01 is cdeb230062bead1c63980d6c6e2c1747da89674a, so the two are equal.
+Round 1 candidate: f9999908c317d7aa3c11e12dc5dfe858c31d2dda. The round 1 sections below this one are kept unchanged as history.
 QA agent: claude   Implementers: client-report-player: claude, client-matchmaking: claude, client-submodule-guard: claude (sonnet)
-Tree: main checkout (no-worktree repo), branch feat/client/s25-client-catchup
+Tree: round 1 in the main checkout (no-worktree repo). Round 2 in the temporary worktree C:/Workspaces/UnityIndie/wt/s25-s01, which is removed after S01.
+
+## Round 2 (merged head cdeb230)
+
+### The fix
+- 4d0a609 merges origin/develop into the branch. That brings uitoolkit v0.14.0 and removes the com.gdk submodules.
+- cdeb230 moves the matchmaking navigator test fakes to the uitoolkit 0.13 names (the fake port).
+- Codex delta review of 4d0a609..cdeb230: PASS. The gate records the task reviews and task QA at cdeb230 as PASS, as SAME_MODEL fallbacks, because the codex login was down.
+
+### CI evidence
+- 01-ci run 51910729689 at cdeb230: green.
+- EditMode 3746/3747: 0 failed, 1 skipped.
+- PlayMode 549/555: 0 failed, 6 inconclusive. This is the same as develop base run 51814245293.
+
+### S01 player boot smoke, round 2
+This session is a Claude fallback. The Codex session that was started for round 2 failed with `401 invalidated oauth token`. That session built the player and drafted helper scripts. This session reviewed the scripts and then ran the steps below.
+
+Player: `testlab.py build-client --project C:/Workspaces/UnityIndie/wt/s25-s01`. The build exited 0 at 07:18:30Z and was not rebuilt. `testlab-build.json` records `client_head` cdeb230062, defines `CUVARA_TESTLAB` and netcode v0.57.1 (54a076d2). It also records `client_dirty: true`, for the same Unity re-serialization files as in round 1 plus a one-line `depth` change in `Packages/packages-lock.json`. These files are build artefacts and are not committed. The unity-test lock was free.
+
+Command: `testlab.py --config <integration>/testlab-round2.config.json --stack-mode external --stack-forward gateway,nakama --stack-port REDIS_PORT=7399 run S01`. It was started detached with PowerShell Start-Process and ran without `--build-server`.
+
+VM window, granted by the parent through the run lead after the cd.yml rerun on b1c4faeb went green:
+- Start 2026-12-26T08:37:53Z, end 08:42:38Z (teardown finished).
+- Scratch clone `rpg-mmo-server-s01` in the VM user home, detached at origin/develop b1c4faeb8b. It was clean before the update and had 0 scratch containers.
+- Two temp SG rules (tcp 22 and udp 9300) were opened for the operator /32 and revoked by id.
+
+| Attempt | Run | Result | Cause |
+|---|---|---|---|
+| 1 | 20261226T083818Z-S01-a62v | INCONCLUSIVE | Environment: the stack would not start. `rpg-mmo/gateway:scratch` and `rpg-mmo/gameserver-dotnet:scratch` were missing on the VM (`pull access denied`). The existing CD images `rpg-mmo/{gateway,gameserver-dotnet}:b1c4faeb...` were tagged `:scratch`. Nothing was built. |
+| 2 | 20261226T083940Z-S01-me5b | **PASS (13/0)** | - |
+
+Attempt 2 assertions:
+- in_world 3/3; identities 3 distinct Nakama users; one_server (1 address); players_online 3.
+- redis: 3 session keys and 1 map member; completed 3/3; logs_clean 0 exceptions.
+- snapshots 15.0 Hz, max gap 74.2 ms; kcp 0 dropped, 0 closed, 0 rejected.
+- tick min 59.98 Hz; snapshot_order 0 backward and 0 duplicate; spawn_overlap 0 of 4 spawns judged.
+- Provenance PASS: server b1c4faeb. The gameserver image is sha256:a9a07d8f and the gateway image is sha256:cb1b4496, both with revision b1c4faeb. The player was built from cdeb230 with CUVARA_TESTLAB.
+- Host guard: none fired. Host CPU was 55 % mean and 76 % max.
+- The 3 clients were in the world after 7.6 s, and all 3 exited 0.
+
+Teardown after every attempt:
+- testlab ran `stack.sh --scratch --wipe down`, exit 0, after each attempt.
+- After attempt 2: 0 scratch containers and 0 scratch volumes. Both `:scratch` tags were removed with `docker image rm`, which printed no error. The follow-up tag count line had a shell syntax error, and the ssh rule was already revoked, so that count was not run again.
+- Both temp SG rules were revoked by id. 0 `temp-s01` rules remain, and no local players remain.
+- VM `/` available: 5452192 KB before and 5006916 KB after (90 % used both times). The 445 MB difference is the testlab deploy copy and the logs in the scratch clone.
+- The live deploy dir, the shared .env and the tenant projects were not touched.
+
+Main checkout status (`git status --porcelain`) was recorded before and after round 2, and the two are identical.
+
+### Round 2 gate
+Command: `factory-pipeline.py gate <plan>`   Result: NOT_READY (exit 1)
+
+With the worktree still detached at cdeb230:
+```
+  BLOCKER client: feat/client/s25-client-catchup is not checked out in any worktree; the integrated tree cannot be checked
+  BLOCKER client: QA is STALE (ran on f9999908c3, integration HEAD is cdeb230062)
+```
+After `git -C <wt> switch feat/client/s25-client-catchup`:
+```
+  BLOCKER client: no-worktree repo has pipeline worktrees C:/Workspaces/UnityIndie/wt/s25-s01 (Unity project: every worktree needs its own multi-GB Library/ import. Tasks here run one after another in the main checkout, each with review and QA before the next)
+  BLOCKER client: integration tree C:/Workspaces/UnityIndie/wt/s25-s01 has uncommitted changes
+  BLOCKER client: QA is STALE (ran on f9999908c3, integration HEAD is cdeb230062)
+```
+- The worktree blockers come from the temporary S01 worktree and its Unity re-serialization files. The worktree is removed after this commit.
+- Checking out the branch in the main checkout is a human decision, because re-attaching removes the user-modified com.gdk gitlink.
+- The integration QA record is still at f999990. The round 2 evidence at cdeb230 is CI 01-ci plus this S01 run, and no recorded QA verdict exists at cdeb230.
 
 ## Acceptance criteria
 | Task | Criterion | State | Evidence |
