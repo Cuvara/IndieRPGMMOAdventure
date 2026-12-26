@@ -110,6 +110,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline baked TLS pin from `CUVARA_BUILD_TLS_PIN_PEM_B64`** (base64 of the server's public certificate PEM). The
+  baker validates it (strict base64, UTF-8, parseable X.509), bakes the decoded PEM into `gatewayTlsPinPem` and
+  `nakamaTlsPinPem`, and clears `gatewayTlsCertFile` / `nakamaTlsCertFile`, so a pinned player needs no PEM file on
+  the device. An unset or empty variable is "not supplied"; a malformed one fails the build naming the variable, never
+  its content. The baker logs a `TLS pin supplied` boolean, never a value. Runtime precedence per hop: explicit
+  `-cuvara-*-tls-cert` path, then baked inline PEM, then the platform trust store. EditMode tests cover the decode,
+  the profile compose and the pin precedence. See `docs/BACKEND-PROFILE.md`.
+  CI mapping of the cloud-test secrets (`CLOUD_TEST_NAKAMA_SERVER_KEY`, `CLOUD_TEST_TRANSPORT_KEY`,
+  `CLOUD_TEST_TLS_PIN_PEM_B64`) awaits the toolkit release that adds `build-env-secrets`; until then a CI cloud-test
+  build bakes none of the three and a local build with the variables exported does.
+
 - **`BackendProfileBuildHook`** (`Assets/BuildScripts/Editor/`, `IPreprocessBuildWithReport` /
   `IPostprocessBuildWithReport`) bakes the BuildConfig backend profile for builds that do not go through
   `PlayerBuilder.Build`, such as the game-ci lane of the CI toolkit. It bakes when `-backendProfile` or
