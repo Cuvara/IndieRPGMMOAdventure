@@ -1,0 +1,26 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Settings.uss" />
+    <ui:VisualElement class="settings-screen">
+        <ui:VisualElement class="settings-panel">
+            <ui:Label text="Settings" class="settings-title" />
+            <ui:ScrollView class="settings-scroll" horizontal-scroller-visibility="Hidden">
+                <ui:Label text="Master volume" class="settings-label" />
+                <ui:Slider name="master-volume" low-value="0" high-value="1" value="1" class="settings-input" tooltip="Master volume from muted to full volume" />
+                <ui:Label text="Graphics quality" class="settings-label" />
+                <ui:RadioButtonGroup name="graphics-quality" class="settings-input" />
+                <ui:Label text="Language" class="settings-label" />
+                <ui:RadioButtonGroup name="language" class="settings-input" />
+                <ui:Label text="English is the available client language." class="settings-caption" />
+                <ui:Button name="logout" text="Log out" class="settings-button" />
+                <ui:VisualElement name="logout-confirmation" class="settings-confirmation">
+                    <ui:Label text="Log out and return to login?" class="settings-label" />
+                    <ui:Button name="cancel-logout" text="Stay signed in" class="settings-button" />
+                    <ui:Button name="confirm-logout" text="Confirm logout" class="settings-button settings-button--primary" />
+                </ui:VisualElement>
+                <ui:Label name="busy" text="Logging out..." class="settings-caption" />
+                <ui:Label name="error" class="settings-caption" />
+            </ui:ScrollView>
+            <ui:Button name="close" text="Back" class="settings-button settings-button--primary" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

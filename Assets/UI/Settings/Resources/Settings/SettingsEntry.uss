@@ -1,0 +1,20 @@
+/* Lower left: gameplay is upper right, account is lower right, HUD is upper left.
+   256px at the 1920 reference width becomes a 96px target on the 720px phone. */
+.settings-entry { flex-grow: 1; }
+.settings-entry-button {
+    position: absolute;
+    left: 48px;
+    bottom: 48px;
+    min-width: 320px;
+    min-height: 256px;
+    padding-left: 32px;
+    padding-right: 32px;
+    font-size: 64px;
+    border-radius: var(--cuvara-radius-md, 8px);
+    background-color: var(--cuvara-color-primary, rgb(51, 128, 230));
+    color: var(--cuvara-color-on-primary, white);
+}
+.settings-entry-button:hover, .settings-entry-button:focus, .settings-entry-button:active {
+    background-color: var(--cuvara-color-primary, rgb(51, 128, 230));
+    color: var(--cuvara-color-on-primary, white);
+}

@@ -49,9 +49,76 @@ namespace Tests.Editor
             Assert.That(profile.transportKey, Is.EqualTo("injected-transport"));
             CollectionAssert.AreEqual(new[]
             {
-                "CUVARA_GATEWAY_HOST", "CUVARA_NAKAMA_HOST", "CUVARA_BUILD_NAKAMA_KEY", "CUVARA_BUILD_TRANSPORT_KEY",
+                "CUVARA_GATEWAY_HOST", "CUVARA_NAKAMA_HOST", "CUVARA_STATUS_URL", "CUVARA_BUILD_NAKAMA_KEY", "CUVARA_BUILD_TRANSPORT_KEY",
                 "CUVARA_BUILD_TLS_PIN_PEM_B64",
             }, requested);
+        }
+
+        [Test]
+        public void Compose_StatusUrlEnvironment_OverridesEveryJsonOverlayAndTrims()
+        {
+            const string baseJson = "{\"metadata\":{\"backend.statusUrl\":\"https://base.example.test/status\"}}";
+            const string overlayJson = "{\"metadata\":{\"backend.statusUrl\":\"https://overlay.example.test/status\"}}";
+            const string localJson = "{\"metadata\":{\"backend.statusUrl\":\"https://local.example.test/status\"}}";
+
+            var profile = BackendProfileBaker.Compose(baseJson, overlayJson, localJson,
+                name => name == BackendProfileBaker.StatusUrlEnv ? "  https://status.example.test/status  " : null);
+
+            Assert.That(profile.statusUrl, Is.EqualTo("https://status.example.test/status"));
+        }
+
+        [Test]
+        public void Compose_StatusUrlEnvironment_AppliesWhenJsonHasNoStatusUrl()
+        {
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}",
+                "{\"metadata\":{\"backend.profileName\":\"cloud-test\"}}",
+                name => name == BackendProfileBaker.StatusUrlEnv ? "https://status.example.test/status" : null);
+
+            Assert.That(profile.statusUrl, Is.EqualTo("https://status.example.test/status"));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" \t\r\n")]
+        public void Compose_StatusUrlEnvironment_AbsentValueLeavesJsonUnchanged(string value)
+        {
+            // JSON status URLs retain their existing behavior, including HTTP/loopback values.
+            const string overlayJson = "{\"metadata\":{\"backend.statusUrl\":\"http://127.0.0.1:9101/status\"}}";
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", overlayJson,
+                name => name == BackendProfileBaker.StatusUrlEnv ? value : null);
+
+            Assert.That(profile.statusUrl, Is.EqualTo("http://127.0.0.1:9101/status"));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" \t\r\n")]
+        public void Compose_StatusUrlEnvironment_AbsentValueLeavesMissingStatusUrlUnset(string value)
+        {
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}",
+                "{\"metadata\":{\"backend.profileName\":\"cloud-test\"}}",
+                name => name == BackendProfileBaker.StatusUrlEnv ? value : null);
+
+            Assert.That(profile.statusUrl, Is.Null);
+        }
+
+        [TestCase("http://status.example.test/status", "not https", "status.example.test")]
+        [TestCase("/status", "not an absolute", null)]
+        [TestCase("https:///status", "empty host", null)]
+        [TestCase("https://CLOUD_TEST_CONTENT_HOST/status", "placeholder", "CLOUD_TEST_CONTENT_HOST")]
+        [TestCase("https://x.invalid/status", "placeholder", "x.invalid")]
+        [TestCase("https://x.invalid./status", "placeholder", "x.invalid.")]
+        [TestCase("not a url", "not an absolute", null)]
+        public void Compose_StatusUrlEnvironment_RejectsInvalidValueWithoutEchoingInput(string value, string reason, string host)
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", "{\"metadata\":{\"backend.profileName\":\"cloud-test\"}}",
+                name => name == BackendProfileBaker.StatusUrlEnv ? value : null));
+
+            StringAssert.Contains("CUVARA_STATUS_URL", error.Message);
+            StringAssert.Contains(reason, error.Message);
+            StringAssert.DoesNotContain(value, error.Message);
+            if (host != null) StringAssert.DoesNotContain(host, error.Message);
         }
 
         // Throwaway self-signed public test fixture (CN=backend-profile-test), not a backend
@@ -335,7 +402,9 @@ namespace Tests.Editor
         public void Compose_HostEnvironmentVariable_ThatIsItselfAPlaceholder_Throws()
         {
             var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
-                "{\"metadata\":{}}", PlaceholderOverlay, name => name == "CUVARA_GATEWAY_HOST" ? "SOME_TOKEN" : "nk.env.example"));
+                "{\"metadata\":{}}", PlaceholderOverlay, name =>
+                    name == "CUVARA_GATEWAY_HOST" ? "SOME_TOKEN" :
+                    name == "CUVARA_NAKAMA_HOST" ? "nk.env.example" : null));
             StringAssert.Contains("backend.gatewayHost", error.Message);
         }
 

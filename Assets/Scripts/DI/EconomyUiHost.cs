@@ -93,6 +93,7 @@ namespace Scripts.DI
             root.Add(this.screen);
             root.Add(this.hidden);
             root.Add(this.overlay);
+            Scripts.UI.Hud.SafeArea.DocumentSafeArea.Attach(root);
         }
 
         private static VisualElement Layer(string name)
