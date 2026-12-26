@@ -341,11 +341,11 @@ committed manifest once sat at `sgl-v0.4.1` while the machine everyone was testi
   the version they were accepted with (#135)
 
 ### CI/CD (GitHub Actions)
-- Toolkit `unity-build-workflows`: the **workflows** call the exact tag **`@v7.6.0`**
+- Toolkit `unity-build-workflows`: the **workflows** call the exact tag **`@v7.6.1`**
   (never the moving `@v7`), the submodule gitlink sits on the same tag and `toolkit-ref` is
-  `v7.6.0`; the licence callers stay on `@main`. The **UPM half** (`com.company.build-pipeline`)
+  `v7.6.1`; the licence callers stay on `@main`. The **UPM half** (`com.company.build-pipeline`)
   stays at **2.5.0 / #v7.5.0** in **both** `Packages/manifest.json` and
-  `Packages/packages-lock.json` because v7.6.0 did not change the package.
+  `Packages/packages-lock.json` because v7.6.1 did not change the package.
   Move it (manifest AND lock) when the UPM half itself changes
 - **v6 is breaking for releases:** artifacts are named
   `{product}_{version}_{build}_{environment}_{platform}_{type}`, so the four promote
@@ -353,7 +353,7 @@ committed manifest once sat at `sgl-v0.4.1` while the machine everyone was testi
   `release-android-aab` would name an artifact that no longer exists, and nothing in CI
   runs a promotion, so the failure would first appear at release time
 - Entry workflows are numbered thin callers, no build logic, all calling
-  `unity-pipeline.yml@v7.6.0`:
+  `unity-pipeline.yml@v7.6.1`:
   - `01-ci.yml` — push/PR gate. Validate, licence, tests. Builds **no** player
     Runs on PRs and pushes to develop/staging/release-*, and on `workflow_dispatch` (the toolkit accepts
     platform `None` on dispatch since v7.2.0; a dispatched run resolves to the `cloud-test` environment). A ~2 s `CI / Unity Tests / All` on a docs-only PR is the

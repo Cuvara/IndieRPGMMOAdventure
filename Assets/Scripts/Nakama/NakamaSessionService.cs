@@ -66,6 +66,7 @@ namespace Scripts.Nakama
 
         readonly IClient _client;
         readonly IHttpAdapter _adapter;
+        readonly byte[] _pinnedCertificate;
         readonly OperationGeneration _logins = new OperationGeneration();
 
         /// <summary>The underlying Nakama SDK client.</summary>
@@ -112,6 +113,11 @@ namespace Scripts.Nakama
         public NakamaSessionService(NakamaSettings settings, IHttpAdapter adapter)
         {
             _settings = settings;
+            // Snapshot the already resolved pin once so HTTP and every social reconnect
+            // trust the same leaf even if the caller later changes the settings or array.
+            _pinnedCertificate = settings.PinnedCertificate != null && settings.PinnedCertificate.Length > 0
+                ? (byte[])settings.PinnedCertificate.Clone()
+                : null;
             if (adapter != null)
             {
                 _adapter = adapter;
@@ -128,12 +134,22 @@ namespace Scripts.Nakama
             // CertificateHandler is per-REQUEST and the stock adapter never sets one. With no
             // pin the stock adapter stays, and Unity's own validation decides -- the stronger
             // default, and the one that correctly refuses a self-signed Nakama. See ADR-24.
-            adapter = settings.PinnedCertificate != null && settings.PinnedCertificate.Length > 0
-                ? (IHttpAdapter)new Tls.PinnedHttpAdapter(settings.PinnedCertificate)
+            adapter = _pinnedCertificate != null
+                ? (IHttpAdapter)new Tls.PinnedHttpAdapter(_pinnedCertificate)
                 : UnityWebRequestAdapter.Instance;
             _adapter = adapter;
             _client = new Client(settings.Scheme, settings.Host, settings.Port, settings.ServerKey, adapter);
         }
+
+        /// <summary>Creates a social socket using the same resolved certificate pin as HTTP.</summary>
+        /// <remarks>
+        /// The explicit certificate path and baked PEM precedence is resolved before these
+        /// settings reach the service. With no pin, retain the SDK's system trust behaviour.
+        /// In WebGL players the SDK uses browser TLS instead; pinning is unavailable there.
+        /// </remarks>
+        public ISocket NewSocket() => _pinnedCertificate != null
+            ? _client.NewSocket(false, new Tls.PinnedSocketAdapter(_pinnedCertificate))
+            : _client.NewSocket();
 
         /// <summary>
         /// True when the settings pin a device id. A pinned id means this process is one of

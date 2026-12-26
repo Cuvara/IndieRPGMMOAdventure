@@ -1,0 +1,9 @@
+/* Optional mode sheet for ICuvaraThemeService.SetModeSheet. */
+:root, .cuvara-theme-root {
+    --cuvara-color-surface: rgb(247, 248, 250);
+    --cuvara-color-surface-raised: rgb(229, 233, 240);
+    --cuvara-color-on-surface: rgb(24, 31, 44);
+    --cuvara-color-primary: rgb(25, 80, 160);
+    --cuvara-color-on-primary: white;
+    --cuvara-color-scrim: rgba(0, 0, 0, 0.5);
+}

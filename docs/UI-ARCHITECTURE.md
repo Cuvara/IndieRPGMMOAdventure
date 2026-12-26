@@ -88,6 +88,20 @@ a `UnityEngine.Object`, so it cannot be touched from `ISystem`, `IJobEntity`, Bu
 worker thread at all. The adapter therefore runs on the main thread and hands over a plain
 ViewModel — no `VisualElement`, no `VisualTreeAsset`, no `UIDocument` in it.
 
+## Screen layout loading and safe areas
+
+`AddressableAssetLoader` resolves UXML layouts in this order: an Addressables location for the key, then
+`Resources.LoadAsync` using that key. A missing asset in both places throws `KeyNotFoundException`. Catalog visuals
+remain Addressables-only. This lets layouts such as `Social/Matchmaking` and `Social/ReportPlayer` live under
+`Resources` without requiring Addressables entries.
+
+In-game UI Toolkit documents call `DocumentSafeArea.Attach` after their views are added. The helper applies
+`Screen.safeArea` padding and, on Android, stable system-bar and display-cutout insets so controls remain inside the
+safe content box even while system bars are revealed. It refreshes on geometry changes and polls for safe-area or
+orientation changes. Current attachments are the HUD/gameplay document, the account entry document (hosting the
+"Secure account" button), the session-status overlay, and the economy document (with its fallback document covered
+by the same host).
+
 ## Dependency injection
 
 VContainer is the composition root. Constructor injection for plain C# classes:
@@ -378,6 +392,87 @@ rather than reaching under the cover.
 Tests: `Assets/Tests/Editor/Inventory/` (`InventoryViewModelTests` for the server view, the
 commands, the empty state and refusals; `InventoryScreenToggleTests` for push, pop, busy skip,
 logging and the registration), plus `InventoryTests` for the service and the gameplay panel.
+
+## Settings screen
+
+Settings is a modal UI Toolkit screen opened from the lower-left HUD button while signed in.
+Its entry document uses `Resources/GameplayPanelSettings` at sorting order 10, below the
+navigator document at order 20. The entry attaches `DocumentSafeArea`, and its full-screen
+containers ignore picking so only the button receives input. The screen uses the navigator's
+safe-area host. Its button, controls and radio rows have a 256-pixel minimum height in the
+1920x1080 reference layout; at the 720-pixel phone width this scales to 96 physical pixels.
+The screen body scrolls while Back stays outside the scroll content. Device rendering and
+landscape behavior have not yet been verified.
+
+**MVVM and persistence.** `SettingsViewModel` and `SettingsView` live in
+`Assets/Scripts/UI/Settings/`; the UXML and USS live under
+`Assets/UI/Settings/Resources/Settings/`. The screen is registered as
+`RegisterScreen<SettingsViewModel, SettingsView>(SettingsView.AssetKey, ScreenOptions.Modal)`
+with key `Settings/Settings`. The package's `Cuvara.UIToolkit.Flow.SettingsModel` owns loading
+and saving settings through PlayerPrefs; the ViewModel and View do not implement a second
+persistence path. Opening Settings only loads and normalizes display values in memory: it
+does not save preferences or apply runtime changes. With no saved master-volume or quality
+key, the shown value comes from `ISettingsRuntime.CurrentMasterVolume` (`AudioListener.volume`)
+or `CurrentQualityLevel` (`QualitySettings.GetQualityLevel()`), respectively. This keeps a
+fresh Mobile client on its active Mobile level instead of using the package's default index 2.
+Invalid saved values are normalized for display without rewriting them on open. Volume changes
+apply only audio live, without saving during a drag. The final volume is saved when Settings
+closes (including navigator Back) or a quality/language selection commits. A quality selection
+applies only the selected quality level and saves; a language selection only saves. Closing
+without pending edits and unchanged input values do not save or apply anything.
+
+At scene startup, `SettingsEntryPoint.Start` restores saved volume and quality once before
+creating the HUD entry. If neither key exists it applies nothing; if only one exists, the
+other value retains its live runtime value. Startup does not save. The runtime adapter accepts
+only master volume and quality, writing `AudioListener.volume` and calling
+`QualitySettings.SetQualityLevel(level, true)`. It never calls `SettingsModel.Apply`, never
+assigns `Screen.fullScreen`, and never assigns `QualitySettings.vSyncCount`. Quality presets
+still take effect through Unity's normal quality-level API. The package's `Save` writes all
+seven settings keys, but fullscreen and VSync are not controls on this screen or applied by
+this adapter. Batchmode remains headless and skips the HUD entry and startup restore.
+
+- **Master volume** is clamped to 0..1 and applied immediately through
+  `ISettingsRuntime.ApplyMasterVolume`. `SettingsModel` saves the final value on screen close
+  or when a quality/language selection commits.
+- **Graphics quality** shows up to the first four Unity quality levels, preserving Unity's
+  index order because `SettingsModel` supports indices 0..3. The current client ships Mobile
+  and PC levels. Selection is saved through the model and applied through
+  `ISettingsRuntime.ApplyQualityLevel`, without reapplying audio.
+- **Language** currently offers English only and stores language code `en` through the model.
+  The client has no shipped translation table or localized catalog JSON; OS language detection
+  is metadata and does not provide translated client content. Other locale strings in tests
+  are fixtures, not shipped choices.
+- **Logout** asks for confirmation, then `ISettingsSession` calls the existing Nakama
+  `SignOut`, disconnects the network client, and reloads the active scene. The session driver
+  shows Login afterwards. Auto-login under batchmode and harness flags remains expected; use
+  the existing `-cuvara-auto-login 0` or `CUVARA_AUTO_LOGIN=0` override for a phone check that
+  needs to stay on Login. Back first dismisses the confirmation; otherwise it closes Settings,
+  and is consumed while logout is running.
+
+**Resources and theme.** Layout keys `Settings/Settings` and `Settings/SettingsEntry`, and
+theme sheets `Settings/SettingsLight` and `Settings/SettingsDark`, resolve from Resources.
+The layouts use semantic `--cuvara-*` theme tokens. A single `CuvaraThemeService` registers
+the light and dark mode sheets. The running client selects dark only; there is no theme
+picker or saved theme preference. Switching the shared theme service's mode sheet also
+updates a bound Settings screen. Screen theme registrations are released with their ViewBindings on
+unbind; the entry host releases its document and remaining roots on disposal. These assets
+use Resources rather than requiring Addressables entries because this authoring checkout has
+no Unity Editor available to create or validate Addressables configuration; Resources keys
+are directly loadable in this workflow.
+
+Tests: `Assets/Tests/Editor/UI/Settings/` (`SettingsViewModelTests` covers load-only opening,
+the shipped Mobile/PC choices, live defaults, normalization without writes, unchanged inputs,
+independent runtime apply counters, volume dragging without writes, commit on close/selection,
+confirmation, logout and Back; `SettingsScreenToggleTests` covers push, pop and
+busy/reentrant presses; persistence tests reload `SettingsModel` and cover startup restore
+with zero, one or both saved runtime values, plus the private PlayerPrefs key coupling between
+the package's `Save` and the runtime adapter). `SettingsViewTests` checks TwoWay bindings on
+the three inputs only and binding release on unbind. Its shared-theme regression drives the
+production activation hook on the real layout, switches dark to light, checks the attached
+mode sheet, and verifies unbind stops subsequent theme updates. This proves sheet wiring,
+not rendered colors; per-mode screenshots still require a live panel. Unity tests run in PR
+CI and were not run in this fix session. Device rendering, touch interaction and the complete
+logout-to-Login flow remain unverified on a phone.
 
 ## Party screen
 

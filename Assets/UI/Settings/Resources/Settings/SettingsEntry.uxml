@@ -1,0 +1,6 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="SettingsEntry.uss" />
+    <ui:VisualElement name="settings-entry" class="settings-entry">
+        <ui:Button name="open-settings" text="Settings" tooltip="Open settings" class="settings-entry-button" />
+    </ui:VisualElement>
+</ui:UXML>

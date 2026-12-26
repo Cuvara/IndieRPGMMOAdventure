@@ -10,7 +10,7 @@ using Scripts.Session;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>Build-only backend defaults; generated resources are removed after the build.</summary>
+/// <summary>Build-only backend defaults with host and HTTPS status URL overrides; generated resources are removed after the build.</summary>
 public static class BackendProfileBaker
 {
     private const string GeneratedRoot = "Assets/BuildScripts/BakedProfile";
@@ -21,6 +21,9 @@ public static class BackendProfileBaker
 
     /// <summary>Build-time override of <c>backend.nakamaHost</c>; wins over every JSON source.</summary>
     public const string NakamaHostEnv = "CUVARA_NAKAMA_HOST";
+
+    /// <summary>Build-time HTTPS override of <c>backend.statusUrl</c>; wins over every JSON source.</summary>
+    public const string StatusUrlEnv = "CUVARA_STATUS_URL";
 
     /// <summary>Optional build-time Nakama server key; secrets are never read from JSON.</summary>
     public const string NakamaKeyEnv = "CUVARA_BUILD_NAKAMA_KEY";
@@ -39,7 +42,9 @@ public static class BackendProfileBaker
     /// Combines metadata without accessing files or the process environment. Precedence, lowest
     /// to highest: base.json, the environment overlay, the optional machine-local overlay
     /// (<paramref name="localOverlayJson"/>, may be null or empty), then the
-    /// <c>CUVARA_GATEWAY_HOST</c> / <c>CUVARA_NAKAMA_HOST</c> variables for the two hosts.
+    /// <c>CUVARA_GATEWAY_HOST</c> / <c>CUVARA_NAKAMA_HOST</c> variables for the two hosts
+    /// and <c>CUVARA_STATUS_URL</c> for the status URL. Only the environment status URL is
+    /// validated as absolute HTTPS with a non-placeholder host; JSON status URLs are unchanged.
     /// Server and transport keys come only from <see cref="NakamaKeyEnv"/> and
     /// <see cref="TransportKeyEnv"/>; empty or unset keys are allowed. A supplied
     /// <see cref="TlsPinPemB64Env"/> replaces both certificate file names with the decoded inline pin.
@@ -59,6 +64,7 @@ public static class BackendProfileBaker
         // Applied before validation: a placeholder in the JSON plus a real host from here composes.
         ApplyHostEnv(values, "backend.gatewayHost", env(GatewayHostEnv));
         ApplyHostEnv(values, "backend.nakamaHost", env(NakamaHostEnv));
+        ApplyStatusUrlEnv(values, env(StatusUrlEnv));
 
         var profile = new BackendProfile();
         foreach (var pair in values)
@@ -164,6 +170,29 @@ public static class BackendProfileBaker
     private static void ApplyHostEnv(Dictionary<string, string> values, string key, string value)
     {
         if (!string.IsNullOrWhiteSpace(value)) values[key] = value;
+    }
+
+    private static void ApplyStatusUrlEnv(Dictionary<string, string> values, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        string url = value.Trim();
+        // Uri.TryCreate rejects an empty HTTPS authority before exposing its Host. Diagnose it
+        // explicitly so an unset content-host variable fails without echoing any supplied data.
+        const string httpsPrefix = "https://";
+        if (url.StartsWith(httpsPrefix, StringComparison.OrdinalIgnoreCase) &&
+            (url.Length == httpsPrefix.Length || "/?#".IndexOf(url[httpsPrefix.Length]) >= 0))
+            throw new InvalidOperationException(StatusUrlEnv + " has an empty host.");
+        // The "://" test comes first: Mono on Linux parses a rooted path such as "/status" as an
+        // absolute file:// URI, which must read as "not absolute", not as "not https".
+        if (url.IndexOf("://", StringComparison.Ordinal) < 0 || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            throw new InvalidOperationException(StatusUrlEnv + " is not an absolute URL.");
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(StatusUrlEnv + " is not https.");
+        if (string.IsNullOrEmpty(uri.Host))
+            throw new InvalidOperationException(StatusUrlEnv + " has an empty host.");
+        // Reuse the host placeholder rules; Host reports only the key and a fixed reason.
+        Host(StatusUrlEnv, uri.Host);
+        values["backend.statusUrl"] = url;
     }
 
     private static void Merge(Dictionary<string, string> target, IReadOnlyDictionary<string, string> source)
@@ -316,7 +345,10 @@ public static class BackendProfileBaker
         string localPath = Path.Combine(configRoot, environment + ".local.json");
         bool hasLocal = File.Exists(localPath);
         string localJson = hasLocal ? File.ReadAllText(localPath) : null;
-        BackendProfile profile = Compose(baseJson, overlayJson, localJson, Environment.GetEnvironmentVariable);
+        string statusUrlEnv = Environment.GetEnvironmentVariable(StatusUrlEnv);
+        bool statusUrlSupplied = !string.IsNullOrWhiteSpace(statusUrlEnv);
+        BackendProfile profile = Compose(baseJson, overlayJson, localJson,
+            name => name == StatusUrlEnv ? statusUrlEnv : Environment.GetEnvironmentVariable(name));
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
         Merge(fields, BackendProfile.ReadFlatObject(baseJson, "metadata"));
         Merge(fields, BackendProfile.ReadFlatObject(overlayJson, "metadata"));
@@ -335,6 +367,8 @@ public static class BackendProfileBaker
                   $"; local overlay present: {hasLocal}" +
                   $"; gateway host from env: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(GatewayHostEnv))}" +
                   $"; nakama host from env: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(NakamaHostEnv))}" +
+                  $"; status URL from env: {statusUrlSupplied}" +
+                  $"; status URL check: {(statusUrlSupplied ? "passed" : "not run")}" +
                   $"; server key supplied: {!string.IsNullOrEmpty(profile.nakamaServerKey)}" +
                   $"; transport key supplied: {!string.IsNullOrEmpty(profile.transportKey)}" +
                   $"; TLS pin supplied: {!string.IsNullOrEmpty(profile.gatewayTlsPinPem)}");

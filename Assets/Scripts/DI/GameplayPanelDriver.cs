@@ -255,6 +255,7 @@ namespace Scripts.DI
 
             this.view = new GameplayPanelView(layout);
             document.rootVisualElement.Add(this.view.Root);
+            Scripts.UI.Hud.SafeArea.DocumentSafeArea.Attach(document.rootVisualElement);
             this.view.Show();
             return true;
         }

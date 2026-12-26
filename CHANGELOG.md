@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A Settings screen** opens from the safe-area HUD entry and provides master volume, graphics quality,
+  English language and confirmed logout controls, with settings persisted through `SettingsModel` on commit.
+  Volume applies live without saving or reapplying quality during a drag; it saves when Settings closes
+  or a quality/language selection commits. Quality changes apply only the selected quality level.
+  Opening only displays values, using live volume and quality when no preference is saved; saved choices
+  restore once at scene startup. The runtime adapter applies master volume and quality without assigning
+  fullscreen or VSync. The client uses dark mode; light-sheet switching and release are covered by an
+  EditMode regression, with rendered theme validation pending.
+
+### Fixed
+
+- **Cloud-test players now bake their content origin from `CLOUD_TEST_CONTENT_HOST`.** The baker
+  validates the `CUVARA_STATUS_URL` build override as an absolute HTTPS URL and never logs its value,
+  preventing status and content requests from falling back to device loopback.
+
+- **The Nakama social WebSocket pin now runs on the real handshake.** Unity's `ClientWebSocket` (Mono and IL2CPP class
+  libraries, 6000.6.7f1) ignores `ClientWebSocketOptions.RemoteCertificateValidationCallback`, so the pin never ran and a
+  pinned self-signed Nakama was always refused (`UNITYTLS_X509VERIFY_FLAG_NOT_TRUSTED`). `PinnedSocketAdapter` now opens
+  TCP itself (one socket per resolved address, so IPv4 and IPv6 work), runs TLS 1.2 through an `SslStream` with the
+  leaf-pin callback, performs the RFC 6455 upgrade itself, then wraps the stream with `WebSocket.CreateFromStream`.
+  The pin is still an exact leaf DER match. The pinned socket is `wss` only, and error messages never contain the URI
+  (its query carries the session token). EditMode loopback tests prove the pinned self-signed leaf is accepted and an
+  impostor refused on the real handshake, and cover bad upgrade responses, the connect deadline, close during a stalled
+  handshake and reconnects. With no pin, the SDK system-trust path is unchanged; WebGL uses browser TLS and cannot pin
+  this socket. Android device behaviour is confirmed only by the device rerun.
+- **Matchmaking and report-player layouts now load from Resources** when Addressables has no location for their key.
+  The screen-key EditMode test checks that each registered screen key resolves to an existing layout.
+- **In-game UI documents now honour the safe area**, including Android stable system-bar insets, keeping HUD and
+  overlay controls clear of status and navigation bars.
+
 ### Removed
 
 - **Submodules `Packages/com.gdk.core` (GameFoundation) and `Packages/com.gdk.3rd` (ThirdPartyServices)**, with their
@@ -25,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   updater.
 
 ### Changed
+
+- **Toolkit moved v7.6.0 -> v7.6.1** (workflow refs, `toolkit-ref`, and submodule gitlink `6e13523` -> `9a02a95`). The Unity Tests job now parses EditMode and PlayMode counts from the test-run XML correctly, reports EditMode counts in the job summary, and fails CI on EditMode failures. The UPM package remains 2.5.0 / `#v7.5.0`; v7.6.1 does not change it.
 
 - **`com.company.build-pipeline` pin moved from `#v5.2.0` (package 2.2.5) to `#v7.5.0` (package 2.5.0)** in both
   `Packages/manifest.json` and `Packages/packages-lock.json`, matching the `unity-build-workflows` submodule and the

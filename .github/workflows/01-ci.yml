@@ -21,7 +21,7 @@
 # in: everything resolves per branch from the repository variables.
 #
 # Exact toolkit tag: this caller and the unity-build-workflows submodule gitlink
-# are pinned to the exact tag v7.6.0. The moving major tag @v7 is never relied
+# are pinned to the exact tag v7.6.1. The moving major tag @v7 is never relied
 # on, so an upstream release cannot change client CI without a client PR. Move
 # the tag here, in 'toolkit-ref' below, and in the gitlink together.
 #
@@ -74,11 +74,11 @@ concurrency:
 jobs:
   ci:
     name: CI
-    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7.6.0
+    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7.6.1
     secrets: inherit
     with:
       project-path: '.'
-      toolkit-ref: 'v7.6.0'
+      toolkit-ref: 'v7.6.1'
       platform: 'None'
       environment: ${{ github.event_name == 'workflow_dispatch' && 'cloud-test' || 'production' }}
       run-tests: true
