@@ -6,7 +6,7 @@ How continuous integration runs in this repository, which workflow owns the real
 
 | Workflow | Check names it reports | Purpose |
 |---|---|---|
-| `.github/workflows/01-ci.yml` (`CI / Validate & Test`) | `CI / Resolve Build Config`, `CI / Validate Unity Project`, `CI / Validate Unity License`, `CI / Unity Tests / All`, `CI / Quality Gate`, `CI / Final Report` | **The real merge gate.** Calls `unity-pipeline.yml@v7.5.0` of `unity-build-workflows` (an exact tag, see "Toolkit pin"). Runs the EditMode and PlayMode suites. Builds no player. |
+| `.github/workflows/01-ci.yml` (`CI / Validate & Test`) | `CI / Resolve Build Config`, `CI / Validate Unity Project`, `CI / Validate Unity License`, `CI / Unity Tests / All`, `CI / Quality Gate`, `CI / Final Report` | **The real merge gate.** Calls `unity-pipeline.yml@v7.6.0` of `unity-build-workflows` (an exact tag, see "Toolkit pin"). Runs the EditMode and PlayMode suites. Builds no player. |
 | `.github/workflows/01-ci-docs.yml` (`CI / Validate & Test (docs)`) | the same six names | **A shim, not a test run.** Posts each required context as an `echo` no-op so that a docs-only PR is not blocked. |
 | `10-build-development.yml`, `11-build-release.yml` | n/a | Dispatch-only player builds. Not part of the merge gate. |
 
@@ -47,7 +47,7 @@ A topic branch proves its tests through its pull request to `develop`: the `pull
 gh workflow run 01-ci.yml --ref <branch>
 ```
 
-This works since toolkit v7.2.0, whose `resolve_build_flow.sh` accepts platform `None` on `workflow_dispatch`. Before that, the first attempt (run `51687404168`, `--ref feat/client/s14-client-mvp`) failed in `CI / Select Environment` with `Unknown platform 'None'`, and the trigger was reverted until the toolkit was fixed.
+Toolkit v7.6.0's `resolve_build_flow.sh` accepts platform `None` on `workflow_dispatch`. Before that support was added, the first attempt (run `51687404168`, `--ref feat/client/s14-client-mvp`) failed in `CI / Select Environment` with `Unknown platform 'None'`, and the trigger was reverted until the toolkit was fixed.
 
 A dispatched run passes `environment: cloud-test` (push and `pull_request` runs pass `production`, the toolkit default, and the toolkit ignores the input there because it derives the environment from the branch). Reason: with no `environment`, the toolkit defaults to `production`, and the `production` GitHub Environment accepts deployments only from `main` and `release-*` (`development` only from `develop`, `staging` only from `staging`), so a dispatch from a topic branch is rejected in Resolve Build Config. `cloud-test` is the only Environment with no branch policy and no protection rules. All secrets (`UNITY_LICENSE`, `DISCORD_WEBHOOK_URL`) are repository-level and every Environment holds none, so nothing is lost. With platform `None` no player is built, so `BuildConfig/cloud-test.json` (placeholder host) is never read for a build and the placeholder-host check of `BackendProfileBaker` does not run.
 
@@ -55,9 +55,9 @@ A dispatched run passes `environment: cloud-test` (push and `pull_request` runs 
 
 ## Toolkit pin
 
-Every caller of `unity-build-workflows` is pinned to the exact tag `v7.5.0`, in the `uses:` line and in `toolkit-ref:`. The `unity-build-workflows` submodule gitlink points to the same commit (`67d3a598d708cdaa6bd727d293383db339094dae`). The moving major tag `@v7` is not relied on, so an upstream release cannot change client CI without a client PR. The two licence callers (`generate-license.yml`, `license-check.yml`) stay on `@main`.
+Every caller of `unity-build-workflows` is pinned to the exact tag `v7.6.0`, in the `uses:` line and in `toolkit-ref:`. The `unity-build-workflows` submodule gitlink points to the same peeled commit (`6e135233e0c0b52ea30ee6d9d1af761ace95fd6a`). The moving major tag `@v7` is not relied on, so an upstream release cannot change client CI without a client PR. The two licence callers (`generate-license.yml`, `license-check.yml`) stay on `@main`.
 
-The UPM half `com.company.build-pipeline` stays at `v5.2.0` in `Packages/manifest.json` and `Packages/packages-lock.json`: the workflow installs its own copy of the package as an embedded copy for each build.
+The UPM half `com.company.build-pipeline` stays at package 2.5.0 (`#v7.5.0`) in `Packages/manifest.json` and `Packages/packages-lock.json`: v7.6.0 did not change the package. The workflow installs its own copy of the package as an embedded copy for each build.
 
 Move the tag in all places together: every `uses:` line, every `toolkit-ref:`, and the gitlink.
 

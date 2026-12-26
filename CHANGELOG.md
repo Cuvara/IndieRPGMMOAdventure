@@ -117,9 +117,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its content. The baker logs a `TLS pin supplied` boolean, never a value. Runtime precedence per hop: explicit
   `-cuvara-*-tls-cert` path, then baked inline PEM, then the platform trust store. EditMode tests cover the decode,
   the profile compose and the pin precedence. See `docs/BACKEND-PROFILE.md`.
-  CI mapping of the cloud-test secrets (`CLOUD_TEST_NAKAMA_SERVER_KEY`, `CLOUD_TEST_TRANSPORT_KEY`,
-  `CLOUD_TEST_TLS_PIN_PEM_B64`) awaits the toolkit release that adds `build-env-secrets`; until then a CI cloud-test
-  build bakes none of the three and a local build with the variables exported does.
+  Toolkit moved v7.5.0 -> v7.6.0 (workflow callers, `toolkit-ref`, and submodule pointer); the cloud-test
+  secrets (`CLOUD_TEST_NAKAMA_SERVER_KEY`, `CLOUD_TEST_TRANSPORT_KEY`, `CLOUD_TEST_TLS_PIN_PEM_B64`)
+  are mapped by name via `build-env-secrets` for cloud-test only, with `secrets: inherit`. Package
+  `com.company.build-pipeline` stays at 2.5.0 / `#v7.5.0` because v7.6.0 did not change it.
 
 - **`BackendProfileBuildHook`** (`Assets/BuildScripts/Editor/`, `IPreprocessBuildWithReport` /
   `IPostprocessBuildWithReport`) bakes the BuildConfig backend profile for builds that do not go through

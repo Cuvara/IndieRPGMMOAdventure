@@ -143,7 +143,7 @@ They must be repository variables, not variables of a GitHub Environment: the jo
 declare `environment:`, so it cannot read Environment variables.
 
 With `environment: cloud-test`, `10-build-development.yml` passes the toolkit input `build-env`
-(`unity-pipeline.yml@v7.5.0`) with three lines: `BUILD_BACKEND_PROFILE=cloud-test` (read by
+(`unity-pipeline.yml@v7.6.0`) with three lines: `BUILD_BACKEND_PROFILE=cloud-test` (read by
 `PlayerBuilder` when no `-backendProfile` flag is given), `CUVARA_GATEWAY_HOST` and
 `CUVARA_NAKAMA_HOST` (they override the host in `BuildConfig/cloud-test.json` in
 `BackendProfileBaker`). The toolkit exports them to the Unity build step. On `development` and
@@ -176,15 +176,29 @@ Unity.exe -quit -batchmode -nographics \
   -backendProfile cloud-test
 ```
 
-**KNOWN GAP: CI does not map the secrets yet.** The repository secrets
-`CLOUD_TEST_NAKAMA_SERVER_KEY`, `CLOUD_TEST_TRANSPORT_KEY` and `CLOUD_TEST_TLS_PIN_PEM_B64` exist,
-but `.github/workflows/10-build-development.yml` does not map them to the three `CUVARA_BUILD_*`
-variables. GitHub Actions does not expose the `secrets` context in `jobs.<id>.with`, and the
-`build-env` input of `unity-build-workflows` v7.5.0 is a plain input documented as not for secrets.
-It has no other path from a caller secret into the Unity build step. Until the toolkit release that
-adds `build-env-secrets`, a CI `cloud-test` build bakes none of the three: the baker logs all three
-booleans as `False`, and the player has no server key and no pin. A local build with the three
-variables exported bakes all three. A follow-up change to this workflow will add the mapping.
+**CI secrets.** With `environment: cloud-test`, `.github/workflows/10-build-development.yml`
+uses toolkit v7.6.0's `build-env-secrets` input to map repository secrets by name:
+
+| Build environment variable | Repository secret |
+|---|---|
+| `CUVARA_BUILD_NAKAMA_KEY` | `CLOUD_TEST_NAKAMA_SERVER_KEY` |
+| `CUVARA_BUILD_TRANSPORT_KEY` | `CLOUD_TEST_TRANSPORT_KEY` |
+| `CUVARA_BUILD_TLS_PIN_PEM_B64` | `CLOUD_TEST_TLS_PIN_PEM_B64` |
+
+The input contains names only, and the caller keeps `secrets: inherit` so the toolkit can resolve
+them. On `development` and `staging`, the same `# ` prefix comments out every mapping, so those
+environments read no secret. An unset or empty secret exports an empty variable: "not supplied".
+The toolkit masks non-empty values before other output, logs names and supplied/not supplied only,
+and deletes `.toolkit-build-env` in an `always()` step before artifact uploads. The file and secret
+values are not included in toolkit log summaries. See the toolkit's `docs/BUILD_ENV.md`,
+"Secrets in the build env".
+
+In the baker log, look for `server key supplied: True; transport key supplied: True; TLS pin supplied: True`
+when all three are configured. On the cloud test stack, `transport key supplied: False` is expected;
+the server key and TLS pin should still be `True`. The baker logs only these booleans, never values.
+The decoded public certificate is baked into both gateway and Nakama pins, so no PEM file is needed
+on the device. These values end up in the player by design. Set repository variable
+`ARTIFACT_RETENTION_DAYS` to 7 or less for cloud-test builds; this caller does not set retention.
 
 **Rotation.** When the VM certificate rotates (`RUNBOOK-CLOUD-VM.md` section 13, step 6), set a new
 `CUVARA_BUILD_TLS_PIN_PEM_B64` value and rebuild. A player holding the old pin refuses the new
