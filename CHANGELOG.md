@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Android players now target ARMv7 + ARM64.** ARMv7 support lets 32-bit armv7 phones such as the SM-A025F install the player; they could not install the arm64-only build. `ANDROID_ABIS` still overrides this setting in `Assets/BuildScripts/Editor/PlayerBuilder.cs`. `BuildConfig`'s `android.architecture` is inert on the CI lane and cannot express the ARMv7 + ARM64 pair.
+
 - **`update-submodule.yml` is now a read-only `unity-build-workflows` pin guard.** It runs on pull requests and
   pushes that touch `unity-build-workflows`, `.gitmodules` or `.github/workflows/**`, and on
   `workflow_dispatch`. It reads the tag from every `Cuvara/unity-build-workflows` caller `uses: ...@vX.Y.Z`
