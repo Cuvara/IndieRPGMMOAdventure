@@ -21,7 +21,7 @@ namespace Scripts.Nakama.Social
         {
             var client = NakamaSocial.Create(
                 session.Client,
-                session.Client.NewSocket(),
+                session.NewSocket(),
                 sessionProvider,
                 game,
                 userId,
