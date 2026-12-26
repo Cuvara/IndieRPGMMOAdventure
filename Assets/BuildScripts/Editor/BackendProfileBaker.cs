@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using Scripts.Session;
 using UnityEditor;
 using UnityEngine;
@@ -19,6 +22,15 @@ public static class BackendProfileBaker
     /// <summary>Build-time override of <c>backend.nakamaHost</c>; wins over every JSON source.</summary>
     public const string NakamaHostEnv = "CUVARA_NAKAMA_HOST";
 
+    /// <summary>Optional build-time Nakama server key; secrets are never read from JSON.</summary>
+    public const string NakamaKeyEnv = "CUVARA_BUILD_NAKAMA_KEY";
+
+    /// <summary>Optional build-time transport key; secrets are never read from JSON.</summary>
+    public const string TransportKeyEnv = "CUVARA_BUILD_TRANSPORT_KEY";
+
+    /// <summary>Optional base64-encoded UTF-8 certificate PEM shared by both TLS pins.</summary>
+    public const string TlsPinPemB64Env = "CUVARA_BUILD_TLS_PIN_PEM_B64";
+
     /// <summary>Combines metadata without accessing files or the process environment.</summary>
     public static BackendProfile Compose(string baseJson, string overlayJson, Func<string, string> env) =>
         Compose(baseJson, overlayJson, null, env);
@@ -28,6 +40,9 @@ public static class BackendProfileBaker
     /// to highest: base.json, the environment overlay, the optional machine-local overlay
     /// (<paramref name="localOverlayJson"/>, may be null or empty), then the
     /// <c>CUVARA_GATEWAY_HOST</c> / <c>CUVARA_NAKAMA_HOST</c> variables for the two hosts.
+    /// Server and transport keys come only from <see cref="NakamaKeyEnv"/> and
+    /// <see cref="TransportKeyEnv"/>; empty or unset keys are allowed. A supplied
+    /// <see cref="TlsPinPemB64Env"/> replaces both certificate file names with the decoded inline pin.
     /// </summary>
     public static BackendProfile Compose(string baseJson, string overlayJson, string localOverlayJson, Func<string, string> env)
     {
@@ -69,9 +84,81 @@ public static class BackendProfileBaker
             }
         }
 
-        profile.nakamaServerKey = env("CUVARA_BUILD_NAKAMA_KEY");
-        profile.transportKey = env("CUVARA_BUILD_TRANSPORT_KEY");
+        profile.nakamaServerKey = env(NakamaKeyEnv);
+        profile.transportKey = env(TransportKeyEnv);
+        string pem = DecodePinPem(env(TlsPinPemB64Env));
+        if (pem != null)
+        {
+            profile.gatewayTlsPinPem = pem;
+            profile.nakamaTlsPinPem = pem;
+            profile.gatewayTlsCertFile = null;
+            profile.nakamaTlsCertFile = null;
+        }
         return profile;
+    }
+
+    /// <summary>Validates an optional TLS pin and returns only its first normalized certificate block.</summary>
+    internal static string DecodePinPem(string base64)
+    {
+        if (string.IsNullOrWhiteSpace(base64)) return null;
+
+        byte[] decoded;
+        try
+        {
+            decoded = Convert.FromBase64String(base64.Trim());
+        }
+        catch (FormatException)
+        {
+            throw new InvalidOperationException(TlsPinPemB64Env + " is not base64.");
+        }
+
+        string pem;
+        try
+        {
+            pem = new UTF8Encoding(false, true).GetString(decoded).Replace("\r\n", "\n").Replace('\r', '\n');
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new InvalidOperationException(TlsPinPemB64Env + " is not a PEM certificate (invalid UTF-8).");
+        }
+
+        if (pem.IndexOf("PRIVATE KEY", StringComparison.OrdinalIgnoreCase) >= 0)
+            throw new InvalidOperationException(TlsPinPemB64Env + ": a private key must never be baked.");
+
+        const string beginMarker = "-----BEGIN CERTIFICATE-----";
+        const string endMarker = "-----END CERTIFICATE-----";
+        int begin = pem.IndexOf(beginMarker, StringComparison.Ordinal);
+        int bodyStart = begin + beginMarker.Length;
+        int end = begin < 0 ? -1 : pem.IndexOf(endMarker, bodyStart, StringComparison.Ordinal);
+        if (begin < 0 || end < 0)
+            throw new InvalidOperationException(TlsPinPemB64Env + " is not a PEM certificate.");
+
+        byte[] certificateDer;
+        try
+        {
+            certificateDer = Convert.FromBase64String(pem.Substring(bodyStart, end - bodyStart));
+        }
+        catch (FormatException)
+        {
+            throw new InvalidOperationException(TlsPinPemB64Env + " is not a PEM certificate (body is not base64).");
+        }
+
+        if (certificateDer.Length == 0)
+            throw new InvalidOperationException(TlsPinPemB64Env + " certificate does not parse.");
+        try
+        {
+            using (var certificate = new X509Certificate2(certificateDer))
+            {
+                // Force access to the parsed certificate; never include it in an error or log.
+                certificate.GetRawCertData();
+            }
+        }
+        catch (CryptographicException)
+        {
+            throw new InvalidOperationException(TlsPinPemB64Env + " certificate does not parse.");
+        }
+
+        return pem.Substring(begin, end + endMarker.Length - begin) + "\n";
     }
 
     private static void ApplyHostEnv(Dictionary<string, string> values, string key, string value)
@@ -249,7 +336,8 @@ public static class BackendProfileBaker
                   $"; gateway host from env: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(GatewayHostEnv))}" +
                   $"; nakama host from env: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(NakamaHostEnv))}" +
                   $"; server key supplied: {!string.IsNullOrEmpty(profile.nakamaServerKey)}" +
-                  $"; transport key supplied: {!string.IsNullOrEmpty(profile.transportKey)}");
+                  $"; transport key supplied: {!string.IsNullOrEmpty(profile.transportKey)}" +
+                  $"; TLS pin supplied: {!string.IsNullOrEmpty(profile.gatewayTlsPinPem)}");
         IsBaked = true;
     }
 

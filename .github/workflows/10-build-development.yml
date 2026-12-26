@@ -25,12 +25,12 @@
 #
 # environment 'cloud-test' builds against the cloud test backend. It reads
 # BuildConfig/cloud-test.json, which holds only the placeholder CLOUD_TEST_HOST,
-# never an address. The address is meant to come from the GitHub Environment
-# REPOSITORY variables CLOUD_TEST_GATEWAY_HOST and CLOUD_TEST_NAKAMA_HOST,
+# never an address. The address comes from the repository variables
+# CLOUD_TEST_GATEWAY_HOST and CLOUD_TEST_NAKAMA_HOST,
 # exported to the build as CUVARA_GATEWAY_HOST and CUVARA_NAKAMA_HOST. They are
 # repository variables, not GitHub Environment variables, because a job that
 # calls a reusable workflow cannot declare 'environment:'.
-# The toolkit's 'build-env' input (v7.5.0) carries them into the Unity build
+# The toolkit's 'build-env' input (v7.6.0) carries them into the Unity build
 # step together with BUILD_BACKEND_PROFILE=cloud-test. PlayerBuilder bakes the
 # profile on lanes that call PlayerBuilder.Build; on the game-ci lane
 # (UnityBuilderAction.Builder.BuildProject) BackendProfileBuildHook bakes it, with
@@ -39,6 +39,15 @@
 # (the '# ' prefix), so those builds get no variables. If either host variable
 # is unset, BackendProfileBaker refuses the placeholder host and fails the build
 # (docs/BACKEND-PROFILE.md).
+# The separate 'build-env-secrets' input maps repository secret names only:
+# CLOUD_TEST_NAKAMA_SERVER_KEY, CLOUD_TEST_TRANSPORT_KEY and
+# CLOUD_TEST_TLS_PIN_PEM_B64. It uses the same cloud-test-only prefix, so other
+# environments read no secret. Keep 'secrets: inherit' for resolution by name.
+# Values are masked before other output; logs show names and supplied/not supplied.
+# An unset or empty secret exports empty and means not supplied. The env file is
+# deleted in always() before uploads. Values end up in the player by design.
+# Artifact retention is set by repository variable ARTIFACT_RETENTION_DAYS,
+# not by this caller; use 7 days or less for cloud-test builds.
 # Platform 'All' on an environment other than development or staging resolves
 # to the release platform list. Name a platform for a cloud-test build.
 # ────────────────────────────────────────────────────────────────────────────
@@ -142,11 +151,11 @@ concurrency:
 jobs:
   build:
     name: Dev
-    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7.5.0
+    uses: Cuvara/unity-build-workflows/.github/workflows/unity-pipeline.yml@v7.6.0
     secrets: inherit
     with:
       project-path: '.'
-      toolkit-ref: 'v7.5.0'
+      toolkit-ref: 'v7.6.0'
       build-type: development
       platform: ${{ inputs.platform }}
       environment: ${{ inputs.environment }}
@@ -163,3 +172,7 @@ jobs:
         ${{ inputs.environment != 'cloud-test' && '# ' || '' }}BUILD_BACKEND_PROFILE=cloud-test
         ${{ inputs.environment != 'cloud-test' && '# ' || '' }}CUVARA_GATEWAY_HOST=${{ vars.CLOUD_TEST_GATEWAY_HOST }}
         ${{ inputs.environment != 'cloud-test' && '# ' || '' }}CUVARA_NAKAMA_HOST=${{ vars.CLOUD_TEST_NAKAMA_HOST }}
+      build-env-secrets: |
+        ${{ inputs.environment != 'cloud-test' && '# ' || '' }}CUVARA_BUILD_NAKAMA_KEY=CLOUD_TEST_NAKAMA_SERVER_KEY
+        ${{ inputs.environment != 'cloud-test' && '# ' || '' }}CUVARA_BUILD_TRANSPORT_KEY=CLOUD_TEST_TRANSPORT_KEY
+        ${{ inputs.environment != 'cloud-test' && '# ' || '' }}CUVARA_BUILD_TLS_PIN_PEM_B64=CLOUD_TEST_TLS_PIN_PEM_B64

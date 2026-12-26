@@ -19,6 +19,7 @@ namespace Scripts.Session
         public string nakamaServerKey, mapId, statusUrl;
         public bool gatewayTls;
         public string gatewayTlsCertFile, nakamaTlsCertFile;
+        public string gatewayTlsPinPem, nakamaTlsPinPem;
         public bool @sealed;
         public string transportKey;
 
@@ -65,6 +66,8 @@ namespace Scripts.Session
                 case "CUVARA_GATEWAY_TLS": return gatewayTls ? "1" : null;
                 case "CUVARA_GATEWAY_TLS_CERT": return Certificate(gatewayTlsCertFile, certDirectory);
                 case "CUVARA_NAKAMA_TLS_CERT": return Certificate(nakamaTlsCertFile, certDirectory);
+                case "CUVARA_GATEWAY_TLS_PIN_PEM": return Value(gatewayTlsPinPem);
+                case "CUVARA_NAKAMA_TLS_PIN_PEM": return Value(nakamaTlsPinPem);
                 case "CUVARA_SEALED": return @sealed ? "1" : null;
                 case "CUVARA_TRANSPORT_KEY": return Value(transportKey);
                 default: return null;

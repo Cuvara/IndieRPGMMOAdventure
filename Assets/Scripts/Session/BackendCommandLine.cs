@@ -16,6 +16,9 @@ namespace Scripts.Session
     /// is not a dependency the DI layer may take, and this one adds an injectable
     /// <see cref="Resolve(string[], Func{string, string}, string, int, string, string)"/> so the
     /// precedence rules are unit-tested rather than believed.
+    /// <para>
+    /// Inline TLS pins come only from the baked profile, never from flags, environment or backend.env.
+    /// </para>
     /// </remarks>
     public static class BackendCommandLine
     {
@@ -77,8 +80,8 @@ namespace Scripts.Session
             /// </summary>
             /// <remarks>
             /// <para>
-            /// Null pins nothing and leaves Unity's own validation deciding, which is the
-            /// stronger default and which correctly REFUSES a self-signed Nakama. The
+            /// Null uses <see cref="NakamaTlsPinPem"/> if supplied, otherwise leaves Unity's
+            /// own validation deciding, which correctly REFUSES a self-signed Nakama. The
             /// gateway hop's <see cref="GatewayTlsCertPath"/> is the same idea; the two are
             /// separate flags because they are separate certificates on separate hops, and
             /// neither implies the other.
@@ -91,13 +94,19 @@ namespace Scripts.Session
             public string NakamaTlsCertPath;
 
             /// <summary>
+            /// Inline PEM certificate from the baked profile only; used when
+            /// <see cref="NakamaTlsCertPath"/> is empty. Never logged.
+            /// </summary>
+            public string NakamaTlsPinPem;
+
+            /// <summary>
             /// True for the combination that cannot work: a Nakama certificate pinned while
             /// the scheme is still <c>http</c>. Reported rather than corrected — flipping the
             /// scheme would guess which of the two the operator meant, and guessing wrong
             /// means a plaintext hop that reads as pinned.
             /// </summary>
             public bool NakamaPinWithoutHttps =>
-                !string.IsNullOrEmpty(NakamaTlsCertPath) &&
+                (!string.IsNullOrEmpty(NakamaTlsCertPath) || !string.IsNullOrEmpty(NakamaTlsPinPem)) &&
                 !string.Equals(NakamaScheme, "https", StringComparison.OrdinalIgnoreCase);
 
             /// <summary><c>-cuvara-gateway-tls</c> / <c>CUVARA_GATEWAY_TLS</c>. The gateway
@@ -105,9 +114,15 @@ namespace Scripts.Session
             public bool GatewayTls;
 
             /// <summary><c>-cuvara-gateway-tls-cert</c> / <c>CUVARA_GATEWAY_TLS_CERT</c>: path to a
-            /// PEM certificate to pin, for a gateway holding a self-signed one. Null pins nothing
-            /// and leaves the platform trust store deciding, which is the stronger default.</summary>
+            /// PEM certificate to pin, for a gateway holding a self-signed one. Null uses
+            /// <see cref="GatewayTlsPinPem"/> if supplied, otherwise the platform trust store.</summary>
             public string GatewayTlsCertPath;
+
+            /// <summary>
+            /// Inline PEM certificate from the baked profile only; used when
+            /// <see cref="GatewayTlsCertPath"/> is empty. Never logged.
+            /// </summary>
+            public string GatewayTlsPinPem;
 
             /// <summary>
             /// <c>-cuvara-sealed</c> / <c>CUVARA_SEALED</c>. Ask the game server for a sealed
@@ -231,7 +246,7 @@ namespace Scripts.Session
             return Resolve(SafeArgs(), Layer(SafeEnv,
                 name => file.TryGetValue(name, out var value) ? value : null,
                 profile, Application.persistentDataPath), defaultGatewayHost, defaultGatewayPort,
-                defaultMapId, defaultStatusUrl, profile?.profileName);
+                defaultMapId, defaultStatusUrl, profile?.profileName, profile);
         }
 
         /// <summary>Resolves from explicit arguments and an environment lookup — the testable core.</summary>
@@ -250,6 +265,14 @@ namespace Scripts.Session
         public static Settings Resolve(string[] args, Func<string, string> env, string defaultGatewayHost,
             int defaultGatewayPort, string defaultMapId, string defaultStatusUrl, string profileName)
         {
+            return Resolve(args, env, defaultGatewayHost, defaultGatewayPort, defaultMapId, defaultStatusUrl, profileName, null);
+        }
+
+        /// <summary>Explicit-input resolution with the baked profile and its diagnostic name.</summary>
+        /// <remarks>Inline TLS pins are read directly from the profile, bypassing override lookups.</remarks>
+        public static Settings Resolve(string[] args, Func<string, string> env, string defaultGatewayHost,
+            int defaultGatewayPort, string defaultMapId, string defaultStatusUrl, string profileName, BackendProfile profile)
+        {
             args ??= Array.Empty<string>();
             env ??= _ => null;
 
@@ -263,8 +286,10 @@ namespace Scripts.Session
                 NakamaPort = Int(args, env, "-cuvara-nakama-port", "CUVARA_NAKAMA_PORT", 7350),
                 NakamaServerKey = Str(args, env, "-cuvara-nakama-key", "CUVARA_NAKAMA_SERVER_KEY", "defaultkey"),
                 NakamaTlsCertPath = Str(args, env, "-cuvara-nakama-tls-cert", "CUVARA_NAKAMA_TLS_CERT", null),
+                NakamaTlsPinPem = profile?.Lookup("CUVARA_NAKAMA_TLS_PIN_PEM", null),
                 GatewayTls = Bool(args, env, "-cuvara-gateway-tls", "CUVARA_GATEWAY_TLS", false),
                 GatewayTlsCertPath = Str(args, env, "-cuvara-gateway-tls-cert", "CUVARA_GATEWAY_TLS_CERT", null),
+                GatewayTlsPinPem = profile?.Lookup("CUVARA_GATEWAY_TLS_PIN_PEM", null),
                 Sealed = Bool(args, env, "-cuvara-sealed", "CUVARA_SEALED", false),
                 Encoding = EncodingOf(args, env, "-cuvara-encoding", "CUVARA_ENCODING", EncodingProtobuf),
                 NakamaExplicit =
@@ -542,6 +567,8 @@ namespace Scripts.Session
             if (profile.gatewayTls) fields.Add("gatewayTls");
             if (!string.IsNullOrEmpty(profile.gatewayTlsCertFile)) fields.Add("gatewayTlsCertFile");
             if (!string.IsNullOrEmpty(profile.nakamaTlsCertFile)) fields.Add("nakamaTlsCertFile");
+            if (!string.IsNullOrEmpty(profile.gatewayTlsPinPem)) fields.Add("gatewayTlsPinPem");
+            if (!string.IsNullOrEmpty(profile.nakamaTlsPinPem)) fields.Add("nakamaTlsPinPem");
             if (profile.@sealed) fields.Add("sealed");
             if (!string.IsNullOrEmpty(profile.transportKey)) fields.Add("transportKey");
             Debug.Log($"[Backend] baked profile '{profile.profileName}' from {source}; fields set: {string.Join(", ", fields)}");

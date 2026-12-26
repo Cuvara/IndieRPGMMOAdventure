@@ -36,10 +36,14 @@ namespace Scripts.DI
         /// <summary>Logs one line per hop, escalating to an error for plaintext to a remote host.</summary>
         public static void Warn(BackendCommandLine.Settings backend)
         {
+            var nakamaPin = PinSource(backend.NakamaTlsCertPath, backend.NakamaTlsPinPem);
+            var gatewayPin = PinSource(backend.GatewayTlsCertPath, backend.GatewayTlsPinPem);
             if (backend.NakamaPinWithoutHttps)
             {
+                var certificate = nakamaPin == CertificatePinSource.File
+                    ? backend.NakamaTlsCertPath : "the baked certificate";
                 Debug.LogError(
-                    $"[transport-security] Nakama: a certificate was pinned ({backend.NakamaTlsCertPath}) but " +
+                    $"[transport-security] Nakama: a certificate was pinned ({certificate}) but " +
                     "-cuvara-nakama-scheme is http, so this hop is PLAINTEXT and the pin does nothing. " +
                     "Add -cuvara-nakama-scheme https, or drop the certificate.");
             }
@@ -48,9 +52,10 @@ namespace Scripts.DI
                 "Nakama (auth, meta)",
                 backend.NakamaHost,
                 secure: IsHttps(backend.NakamaScheme),
-                secureDetail: string.IsNullOrEmpty(backend.NakamaTlsCertPath)
+                secureDetail: nakamaPin == CertificatePinSource.None
                     ? "https, platform trust store — a self-signed Nakama will be REFUSED"
-                    : "https, pinned to " + backend.NakamaTlsCertPath,
+                    : "https, pinned to " + (nakamaPin == CertificatePinSource.File
+                        ? backend.NakamaTlsCertPath : "the baked certificate"),
                 plainDetail: "http — the session token crosses this hop in the clear",
                 howToFix: "-cuvara-nakama-scheme https");
 
@@ -58,9 +63,10 @@ namespace Scripts.DI
                 "gateway",
                 backend.GatewayHost,
                 secure: backend.GatewayTls,
-                secureDetail: backend.GatewayTlsCertPath == null
+                secureDetail: gatewayPin == CertificatePinSource.None
                     ? "TLS, platform trust store"
-                    : "TLS, pinned to " + backend.GatewayTlsCertPath,
+                    : "TLS, pinned to " + (gatewayPin == CertificatePinSource.File
+                        ? backend.GatewayTlsCertPath : "the baked certificate"),
                 plainDetail: "plaintext — the join token crosses this hop in the clear",
                 howToFix: "-cuvara-gateway-tls 1");
 
@@ -219,12 +225,23 @@ namespace Scripts.DI
             return true;
         }
 
+        /// <summary>Identifies a pin without reading a file or exposing its PEM in diagnostics.</summary>
+        internal enum CertificatePinSource { None, File, Baked }
+
+        /// <summary>An explicit path takes precedence over a baked PEM; empty inputs pin nothing.</summary>
+        internal static CertificatePinSource PinSource(string path, string inlinePem)
+        {
+            if (!string.IsNullOrEmpty(path)) return CertificatePinSource.File;
+            return string.IsNullOrEmpty(inlinePem) ? CertificatePinSource.None : CertificatePinSource.Baked;
+        }
+
         /// <summary>
-        /// Loads the pinned certificate, or returns null to leave the platform trust store
-        /// deciding.
+        /// Loads the pinned certificate from an explicit path or baked PEM, or returns null
+        /// to leave the platform trust store deciding.
         /// </summary>
         /// <remarks>
-        /// A path that was given but cannot be read is an <b>error</b> and returns null,
+        /// An explicit path wins over a baked PEM. A path that cannot be read or a baked PEM
+        /// that cannot be decoded is an <b>error</b> and returns null,
         /// which means platform validation. That is the safe direction — it fails closed
         /// against a self-signed gateway rather than open — but it is not what the operator
         /// asked for, so it must not pass quietly.
@@ -232,18 +249,23 @@ namespace Scripts.DI
         public static byte[] LoadPinOrNull(BackendCommandLine.Settings backend)
         {
             var path = backend.GatewayTlsCertPath;
-            if (string.IsNullOrEmpty(path))
+            var source = PinSource(path, backend.GatewayTlsPinPem);
+            if (source == CertificatePinSource.None)
             {
                 return null;
             }
 
             if (!backend.GatewayTls)
             {
+                var certificate = source == CertificatePinSource.File ? path : "the baked certificate";
                 Debug.LogWarning(
-                    $"[transport-security] a gateway certificate was pinned ({path}) but -cuvara-gateway-tls " +
+                    $"[transport-security] a gateway certificate was pinned ({certificate}) but -cuvara-gateway-tls " +
                     "is off, so the connection is PLAINTEXT and the pin is ignored.");
                 return null;
             }
+
+            if (source == CertificatePinSource.Baked)
+                return LoadBakedPinOrNull("gateway", backend.GatewayTlsPinPem);
 
             try
             {
@@ -261,8 +283,8 @@ namespace Scripts.DI
 
 
         /// <summary>
-        /// Loads the certificate to pin on the <b>Nakama</b> hop, or returns null to leave
-        /// Unity's own validation deciding.
+        /// Loads the certificate from an explicit path or baked PEM to pin on the <b>Nakama</b>
+        /// hop, or returns null to leave Unity's own validation deciding.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -271,7 +293,8 @@ namespace Scripts.DI
         /// pinned says nothing about the other.
         /// </para>
         /// <para>
-        /// A path that cannot be read is an <b>error</b> and returns null, which means platform
+        /// An explicit path wins over a baked PEM. A path that cannot be read or a baked PEM
+        /// that cannot be decoded is an <b>error</b> and returns null, which means platform
         /// validation. That fails closed against a self-signed Nakama rather than open — but it
         /// is not what the operator asked for, so it must not pass quietly. The refusal that
         /// follows will be Unity's <c>Curl error 60</c>, which names the certificate and not the
@@ -281,7 +304,8 @@ namespace Scripts.DI
         public static byte[] LoadNakamaPinOrNull(BackendCommandLine.Settings backend)
         {
             var path = backend.NakamaTlsCertPath;
-            if (string.IsNullOrEmpty(path))
+            var source = PinSource(path, backend.NakamaTlsPinPem);
+            if (source == CertificatePinSource.None)
             {
                 return null;
             }
@@ -291,6 +315,9 @@ namespace Scripts.DI
                 // Already reported as an error by Warn; no second shout, just no pin.
                 return null;
             }
+
+            if (source == CertificatePinSource.Baked)
+                return LoadBakedPinOrNull("Nakama", backend.NakamaTlsPinPem);
 
             try
             {
@@ -302,6 +329,23 @@ namespace Scripts.DI
                     $"[transport-security] could not load the pinned Nakama certificate from '{path}': " +
                     $"{ex.GetType().Name}: {ex.Message}. Falling back to the platform trust store, which " +
                     "will REFUSE a self-signed Nakama — the Curl error 60 you see next is this, not Nakama.");
+                return null;
+            }
+        }
+
+        private static byte[] LoadBakedPinOrNull(string hop, string pem)
+        {
+            try
+            {
+                return TlsOptions.FromPem(pem);
+            }
+            catch (Exception ex)
+            {
+                // Exception messages from a PEM parser may echo input. Log only the type.
+                Debug.LogError(
+                    $"[transport-security] could not load the baked certificate for {hop}: " +
+                    $"{ex.GetType().Name}. Falling back to the platform trust store, which " +
+                    $"will REFUSE a self-signed {hop}.");
                 return null;
             }
         }
