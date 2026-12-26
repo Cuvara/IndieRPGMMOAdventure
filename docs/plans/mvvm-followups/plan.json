@@ -167,12 +167,14 @@
         "plugin-csc-harness"
       ],
       "resources": [],
-      "objective": "Owner-approved integration repair (2026-12-26): drop or repoint registry entries for removed com.gdk.core and com.gdk.3rd packages (GameFoundation removed in client PR #200), and repoint removed UIToolkit Documentation~/HYBRID-DATA-BINDING.md to Documentation~/MVVM.md. Repair the prose/code-span citation in docs/pipeline-cli.md that makes the installed Orca command checker report MISSING orca is. Never waive, weaken or skip a check to pass. Edit registry fragments then regenerate registry.json with scripts/build-registry.py. Keep checks and domain contracts intact; document the repair in changelog.d/. Use topic checkout scripts. No client main checkout writes, no Unity batchmode, no tag or release. Report portable paths only.",
+      "objective": "Owner-approved integration repair (2026-12-26): drop or repoint registry entries for removed com.gdk.core and com.gdk.3rd packages (GameFoundation removed in client PR #200), and repoint removed UIToolkit Documentation~/HYBRID-DATA-BINDING.md to Documentation~/MVVM.md. Repair the prose/code-span citation in docs/pipeline-cli.md that makes the installed Orca command checker report MISSING orca is. Never waive, weaken or skip a check to pass. Edit registry fragments then regenerate registry.json with scripts/build-registry.py. Keep checks and domain contracts intact; document the repair in changelog.d/. Use topic checkout scripts. No client main checkout writes, no Unity batchmode, no tag or release. Report portable paths only. Integration review follow-up: update the existing tests/run-all.sh resolver fixture that still expects removed client.gdk-submodules so it verifies current repository fallback and the absence of the removed module without deleting or weakening the check. Update skills/client-integration/SKILL.md and the already-owned registry/core.json prose to remove/repoint obsolete module and submodule references consistently. This is the same removed-GameFoundation behavior, not unrelated policy work.",
       "paths": [
         "registry.json",
         "registry/",
         "docs/pipeline-cli.md",
-        "changelog.d/mvvm-followups-registry-stale.md"
+        "changelog.d/mvvm-followups-registry-stale.md",
+        "tests/run-all.sh",
+        "skills/client-integration/SKILL.md"
       ],
       "checks": [
         "tests/run-all.sh --affected --base <task base SHA> --within tests/check-registry.test.sh,tests/registry-fragments.test.sh,tests/registry-nulls.test.sh,tests/orca-commands.test.sh -j 1: executed checks > 0, zero failures; report exact counts",
