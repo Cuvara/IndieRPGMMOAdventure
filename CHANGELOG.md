@@ -31,10 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   caller workflows. Package 2.5.0 ships `BuildEnvironmentLoader` (`[InitializeOnLoad]`, batch mode only), which reads
   the toolkit's build-env file so the game-ci docker lane exposes variables such as `BUILD_BACKEND_PROFILE` to the
   Unity build. Package 2.2.5 had no loader, so those variables never reached the build.
-  **The pin move is necessary but not sufficient to bake CI cloud-test players.** On the game-ci lane `build-method`
-  is empty and game-ci runs `UnityBuilderAction.Builder.BuildProject` (run 51931359645), so the project's
-  `PlayerBuilder.Build` and `BackendProfileBaker.Bake` do not run there. Baking on that lane needs a follow-up (a
-  `build-method` or a build hook). Side effect: with the variable now visible, `SglIdentityBuildCheck` compares the
+  The pin alone does not bake: on the game-ci lane `build-method` is empty and game-ci runs
+  `UnityBuilderAction.Builder.BuildProject` (run 51931359645), so the project's `PlayerBuilder.Build` and
+  `BackendProfileBaker.Bake` do not run there. `BackendProfileBuildHook` (see Added) bakes on that lane, using the
+  variables the loader delivers. Side effect: with the variable now visible, `SglIdentityBuildCheck` compares the
   SGL id on cloud-test game-ci builds instead of logging that it skipped, so a mismatch now fails the build.
   Package 2.5.0 also ships namespaced `Company.BuildPipeline.Editor.PlayerBuilder` / `AddressableBuilder`; the
   project's own global `PlayerBuilder` / `AddressableBuilder` stay the build entry points (no name clash, nothing
@@ -109,6 +109,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the environment overrides and precedence, the CI variables and the limitation.
 
 ### Added
+
+- **`BackendProfileBuildHook`** (`Assets/BuildScripts/Editor/`, `IPreprocessBuildWithReport` /
+  `IPostprocessBuildWithReport`) bakes the BuildConfig backend profile for builds that do not go through
+  `PlayerBuilder.Build`, such as the game-ci lane of the CI toolkit. It bakes when `-backendProfile` or
+  `BUILD_BACKEND_PROFILE` is set and `PlayerBuilder` has not already baked for this build (no double bake);
+  it does nothing when neither is set. The hook removes the temporary resource after the build, at the next
+  pre-process after a failed build, and on editor quit. It logs the bake as
+  `[BackendProfileBuildHook] Baked backend profile <environment> (build not started by PlayerBuilder)`.
+  EditMode tests cover the decision logic.
 
 - **Matchmaking screen wired into MainScene.** The matchmaking screen (`MatchmakingViewModel` /
   `MatchmakingView`, Resources key `Social/Matchmaking`) opens on the **M** key through
