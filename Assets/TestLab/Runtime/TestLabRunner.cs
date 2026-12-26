@@ -60,6 +60,7 @@ namespace TestLab
         private readonly FrameCsv frameCsvBuilder = new FrameCsv();
         private readonly FrameReadTap tap = new FrameReadTap();
         private readonly UserIdLatch userId = new UserIdLatch();
+        private readonly RejoinStateTracker rejoin = new RejoinStateTracker();
         private readonly BinderProbe binderProbe = new BinderProbe();
         private EntityLifecycle lifecycle;
         private bool[] oneShotFired;
@@ -601,6 +602,7 @@ namespace TestLab
 
                     case TestLabAction.Reconnect:
                     {
+                        this.EmitPreDrop(RejoinStateTracker.TriggerReconnectAction);
                         bool dropped = this.tap.DropLink();
                         this.reconnectsRequested++;
                         this.Event("reconnect_requested", "\"dropped\":" + Bool(dropped) + ",\"tap\":" + Quote(this.tapStatus) +
@@ -617,6 +619,7 @@ namespace TestLab
                         this.Event("quit_requested", "\"state\":" + Quote(this.client.State.ToString()));
                         // The player's own way out: a polite leave, no automatic reconnect.
                         this.userId.Observe(this.client.UserId);
+                        this.EmitPreDrop(RejoinStateTracker.TriggerQuit);
                         this.client.Disconnect();
                         this.Event("disconnected", "\"state\":" + Quote(this.client.State.ToString()));
                         this.Finish("left");
@@ -796,6 +799,12 @@ namespace TestLab
                 this.client.Reconnected += this.OnReconnected;
                 this.client.ReconnectFailed += this.OnReconnectFailed;
                 this.client.SessionClosed += this.OnSessionClosed;
+                if (this.client.State == NetworkClientState.InWorld)
+                {
+                    // Attached after the join: no StateChanged to InWorld will come for this session.
+                    this.rejoin.ArmRejoin();
+                }
+
                 this.Event("services", "\"predictor\":" + Bool(this.predictor != null));
                 this.InstallTap();
             }
@@ -863,6 +872,7 @@ namespace TestLab
             }
 
             this.lastSnapshotAt = now;
+            this.ObserveRejoin(snapshot);
             this.snapshots?.WriteLine("{\"t\":" + Num(now) + ",\"tick\":" + snapshot.Tick + ",\"ack\":" + snapshot.AckTick +
                                       ",\"full\":" + Bool(snapshot.Full) + ",\"n\":" + snapshot.Entities.Count +
                                       ",\"removed\":" + (snapshot.Removed?.Count ?? 0) + "}");
@@ -871,8 +881,13 @@ namespace TestLab
         private void OnStateChanged(NetworkClientState state)
         {
             this.stateChanges++;
-            if (state != NetworkClientState.InWorld)
+            if (state == NetworkClientState.InWorld)
             {
+                this.rejoin.ArmRejoin();
+            }
+            else
+            {
+                this.EmitPreDrop(RejoinStateTracker.TriggerSessionLost);
                 this.delivery?.ResetSession();
                 int dropped = this.lifecycle?.Reset() ?? 0;
                 if (dropped > 0)
@@ -882,6 +897,35 @@ namespace TestLab
             }
 
             this.Event("net_state", "\"state\":" + Quote(state.ToString()));
+        }
+
+        /// <summary>
+        /// Feeds the rejoin tracker one merged snapshot and writes <c>rejoin_state</c> when this is
+        /// the first one since the client entered the world (docs/TESTLAB.md, "Rejoin events").
+        /// </summary>
+        private void ObserveRejoin(ResolvedSnapshot snapshot)
+        {
+            string user = this.userId.Resolve(this.client.UserId);
+            string fields = this.rejoin.OnSnapshot(this.client.World, snapshot, user, this.client.Generation,
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (fields != null)
+            {
+                this.Event("rejoin_state", fields);
+            }
+        }
+
+        /// <summary>
+        /// Writes <c>pre_drop_state</c> for the session that is ending, unless this session's was
+        /// already written. The state is the last one observed, so a cut the client cannot see
+        /// coming is reported afterwards from what it saw before the link went silent.
+        /// </summary>
+        private void EmitPreDrop(string trigger)
+        {
+            string fields = this.rejoin.TakePreDrop(trigger, this.userId.Resolve(this.client?.UserId));
+            if (fields != null)
+            {
+                this.Event("pre_drop_state", fields);
+            }
         }
 
         private void OnReconnectAttempt(int attempt)
@@ -910,6 +954,7 @@ namespace TestLab
         private void OnSessionClosed(Cuvara.Netcode.Connection.DisconnectInfo info)
         {
             this.sessionCloses++;
+            this.EmitPreDrop(RejoinStateTracker.TriggerSessionLost);
             var b = new StringBuilder(384);
             b.Append("\"cause\":").Append(Quote(info.Cause.ToString()))
                 .Append(",\"reason\":").Append(Quote(info.Reason))

@@ -194,7 +194,7 @@ Compare two clients at the same server tick with `render_tick`, not `world_tick`
   - **Mechanism:** at T, `FrameReadTap.DropLink()` closes the current gameplay KCP transport and fails its pending read with a `TransportException`.
   - **What netcode does:** it sees a `TransportError` close, and `ReconnectPolicy` answers with its own automatic reconnect: back through the gateway with a fresh token, and `DotsWorldBridge.OnReconnected`.
   - **No production change:** the production recovery path runs unchanged, with no change to production code.
-  - **Events:** `reconnect_requested` (`dropped`, `tap`, `state`, `generation`), then netcode's `reconnect_attempt` (`attempt`), `reconnected` (`generation`, `tapped_sessions`) or `reconnect_failed` (`error`).
+  - **Events:** `pre_drop_state` (see "Rejoin events"), `reconnect_requested` (`dropped`, `tap`, `state`, `generation`), then netcode's `reconnect_attempt` (`attempt`), `reconnected` (`generation`, `tapped_sessions`) or `reconnect_failed` (`error`), and `rejoin_state` at the first snapshot after the rejoin.
   - **Requires** the tap on the current session (`delivery.tap` = `installed`). Otherwise `dropped` is false and nothing happens.
   - **Summary:** `summary.json` `actions`: `reconnects_requested`, `reconnect_events`, `tapped_sessions`.
 - **Not done: a manual disconnect-then-`ConnectAsync`.** `DotsWorldBridge` resets its view, binder and predictor only on `NetworkClient.Reconnected`, which an explicit `ConnectAsync` does not raise. A manual rejoin would exercise a path the game never takes, and making it safe would need a production change.
@@ -249,6 +249,41 @@ Compare two clients at the same server tick with `render_tick`, not `world_tick`
 - `session_closes`: the count;
 - `last_session_close`: the same object as the event;
 - `kcp`: the same fields for the session alive at the end of the run, plus the receive counters.
+
+## Rejoin events (`rejoin_state`, `pre_drop_state`)
+
+Two `events.ndjson` events for the rejoin-churn measurement: what this client's own entity looked like just before a session ended, and what it looked like in the first snapshot of the next one. The own entity is the replicated entity whose id equals the client's user id. The state tracking and the JSON text live in `RejoinStateTracker` (`NDC.TestLab`, pure, covered by `RejoinStateTrackerTests`); the runner only wires it. `in_world` (`user_id`), `reconnect_attempt`, `reconnected`, `reconnect_failed` and `session_closed` are unchanged.
+
+### `rejoin_state`
+
+Written **once** at the first snapshot received after every transition into `InWorld`: the first join and every reconnect. Fields, in this order:
+
+| Field | Meaning |
+|---|---|
+| `unix_ms` | Wall time at the write, `DateTimeOffset.UtcNow` in milliseconds (an integer). |
+| `user_id` | The client's user id (the latch value once the session is gone). |
+| `entity_id` | The own entity's id, or the user id when the entity is absent. |
+| `present` | True when the own entity is in this snapshot's entity list. |
+| `keyframe` | The snapshot's `Full` flag. |
+| `tick` | The snapshot's server tick. |
+| `x`, `y`, `hp` | The own entity's values in this snapshot; `null` when `present` is false. |
+| `generation` | `NetworkClient.Generation`: it grows by one per reconnect. |
+
+A delta snapshot that omits an unchanged own entity gives `present: false`; read `keyframe` next to it.
+
+### `pre_drop_state`
+
+The last own state observed before a session ends. Fields, in this order: `unix_ms`, `user_id`, `entity_id`, `tick`, `x`, `y`, `hp`, `trigger`.
+
+- **What is observed.** Every snapshot refreshes one observation, read from the **merged** world (`NetworkClient.World`) after the snapshot, so a delta that omits the unchanged own entity still counts. `unix_ms` is the wall time at which that snapshot was applied, **not** when the event is written; `tick` is the world's server tick at that point.
+- **When it is written.** At most once per session, by whichever comes first:
+  - `trigger: "reconnect_action"`: the `reconnect` plan action, before `DropLink()`;
+  - `trigger: "quit"`: the `quit` plan action, before `Disconnect()`;
+  - `trigger: "session_lost"`: the client left `InWorld` (`net_state`) or `session_closed` was raised, and none of the above ran. This covers a link cut the client cannot see coming.
+- **Firewall-cut caveat: `pre_drop_state` is retroactive for `session_lost`.** A testlab firewall cut gives the client no warning; the event is written when the client notices (heartbeat or KCP silence), seconds after the cut. Its `unix_ms` and `tick` say when the state was last seen, not when the event was written; the `t` and `st` columns of the line give the write time. `unix_ms` is therefore the moment to compare with, not the line's position.
+- **No observation yet** (the session ended before a snapshot): the event is still written, with `tick: -1` and `null` for `unix_ms`, `x`, `y` and `hp`; `entity_id` is the user id.
+- **Never written** for a state change while the client is still connecting (`Assigning`, `Joining`, ...): a session starts at `InWorld`. A runner attached after the join starts the session at attach time.
+- **Per session.** The next transition into `InWorld` starts a new session with a clean observation, so the next `pre_drop_state` never reports a previous session's state. Snapshots that arrive between a session's end and the next `InWorld` are ignored.
 
 ## Output files are written off the main thread
 
