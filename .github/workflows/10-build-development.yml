@@ -31,8 +31,11 @@
 # repository variables, not GitHub Environment variables, because a job that
 # calls a reusable workflow cannot declare 'environment:'.
 # The toolkit's 'build-env' input (v7.5.0) carries them into the Unity build
-# step together with BUILD_BACKEND_PROFILE=cloud-test, which PlayerBuilder reads
-# to bake the profile. On development and staging every line is commented out
+# step together with BUILD_BACKEND_PROFILE=cloud-test. PlayerBuilder bakes the
+# profile on lanes that call PlayerBuilder.Build; on the game-ci lane
+# (UnityBuilderAction.Builder.BuildProject) BackendProfileBuildHook bakes it, with
+# package com.company.build-pipeline 2.5.0's BuildEnvironmentLoader delivering the
+# variables into the container. On development and staging every line is commented out
 # (the '# ' prefix), so those builds get no variables. If either host variable
 # is unset, BackendProfileBaker refuses the placeholder host and fails the build
 # (docs/BACKEND-PROFILE.md).

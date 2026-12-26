@@ -26,6 +26,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.company.build-pipeline` pin moved from `#v5.2.0` (package 2.2.5) to `#v7.5.0` (package 2.5.0)** in both
+  `Packages/manifest.json` and `Packages/packages-lock.json`, matching the `unity-build-workflows` submodule and the
+  caller workflows. Package 2.5.0 ships `BuildEnvironmentLoader` (`[InitializeOnLoad]`, batch mode only), which reads
+  the toolkit's build-env file so the game-ci docker lane exposes variables such as `BUILD_BACKEND_PROFILE` to the
+  Unity build. Package 2.2.5 had no loader, so those variables never reached the build.
+  The pin alone does not bake: on the game-ci lane `build-method` is empty and game-ci runs
+  `UnityBuilderAction.Builder.BuildProject` (run 51931359645), so the project's `PlayerBuilder.Build` and
+  `BackendProfileBaker.Bake` do not run there. `BackendProfileBuildHook` (see Added) bakes on that lane, using the
+  variables the loader delivers. Side effect: with the variable now visible, `SglIdentityBuildCheck` compares the
+  SGL id on cloud-test game-ci builds instead of logging that it skipped, so a mismatch now fails the build.
+  Package 2.5.0 also ships namespaced `Company.BuildPipeline.Editor.PlayerBuilder` / `AddressableBuilder`; the
+  project's own global `PlayerBuilder` / `AddressableBuilder` stay the build entry points (no name clash, nothing
+  references the package namespace).
+
 - **Android players now target ARMv7 + ARM64.** ARMv7 support lets 32-bit armv7 phones such as the SM-A025F install the player; they could not install the arm64-only build. `ANDROID_ABIS` still overrides this setting in `Assets/BuildScripts/Editor/PlayerBuilder.cs`. `BuildConfig`'s `android.architecture` is inert on the CI lane and cannot express the ARMv7 + ARM64 pair.
 
 - **`update-submodule.yml` is now a read-only `unity-build-workflows` pin guard.** It runs on pull requests and
@@ -95,6 +109,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the environment overrides and precedence, the CI variables and the limitation.
 
 ### Added
+
+- **`BackendProfileBuildHook`** (`Assets/BuildScripts/Editor/`, `IPreprocessBuildWithReport` /
+  `IPostprocessBuildWithReport`) bakes the BuildConfig backend profile for builds that do not go through
+  `PlayerBuilder.Build`, such as the game-ci lane of the CI toolkit. It bakes when `-backendProfile` or
+  `BUILD_BACKEND_PROFILE` is set and `PlayerBuilder` has not already baked for this build (no double bake);
+  it does nothing when neither is set. The hook removes the temporary resource after the build, at the next
+  pre-process after a failed build, and on editor quit. It logs the bake as
+  `[BackendProfileBuildHook] Baked backend profile <environment> (build not started by PlayerBuilder)`.
+  EditMode tests cover the decision logic.
 
 - **TestLab `rejoin_state` and `pre_drop_state` events** (`events.ndjson`), for the rejoin-churn measurement.
   `rejoin_state` is written once, at the first snapshot after every join and every reconnect
@@ -624,6 +647,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Stale comment in `Assets/BuildScripts/Editor/PlayerBuilder.cs`** said an unset `ANDROID_ABIS` keeps "arm64 only";
+  the project now targets ARMv7 + ARM64 (#202). Comment only, no code change.
 - **`HudEcsBootstrap.Uninstall` left the destroyed HUD systems in their groups' update lists.** `World.DestroySystem` /
   `DestroySystemManaged` do not remove a system from its parent `ComponentSystemGroup`, so the next `SortSystems` of
   `SimulationSystemGroup` resolved the destroyed `HudStateSystem` handle and threw a `NullReferenceException` in

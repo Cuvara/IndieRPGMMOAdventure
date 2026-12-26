@@ -279,9 +279,10 @@ public static class PlayerBuilder
     }
 
     /// <summary>The BuildConfig environment to bake and gate on: <c>-backendProfile</c>, else
-    /// <c>BUILD_BACKEND_PROFILE</c>, else <c>null</c>.</summary>
+    /// <c>BUILD_BACKEND_PROFILE</c>, else <c>null</c>. The rule lives in
+    /// <see cref="BackendProfileBaker.ResolveEnvironment"/>.</summary>
     internal static string ResolveBackendEnvironment() =>
-        ReadArg("-backendProfile") ?? Environment.GetEnvironmentVariable("BUILD_BACKEND_PROFILE");
+        BackendProfileBaker.ResolveEnvironment(ReadArg, Environment.GetEnvironmentVariable);
 
     /// <summary>Reads <c>&lt;flag&gt; &lt;value&gt;</c> off the Editor's command line; null when absent.</summary>
     /// <remarks>
@@ -348,7 +349,7 @@ public static class PlayerBuilder
         }
 
         // ANDROID_ABIS picks the native architectures IL2CPP emits, comma-separated.
-        // Unset keeps whatever the project has (arm64 only today). Unity 6000.6 no
+        // Unset keeps whatever the project has (ARMv7 + ARM64 today). Unity 6000.6 no
         // longer supports Android x86_64; older Editors still accept it for emulators.
         //
         // This option supports older Editors and x86_64 emulator images. On Unity 6000.6,
