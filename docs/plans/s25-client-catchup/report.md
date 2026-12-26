@@ -2,10 +2,10 @@ READY_FOR_PR by parent authorization (option B, this PR only). Round 2 at the me
 
 # Run report - s25-client-catchup / client (integration)
 
-Candidate SHA: cdeb230062bead1c63980d6c6e2c1747da89674a (round 2, merged head). `git rev-parse HEAD` in the S01 tree C:/Workspaces/UnityIndie/wt/s25-s01 is cdeb230062bead1c63980d6c6e2c1747da89674a, so the two are equal.
+Candidate SHA: cdeb230062bead1c63980d6c6e2c1747da89674a (round 2, merged head). `git rev-parse HEAD` in the S01 tree ${RPG_FACTORY_WORKSPACE}/wt/s25-s01 is cdeb230062bead1c63980d6c6e2c1747da89674a, so the two are equal.
 Round 1 candidate: f9999908c317d7aa3c11e12dc5dfe858c31d2dda. The round 1 sections below this one are kept unchanged as history.
 QA agent: claude   Implementers: client-report-player: claude, client-matchmaking: claude, client-submodule-guard: claude (sonnet)
-Tree: round 1 in the main checkout (no-worktree repo). Round 2 in the temporary worktree C:/Workspaces/UnityIndie/wt/s25-s01, which is removed after S01.
+Tree: round 1 in the main checkout (no-worktree repo). Round 2 in the temporary worktree ${RPG_FACTORY_WORKSPACE}/wt/s25-s01, which is removed after S01.
 
 ## Round 2 (merged head cdeb230)
 
@@ -22,7 +22,7 @@ Tree: round 1 in the main checkout (no-worktree repo). Round 2 in the temporary 
 ### S01 player boot smoke, round 2
 This session is a Claude fallback. The Codex session that was started for round 2 failed with `401 invalidated oauth token`. That session built the player and drafted helper scripts. This session reviewed the scripts and then ran the steps below.
 
-Player: `testlab.py build-client --project C:/Workspaces/UnityIndie/wt/s25-s01`. The build exited 0 at 07:18:30Z and was not rebuilt. `testlab-build.json` records `client_head` cdeb230062, defines `CUVARA_TESTLAB` and netcode v0.57.1 (54a076d2). It also records `client_dirty: true`, for the same Unity re-serialization files as in round 1 plus a one-line `depth` change in `Packages/packages-lock.json`. These files are build artefacts and are not committed. The unity-test lock was free.
+Player: `testlab.py build-client --project ${RPG_FACTORY_WORKSPACE}/wt/s25-s01`. The build exited 0 at 07:18:30Z and was not rebuilt. `testlab-build.json` records `client_head` cdeb230062, defines `CUVARA_TESTLAB` and netcode v0.57.1 (54a076d2). It also records `client_dirty: true`, for the same Unity re-serialization files as in round 1 plus a one-line `depth` change in `Packages/packages-lock.json`. These files are build artefacts and are not committed. The unity-test lock was free.
 
 Command: `testlab.py --config <integration>/testlab-round2.config.json --stack-mode external --stack-forward gateway,nakama --stack-port REDIS_PORT=7399 run S01`. It was started detached with PowerShell Start-Process and ran without `--build-server`.
 
@@ -64,13 +64,14 @@ With the worktree still detached at cdeb230:
 ```
 After `git -C <wt> switch feat/client/s25-client-catchup`:
 ```
-  BLOCKER client: no-worktree repo has pipeline worktrees C:/Workspaces/UnityIndie/wt/s25-s01 (Unity project: every worktree needs its own multi-GB Library/ import. Tasks here run one after another in the main checkout, each with review and QA before the next)
-  BLOCKER client: integration tree C:/Workspaces/UnityIndie/wt/s25-s01 has uncommitted changes
+  BLOCKER client: no-worktree repo has pipeline worktrees ${RPG_FACTORY_WORKSPACE}/wt/s25-s01 (Unity project: every worktree needs its own multi-GB Library/ import. Tasks here run one after another in the main checkout, each with review and QA before the next)
+  BLOCKER client: integration tree ${RPG_FACTORY_WORKSPACE}/wt/s25-s01 has uncommitted changes
   BLOCKER client: QA is STALE (ran on f9999908c3, integration HEAD is cdeb230062)
 ```
 - The worktree blockers come from the temporary S01 worktree and its Unity re-serialization files. The worktree is removed after this commit.
 - Checking out the branch in the main checkout is a human decision, because re-attaching removes the user-modified com.gdk gitlink.
 - The integration QA record is still at f999990. The round 2 evidence at cdeb230 is CI 01-ci plus this S01 run, and no recorded QA verdict exists at cdeb230.
+- Run lead update after this report: the integration QA verdict is now recorded PASS at cdeb230 (CI 01-ci 51910729689 plus S01 run 20261226T083940Z-S01-me5b), and the three task reviews and task QAs are recorded PASS at cdeb230 (SAME_MODEL fallbacks: Codex login down). The gate's only remaining blocker is the branch checkout, a human decision.
 
 ## Acceptance criteria
 | Task | Criterion | State | Evidence |
