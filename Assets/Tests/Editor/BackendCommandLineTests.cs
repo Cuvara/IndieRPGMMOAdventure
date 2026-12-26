@@ -2,6 +2,7 @@ namespace Tests.Editor
 {
     using System.Collections.Generic;
     using NUnit.Framework;
+    using Scripts.DI;
     using Scripts.Session;
     using UnityEngine;
     using UnityEngine.TestTools;
@@ -12,6 +13,52 @@ namespace Tests.Editor
     /// </summary>
     public sealed class BackendCommandLineTests
     {
+        [TestCase("explicit.pem", "inline-pem", "File")]
+        [TestCase("explicit.pem", null, "File")]
+        [TestCase(null, "inline-pem", "Baked")]
+        [TestCase("", "inline-pem", "Baked")]
+        [TestCase(null, null, "None")]
+        [TestCase("", "", "None")]
+        public void CertificatePinSource_ExplicitFileWinsThenInlineThenNone(string path, string inlinePem,
+            string expected)
+        {
+            Assert.That(TransportSecurityReport.PinSource(path, inlinePem).ToString(), Is.EqualTo(expected));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LoadProfileAndResolve_InlinePinsComeOnlyFromProfile(bool withPins)
+        {
+            string pem = withPins ? BackendProfileTests.CreateTestCertificatePem() : null;
+            var original = new BackendProfile
+            {
+                profileName = "pin-test",
+                gatewayTlsPinPem = pem,
+                nakamaTlsPinPem = withPins ? pem + "\n" : null,
+            };
+            string fields = withPins ? "gatewayTlsPinPem, nakamaTlsPinPem" : "";
+            LogAssert.Expect(LogType.Log, "[Backend] baked profile 'pin-test' from test; fields set: " + fields);
+            var profile = BackendCommandLine.LoadProfile(JsonUtility.ToJson(original), "test");
+            Assert.That(profile, Is.Not.Null);
+            var requested = new List<string>();
+            var layered = BackendCommandLine.Layer(name =>
+            {
+                requested.Add(name);
+                return name == "CUVARA_GATEWAY_TLS_PIN_PEM" || name == "CUVARA_NAKAMA_TLS_PIN_PEM"
+                    ? "environment-pin" : null;
+            }, name => name == "CUVARA_GATEWAY_TLS_PIN_PEM" || name == "CUVARA_NAKAMA_TLS_PIN_PEM"
+                ? "backend-env-pin" : null, profile, "certs");
+
+            var settings = BackendCommandLine.Resolve(null, layered,
+                "gw.default", 8000, "map_01", null, profile.profileName, profile);
+
+            Assert.That(settings.GatewayTlsPinPem, Is.EqualTo(original.gatewayTlsPinPem));
+            Assert.That(settings.NakamaTlsPinPem, Is.EqualTo(original.nakamaTlsPinPem));
+            CollectionAssert.DoesNotContain(requested, "CUVARA_GATEWAY_TLS_PIN_PEM");
+            CollectionAssert.DoesNotContain(requested, "CUVARA_NAKAMA_TLS_PIN_PEM");
+            LogAssert.NoUnexpectedReceived();
+        }
+
         private static BackendCommandLine.Settings Layered(string[] args, string envHost, string fileHost, BackendProfile profile)
         {
             return BackendCommandLine.Resolve(args,

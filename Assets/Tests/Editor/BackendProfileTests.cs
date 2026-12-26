@@ -3,6 +3,9 @@ namespace Tests.Editor
     using System;
     using System.IO;
     using System.Reflection;
+    using System.Security.Cryptography;
+    using System.Security.Cryptography.X509Certificates;
+    using System.Text;
     using System.Text.RegularExpressions;
     using NUnit.Framework;
     using Scripts.Session;
@@ -49,7 +52,137 @@ namespace Tests.Editor
             CollectionAssert.AreEqual(new[]
             {
                 "CUVARA_GATEWAY_HOST", "CUVARA_NAKAMA_HOST", "CUVARA_BUILD_NAKAMA_KEY", "CUVARA_BUILD_TRANSPORT_KEY",
+                "CUVARA_BUILD_TLS_PIN_PEM_B64",
             }, requested);
+        }
+
+        internal static string CreateTestCertificatePem()
+        {
+            // Throwaway self-signed test fixture; the private key is never written to disk.
+            using (var key = RSA.Create())
+            {
+                key.KeySize = 2048;
+                var request = new CertificateRequest("CN=backend-profile-test", key,
+                    HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                var now = DateTimeOffset.UtcNow;
+                using (var certificate = request.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1)))
+                {
+                    string body = Convert.ToBase64String(certificate.Export(X509ContentType.Cert),
+                        Base64FormattingOptions.InsertLineBreaks).Replace("\r\n", "\n");
+                    return "-----BEGIN CERTIFICATE-----\n" + body + "\n-----END CERTIFICATE-----\n";
+                }
+            }
+        }
+
+        private static string EncodePinPem(string pem) => Convert.ToBase64String(Encoding.UTF8.GetBytes(pem));
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" \t\r\n")]
+        public void DecodePinPem_AbsentValue_ReturnsNull(string value)
+        {
+            Assert.That(BackendProfileBaker.DecodePinPem(value), Is.Null);
+        }
+
+        [Test]
+        public void DecodePinPem_ValidCertificate_PreservesPemText()
+        {
+            string pem = CreateTestCertificatePem();
+
+            string decoded = BackendProfileBaker.DecodePinPem(EncodePinPem(pem));
+
+            StringAssert.Contains("-----BEGIN CERTIFICATE-----", decoded);
+            Assert.That(decoded, Is.EqualTo(pem));
+        }
+
+        [Test]
+        public void DecodePinPem_Crlf_IsNormalizedToLf()
+        {
+            string pem = CreateTestCertificatePem();
+
+            string decoded = BackendProfileBaker.DecodePinPem(EncodePinPem(pem.Replace("\n", "\r\n")));
+
+            Assert.That(decoded, Is.EqualTo(pem));
+            Assert.That(decoded, Does.Not.Contain("\r"));
+        }
+
+        [Test]
+        public void DecodePinPem_InvalidBase64_NamesVariableWithoutEchoingInput()
+        {
+            const string input = "test-only-invalid-base64!";
+
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.DecodePinPem(input));
+
+            StringAssert.Contains("CUVARA_BUILD_TLS_PIN_PEM_B64", error.Message);
+            StringAssert.DoesNotContain(input, error.Message);
+        }
+
+        [TestCase("test-only-non-pem-text")]
+        [TestCase("-----BEGIN CERTIFICATE-----\ntest-only-garbage!\n-----END CERTIFICATE-----\n")]
+        [TestCase("-----BEGIN CERTIFICATE-----\ndGVzdC1vbmx5LW5vdC1hLWNlcnRpZmljYXRl\n-----END CERTIFICATE-----\n")]
+        public void DecodePinPem_InvalidCertificate_NamesVariableWithoutEchoingInput(string pem)
+        {
+            string input = EncodePinPem(pem);
+
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.DecodePinPem(input));
+
+            StringAssert.Contains("CUVARA_BUILD_TLS_PIN_PEM_B64", error.Message);
+            StringAssert.DoesNotContain(input, error.Message);
+            StringAssert.DoesNotContain(pem, error.Message);
+        }
+
+        private const string CertificateFilesOverlay =
+            "{\"metadata\":{\"backend.gatewayTlsCertFile\":\"gateway.pem\",\"backend.nakamaTlsCertFile\":\"nakama.pem\"}}";
+
+        [Test]
+        public void Compose_EnvironmentPin_ReplacesBothCertificateFiles()
+        {
+            string pem = CreateTestCertificatePem();
+            string encoded = EncodePinPem(pem);
+
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", CertificateFilesOverlay,
+                name => name == "CUVARA_BUILD_TLS_PIN_PEM_B64" ? encoded : null);
+
+            Assert.That(profile.gatewayTlsPinPem, Is.EqualTo(pem));
+            Assert.That(profile.nakamaTlsPinPem, Is.EqualTo(pem));
+            Assert.That(profile.gatewayTlsCertFile, Is.Null);
+            Assert.That(profile.nakamaTlsCertFile, Is.Null);
+        }
+
+        [Test]
+        public void Compose_AbsentPin_PreservesBothCertificateFiles()
+        {
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", CertificateFilesOverlay, name => null);
+
+            Assert.That(profile.gatewayTlsCertFile, Is.EqualTo("gateway.pem"));
+            Assert.That(profile.nakamaTlsCertFile, Is.EqualTo("nakama.pem"));
+            Assert.That(profile.gatewayTlsPinPem, Is.Null);
+            Assert.That(profile.nakamaTlsPinPem, Is.Null);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        public void Compose_AbsentSecretKeys_AreAllowed(string value)
+        {
+            BackendProfile profile = null;
+            Assert.DoesNotThrow(() => profile = BackendProfileBaker.Compose(
+                "{\"metadata\":{}}", CertificateFilesOverlay,
+                name => name == "CUVARA_BUILD_NAKAMA_KEY" || name == "CUVARA_BUILD_TRANSPORT_KEY" ? value : null));
+
+            Assert.That(profile.nakamaServerKey, Is.Null.Or.Empty);
+            Assert.That(profile.transportKey, Is.Null.Or.Empty);
+        }
+
+        [Test]
+        public void ProfileJsonRoundTrip_PreservesMultilinePinsByteForByte()
+        {
+            string pem = CreateTestCertificatePem();
+            var original = new BackendProfile { gatewayTlsPinPem = pem, nakamaTlsPinPem = pem };
+
+            Assert.That(BackendProfile.TryParse(JsonUtility.ToJson(original), out var parsed, out var error), Is.True, error);
+
+            CollectionAssert.AreEqual(Encoding.UTF8.GetBytes(pem), Encoding.UTF8.GetBytes(parsed.gatewayTlsPinPem));
+            CollectionAssert.AreEqual(Encoding.UTF8.GetBytes(pem), Encoding.UTF8.GetBytes(parsed.nakamaTlsPinPem));
         }
 
         [TestCase("backend.gatewayHost", "gateway.example.invalid")]
