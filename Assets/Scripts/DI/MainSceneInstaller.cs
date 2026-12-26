@@ -8,6 +8,7 @@ namespace Scripts.DI
     using Cuvara.UIToolkit.Flow;
     using Cuvara.Netcode.Social;
     using Cuvara.UIToolkit.Managers;
+    using Cuvara.UIToolkit.Theme;
     using Cuvara.UIToolkit.VContainer;
     using Cuvara.UIToolkit.View;
     using Scripts.Gameplay.Economy;
@@ -18,6 +19,7 @@ namespace Scripts.DI
     using Scripts.UI.Shop;
     using Scripts.UI.Inventory;
     using Scripts.UI.Party;
+    using Scripts.UI.Settings;
     using Scripts.UI.Login;
     using Scripts.UI.Account;
     using Scripts.UI.Characters;
@@ -76,6 +78,30 @@ namespace Scripts.DI
             // gameplay panel driver calls on the inventory key (pop when on top, otherwise push).
             builder.RegisterScreen<InventoryViewModel, InventoryView>(InventoryView.AssetKey, ScreenOptions.Modal);
             builder.Register<InventoryScreenToggle>(Lifetime.Singleton).As<IInventoryScreenToggle>();
+
+            // Settings uses the same navigator and one shared theme for its HUD entry and screen.
+            // Pick the parameterless theme constructor explicitly (the other takes a StyleSheet).
+            builder.Register<CuvaraThemeService>(_ =>
+                {
+                    var theme = new CuvaraThemeService();
+                    var light = UnityEngine.Resources.Load<UnityEngine.UIElements.StyleSheet>("Settings/SettingsLight");
+                    var dark = UnityEngine.Resources.Load<UnityEngine.UIElements.StyleSheet>("Settings/SettingsDark");
+                    theme.RegisterModeSheets(light, dark);
+                    theme.SetModeSheet(dark);
+                    return theme;
+                }, Lifetime.Singleton)
+                .As<ICuvaraThemeService>().AsSelf();
+            builder.Register<SettingsModel>(Lifetime.Singleton);
+            builder.Register<SettingsRuntime>(Lifetime.Singleton).As<ISettingsRuntime>();
+            builder.Register<NakamaSettingsSession>(Lifetime.Singleton).As<ISettingsSession>();
+            builder.RegisterScreen<SettingsViewModel, SettingsView>(SettingsView.AssetKey, ScreenOptions.Modal);
+            builder.Register<SettingsScreenToggle>(Lifetime.Singleton).As<ISettingsScreenToggle>();
+            builder.Register<SettingsEntryPoint>(Lifetime.Singleton);
+            // The package theme loads a Resources asset on construction. Defer the UI host's
+            // resolution until Start, keeping entry-point construction free of Unity objects.
+            builder.Register<Func<SettingsEntryPoint>>(
+                resolver => () => resolver.Resolve<SettingsEntryPoint>(), Lifetime.Singleton);
+            builder.RegisterEntryPoint<SettingsSceneEntryPoint>();
 
             // The Login screen (MVVM) on the same navigator: a full screen in the show layer, under
             // the Shop modal and the session overlay. The gate carries its choice to the session
@@ -444,6 +470,87 @@ namespace Scripts.DI
 
         private static bool Has(string message, string text) =>
             message.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>
+        /// Signs out of the root-owned Nakama session and ends the root-owned netcode connection
+        /// before replacing this scene. The new MainSessionDriver shows Login unless the existing
+        /// harness/CLI policy requests automatic login again.
+        /// </summary>
+        public sealed class NakamaSettingsSession : ISettingsSession
+        {
+            private readonly NakamaSessionService nakama;
+            private readonly Cuvara.Netcode.Client.NetworkClient client;
+            private bool reloading;
+
+            public NakamaSettingsSession(NakamaSessionService nakama, Cuvara.Netcode.Client.NetworkClient client)
+            {
+                this.nakama = nakama ?? throw new ArgumentNullException(nameof(nakama));
+                this.client = client ?? throw new ArgumentNullException(nameof(client));
+            }
+
+            public bool HasSession => this.nakama.IsSessionValid;
+
+            public async UniTask LogoutAsync(CancellationToken cancellationToken)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (this.reloading) return;
+                var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                if (!scene.IsValid() || scene.buildIndex < 0)
+                    throw new InvalidOperationException("The active scene cannot be reloaded for logout.");
+
+                this.reloading = true;
+                try
+                {
+                    this.nakama.SignOut();
+                    // Disconnect suppresses reconnect and releases both connections immediately.
+                    // MainSessionDriver.Dispose also disconnects when the scene scope ends.
+                    this.client.Disconnect();
+                    UnityEngine.Debug.Log("[Settings] logout");
+                    var reload = UnityEngine.SceneManagement.SceneManager.LoadSceneAsync(
+                        scene.buildIndex, UnityEngine.SceneManagement.LoadSceneMode.Single);
+                    if (reload == null) throw new InvalidOperationException("The logout scene reload did not start.");
+                    // Scene teardown cancels the calling screen's lifetime. Once signed out,
+                    // finish the reload even if that screen has already been disposed.
+                    await reload.ToUniTask();
+                }
+                finally
+                {
+                    this.reloading = false;
+                }
+            }
+        }
+
+        /// <summary>Adapts the UI assembly's Settings host to VContainer's scene lifecycle.</summary>
+        public sealed class SettingsSceneEntryPoint : IStartable, ITickable, IDisposable
+        {
+            private readonly Func<SettingsEntryPoint> createEntry;
+            private SettingsEntryPoint entry;
+            private bool started;
+            private bool disposed;
+
+            public SettingsSceneEntryPoint(Func<SettingsEntryPoint> createEntry)
+            {
+                this.createEntry = createEntry ?? throw new ArgumentNullException(nameof(createEntry));
+            }
+
+            public void Start()
+            {
+                if (this.disposed || this.started || UnityEngine.Application.isBatchMode) return;
+                this.started = true;
+                this.entry = this.createEntry();
+                this.entry.Start();
+            }
+
+            public void Tick() => this.entry?.Tick();
+
+            public void Dispose()
+            {
+                if (this.disposed) return;
+                this.disposed = true;
+                this.entry?.Dispose();
+                this.entry = null;
+            }
+        }
 
         /// <summary>
         /// Hosts the in-world "Secure account" entry (<see cref="AccountEntryView"/>): one button,
