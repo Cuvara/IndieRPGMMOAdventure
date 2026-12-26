@@ -348,7 +348,7 @@ public static class PlayerBuilder
         }
 
         // ANDROID_ABIS picks the native architectures IL2CPP emits, comma-separated.
-        // Unset keeps whatever the project has (arm64 only today). Unity 6000.6 no
+        // Unset keeps whatever the project has (ARMv7 + ARM64 today). Unity 6000.6 no
         // longer supports Android x86_64; older Editors still accept it for emulators.
         //
         // This option supports older Editors and x86_64 emulator images. On Unity 6000.6,

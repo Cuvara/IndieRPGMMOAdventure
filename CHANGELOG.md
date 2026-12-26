@@ -24,7 +24,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (issue #40). The file now holds the read-only pin guard (see Changed). `docs/CI.md` no longer describes the
   updater.
 
+### Fixed
+
+- **Stale comment in `Assets/BuildScripts/Editor/PlayerBuilder.cs`** said an unset `ANDROID_ABIS` keeps "arm64 only";
+  the project now targets ARMv7 + ARM64 (#202). Comment only, no code change.
+
 ### Changed
+
+- **`com.company.build-pipeline` pin moved from `#v5.2.0` (package 2.2.5) to `#v7.5.0` (package 2.5.0)** in both
+  `Packages/manifest.json` and `Packages/packages-lock.json`, matching the `unity-build-workflows` submodule and the
+  caller workflows. Package 2.5.0 ships `BuildEnvironmentLoader` (`[InitializeOnLoad]`, batch mode only), which reads
+  the toolkit's build-env file so the game-ci docker lane exposes variables such as `BUILD_BACKEND_PROFILE` to the
+  Unity build. Package 2.2.5 had no loader, so CI cloud-test players were not baked with the backend profile. Package
+  2.5.0 also ships namespaced `Company.BuildPipeline.Editor.PlayerBuilder` / `AddressableBuilder`; the project's own
+  global `PlayerBuilder` / `AddressableBuilder` stay the build entry points (no name clash, nothing references the
+  package namespace).
 
 - **Android players now target ARMv7 + ARM64.** ARMv7 support lets 32-bit armv7 phones such as the SM-A025F install the player; they could not install the arm64-only build. `ANDROID_ABIS` still overrides this setting in `Assets/BuildScripts/Editor/PlayerBuilder.cs`. `BuildConfig`'s `android.architecture` is inert on the CI lane and cannot express the ARMv7 + ARM64 pair.
 
