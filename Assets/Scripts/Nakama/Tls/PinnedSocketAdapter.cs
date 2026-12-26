@@ -2,27 +2,46 @@ namespace Scripts.Nakama.Tls
 {
     using System;
     using System.IO;
+    using System.Net;
+    using System.Net.Security;
     using System.Net.Sockets;
     using System.Net.WebSockets;
+    using System.Security.Authentication;
     using System.Threading;
     using System.Threading.Tasks;
     using global::Nakama;
+    // Nakama declares its own Socket type; the adapter means the BCL one.
+    using Socket = System.Net.Sockets.Socket;
 
     /// <summary>The Nakama social WebSocket transport pinned to the HTTP leaf certificate.</summary>
     /// <remarks>
     /// <para>
-    /// <b>Why this adapter exists.</b> Nakama's default <c>WebSocketAdapter</c> uses its own
-    /// TLS transport without exposing certificate validation. A <see cref="ClientWebSocket"/>
-    /// supplies a per-socket validation callback. This adapter owns the handshake socket,
-    /// framing, receive loop and events: Nakama 3.9.0's <c>WebSocketStdlibAdapter.ConnectAsync</c>
-    /// replaces a supplied socket and loses its validation callback. No global trust settings change.
+    /// <b>Why this adapter owns TCP, TLS and the upgrade.</b> Nakama's default
+    /// <c>WebSocketAdapter</c> uses its own TLS transport without exposing certificate
+    /// validation, and <c>ClientWebSocket</c> cannot be used instead: Unity's
+    /// <c>ClientWebSocket</c> ignores <c>ClientWebSocketOptions.RemoteCertificateValidationCallback</c>.
+    /// Measured 2026-12-27 on 6000.6.7f1 by disassembling both class-library profiles
+    /// (<c>unityjit</c> for the Editor and Mono players, <c>unityaot</c> for IL2CPP players):
+    /// <c>WebSocketHandle.ConnectAsyncCore</c> constructs <c>SslStream(Stream)</c> with no
+    /// callback, and nothing in either <c>System.dll</c> reads that option. A self-signed
+    /// pinned leaf was therefore always refused with <c>UNITYTLS_X509VERIFY_FLAG_NOT_TRUSTED</c>
+    /// and the pin never ran. This adapter resolves and connects TCP itself, authenticates an
+    /// <see cref="SslStream"/> whose own validation callback is the leaf pin, performs the
+    /// RFC 6455 upgrade, and hands the stream to <see cref="WebSocket.CreateFromStream"/> for
+    /// framing. No process-global trust setting (such as <c>ServicePointManager</c>) changes.
     /// </para>
     /// <para>
-    /// <b>Every connect needs a fresh socket.</b> A <c>ClientWebSocket</c> cannot reconnect
-    /// after closing or a failed handshake. Social reconnects therefore create a new pinned
-    /// socket. Cleanup captures each connection so it cannot dispose a later reconnect.
-    /// Connect deadlines and close requests release the adapter independently of runtime
-    /// handshake cancellation, which can stall on Mono even after socket disposal.
+    /// <b>Only <c>wss</c>.</b> The adapter exists for a pinned TLS hop, so a <c>ws</c> or any
+    /// other URI is refused with <see cref="ArgumentException"/> before any network I/O:
+    /// plaintext must not read as protected. The URI query carries the Nakama session token,
+    /// so no exception message or log written here contains the URI, its path or its query.
+    /// </para>
+    /// <para>
+    /// <b>Every connect needs a fresh connection.</b> Reconnects create new TCP, TLS and
+    /// WebSocket instances. Cleanup captures each connection so it cannot dispose a later
+    /// reconnect. Connect deadlines and close requests dispose that connection's TCP socket,
+    /// TLS stream and WebSocket, which is what ends a stalled handshake; the adapter is
+    /// released without waiting for runtime cancellation, which can stall on Mono.
     /// </para>
     /// <para>
     /// <b>The pin is the leaf.</b> Only that certificate's DER bytes are accepted, including
@@ -31,11 +50,10 @@ namespace Scripts.Nakama.Tls
     /// callers without a pin must use the SDK default and its system trust store.
     /// </para>
     /// <para>
-    /// <b>Runtime assumption still to verify on devices.</b> Unity's Mono and Android IL2CPP
-    /// <c>ClientWebSocket</c> must honour
-    /// <c>ClientWebSocketOptions.RemoteCertificateValidationCallback</c>. EditMode tests
-    /// cover the trust decision and a loopback TLS handshake in the Editor; the device rerun
-    /// must still prove Android IL2CPP runtime behaviour.
+    /// <b>Device behaviour still needs the device rerun.</b> EditMode tests drive the real
+    /// handshake in the Editor (Mono, UnityTls): a self-signed pinned leaf is accepted and a
+    /// same-subject impostor refused. They do not run IL2CPP or Android's TLS backend, so the
+    /// Android device rerun must still prove friends/chat connect through this transport.
     /// </para>
     /// <para>
     /// <b>WebGL cannot pin this hop.</b> <c>ClientExtensions.NewSocket</c> selects the browser
@@ -50,7 +68,7 @@ namespace Scripts.Nakama.Tls
         private const int MaxMessageReadSize = 262144;
         private readonly byte[] pin;
         private readonly object gate = new object();
-        private Connection connection;
+        private PinnedSocketConnection connection;
 
         /// <param name="pinnedDer">DER bytes of the certificate Nakama must present.</param>
         /// <exception cref="ArgumentException">The pin is null or empty.</exception>
@@ -99,25 +117,18 @@ namespace Scripts.Nakama.Tls
         /// <inheritdoc/>
         public async Task ConnectAsync(Uri uri, int timeout)
         {
-            Connection current;
+            if (uri == null || !uri.IsAbsoluteUri ||
+                !string.Equals(uri.Scheme, "wss", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("The pinned social socket requires an absolute wss URI.", nameof(uri));
+
+            PinnedSocketConnection current;
             lock (this.gate)
             {
                 if (this.connection != null)
                     throw new InvalidOperationException("The social socket is already connected, connecting or closing.");
 
-                var socket = new ClientWebSocket();
-                try
-                {
-                    socket.Options.RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
-                        PinnedSocketTrust.Accepts(this.pin, certificate, errors);
-                    current = new Connection(socket);
-                    this.connection = current;
-                }
-                catch
-                {
-                    socket.Dispose();
-                    throw;
-                }
+                current = new PinnedSocketConnection();
+                this.connection = current;
             }
 
             using var deadline = new CancellationTokenSource();
@@ -125,7 +136,7 @@ namespace Scripts.Nakama.Tls
             {
                 var timedOut = Task.Delay(TimeSpan.FromSeconds(timeout), deadline.Token);
                 current.Canceller.ThrowIfCancellationRequested();
-                var connecting = current.Socket.ConnectAsync(uri, current.Canceller);
+                var connecting = this.OpenConnectionAsync(current, uri);
                 // Mono may leave the handshake pending after cancellation and disposal.
                 // Observe a later failure even when we stop waiting for the runtime task.
                 _ = connecting.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
@@ -166,6 +177,70 @@ namespace Scripts.Nakama.Tls
             }
         }
 
+        private async Task OpenConnectionAsync(PinnedSocketConnection current, Uri uri)
+        {
+            string host = PinnedWebSocketUpgrade.DnsHost(uri);
+            var tcp = await this.ConnectTcpAsync(current, host, uri.Port > 0 ? uri.Port : 443)
+                .ConfigureAwait(false);
+            SslStream stream;
+            lock (this.gate)
+            {
+                // Close may win before TCP finishes. Never publish a new transport after
+                // cleanup has captured the connection's resources for disposal.
+                if (current.Closing)
+                    throw new OperationCanceledException("The social socket was closed during connect.");
+                // The per-stream callback is the only trust decision on this hop. It is
+                // consulted for every handshake, including when the platform trusts the chain.
+                stream = new SslStream(new NetworkStream(tcp, true), false, (_, certificate, chain, errors) =>
+                    PinnedSocketTrust.Accepts(this.pin, certificate, errors));
+                current.Stream = stream;
+            }
+
+            await stream.AuthenticateAsClientAsync(host, null, SslProtocols.Tls12, false)
+                .ConfigureAwait(false);
+            await PinnedWebSocketUpgrade.NegotiateAsync(stream, uri, current.Canceller).ConfigureAwait(false);
+            lock (this.gate)
+            {
+                if (current.Closing)
+                    throw new OperationCanceledException("The social socket was closed during connect.");
+                current.Socket = WebSocket.CreateFromStream(stream, false, null, WebSocket.DefaultKeepAliveInterval);
+            }
+        }
+
+        private async Task<Socket> ConnectTcpAsync(PinnedSocketConnection current, string host, int port)
+        {
+            // Resolve and create one socket per address family, as ClientWebSocket did. Mono's
+            // TcpClient() binds an IPv4 socket up front and cannot reach an IPv6-only host.
+            IPAddress[] addresses = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
+            Exception last = null;
+            foreach (var address in addresses)
+            {
+                var tcp = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                lock (this.gate)
+                {
+                    if (current.Closing)
+                    {
+                        tcp.Dispose();
+                        throw new OperationCanceledException("The social socket was closed during connect.");
+                    }
+                    current.Tcp = tcp;
+                }
+
+                try
+                {
+                    await tcp.ConnectAsync(address, port).ConfigureAwait(false);
+                    return tcp;
+                }
+                catch (Exception error) when (!current.Closing)
+                {
+                    tcp.Dispose();
+                    last = error;
+                }
+            }
+
+            throw last ?? new SocketException((int)SocketError.HostNotFound);
+        }
+
         /// <inheritdoc/>
         public Task CloseAsync()
         {
@@ -179,7 +254,7 @@ namespace Scripts.Nakama.Tls
             }
         }
 
-        private async Task CloseConnectionAsync(Connection current)
+        private async Task CloseConnectionAsync(PinnedSocketConnection current)
         {
             try
             {
@@ -193,8 +268,8 @@ namespace Scripts.Nakama.Tls
             }
             finally
             {
-                // Cancellation and Dispose alone do not reliably end a Mono handshake.
-                // Abort and release this connection without awaiting the runtime connect task.
+                // Dispose TCP and TLS to unblock the handshake, and release this connection
+                // without awaiting a potentially stalled runtime connect task.
                 this.FinishConnection(current);
                 await current.Ended.Task.ConfigureAwait(false);
             }
@@ -203,7 +278,7 @@ namespace Scripts.Nakama.Tls
         /// <inheritdoc/>
         public async Task SendAsync(ArraySegment<byte> buffer, bool reliable, CancellationToken canceller)
         {
-            Connection current;
+            PinnedSocketConnection current;
             lock (this.gate)
             {
                 current = this.connection;
@@ -229,7 +304,7 @@ namespace Scripts.Nakama.Tls
             }
         }
 
-        private async Task ReceiveLoopAsync(Connection current)
+        private async Task ReceiveLoopAsync(PinnedSocketConnection current)
         {
             try
             {
@@ -282,7 +357,7 @@ namespace Scripts.Nakama.Tls
             }
         }
 
-        private void FinishConnection(Connection current)
+        private void FinishConnection(PinnedSocketConnection current)
         {
             bool notifyClosed;
             lock (this.gate)
@@ -298,41 +373,25 @@ namespace Scripts.Nakama.Tls
             {
                 current.Stopped.TrySetResult(true);
                 current.Cancellation.Cancel();
-                current.Socket.Abort();
             }
             finally
             {
                 try
                 {
-                    current.Socket.Dispose();
-                    current.Cancellation.Dispose();
-                    if (notifyClosed) this.Closed?.Invoke();
+                    current.Abort();
                 }
                 finally
                 {
-                    current.Ended.TrySetResult(true);
+                    try
+                    {
+                        current.Cancellation.Dispose();
+                        if (notifyClosed) this.Closed?.Invoke();
+                    }
+                    finally
+                    {
+                        current.Ended.TrySetResult(true);
+                    }
                 }
-            }
-        }
-
-        private sealed class Connection
-        {
-            public readonly ClientWebSocket Socket;
-            public readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
-            public readonly CancellationToken Canceller;
-            public readonly TaskCompletionSource<bool> Stopped =
-                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            public readonly TaskCompletionSource<bool> Ended =
-                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            public bool Connecting = true;
-            public volatile bool Closing;
-            public bool Finished;
-            public Task CloseTask;
-
-            public Connection(ClientWebSocket socket)
-            {
-                this.Socket = socket;
-                this.Canceller = this.Cancellation.Token;
             }
         }
     }

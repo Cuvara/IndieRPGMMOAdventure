@@ -20,10 +20,13 @@ namespace Tests.Editor.Nakama
     using Scripts.Nakama.Tls;
 
     /// <summary>
-    /// Exercises social socket trust, production adapter selection and loopback TLS.
+    /// Exercises social socket trust, production adapter selection and the real loopback
+    /// TCP + TLS + WebSocket upgrade the adapter performs itself.
     /// The two static certificates have the same subject but different keys, matching the
-    /// refusal pattern in <see cref="NakamaCertificatePinTests"/>. The device rerun must
-    /// separately establish Android IL2CPP behaviour; loopback covers the Editor runtime.
+    /// refusal pattern in <see cref="NakamaCertificatePinTests"/>. The loopback server's
+    /// certificate is self-signed on purpose: the platform refuses it, so a successful
+    /// handshake proves the pin, not the trust store, made the decision. The device rerun
+    /// must separately establish Android IL2CPP behaviour; loopback covers the Editor runtime.
     /// </summary>
     public sealed class PinnedSocketTests
     {
@@ -101,6 +104,10 @@ namespace Tests.Editor.Nakama
             "NL+KPrCdqS4y4aAkEV2pMJvCS8dsShUB2GC5Ktw/23QNczDyHToKJgYsJ8FdCIEz6FF5nsHfpjA7MB8wBwYFKw4DAhoEFKzUKfU7" +
             "Ryxk8+25JRHVOHFsjfIABBStYG83PSxh/35kI1QY/p4R0aPdvQICB9A=";
 
+        // Nakama carries the session token in the socket URI query. Every loopback URI holds
+        // this marker so refusals can prove they never echo the URI.
+        private const string QueryToken = "SECRET-session-token";
+
         private static byte[] PinnedDer => Convert.FromBase64String(PinnedBase64);
         private static byte[] ImpostorDer => Convert.FromBase64String(ImpostorBase64);
 
@@ -175,8 +182,10 @@ namespace Tests.Editor.Nakama
                 if (!pinMatches)
                 {
                     var error = Assert.CatchAsync<Exception>(() => adapter.ConnectAsync(server.Uri, 5));
-                    Assert.That(error, Is.InstanceOf<WebSocketException>().Or.InstanceOf<AuthenticationException>(),
-                        "Refusal must be a TLS/WebSocket failure, not a connect timeout.");
+                    Assert.IsTrue(IsTlsRefusal(error),
+                        "The impostor must be refused by the TLS handshake, not a timeout or upgrade: " +
+                        error.GetType().FullName);
+                    AssertOmitsToken(error);
                     Assert.IsNotNull(await Within(server.Completion));
                     Assert.IsFalse(server.Upgraded, "A rejected leaf must never reach the WebSocket upgrade.");
                     Assert.AreEqual(0, connected);
@@ -238,7 +247,7 @@ namespace Tests.Editor.Nakama
                     }
                 }
 
-                Assert.AreEqual(2, connected, "A reconnect must use a fresh, still-pinned ClientWebSocket.");
+                Assert.AreEqual(2, connected, "A reconnect must use a fresh, still-pinned connection.");
                 Assert.AreEqual(2, closed);
                 Assert.AreEqual(0, errors, "A normal peer close must not report a receive error.");
             }
@@ -300,6 +309,69 @@ namespace Tests.Editor.Nakama
             }
         }
 
+        [TestCase("ws")]
+        [TestCase("http")]
+        [TestCase("https")]
+        public void NonWssUriIsRefusedBeforeAnyNetworkIo(string scheme)
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                var uri = new Uri(scheme + "://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port +
+                    "/ws?token=" + QueryToken);
+                var adapter = new PinnedSocketAdapter(PinnedDer);
+                int connected = 0;
+                adapter.Connected += () => connected++;
+
+                var error = Assert.CatchAsync<ArgumentException>(() => adapter.ConnectAsync(uri, 5),
+                    "Plaintext must never be accepted by the pinned adapter.");
+                AssertOmitsToken(error);
+                Thread.Sleep(200);
+                Assert.IsFalse(listener.Pending(), "A refused scheme must not open a TCP connection.");
+                Assert.AreEqual(0, connected);
+                Assert.IsFalse(adapter.IsConnected);
+                Assert.IsFalse(adapter.IsConnecting);
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        [TestCase(UpgradeReply.WrongAccept)]
+        [TestCase(UpgradeReply.Forbidden)]
+        [TestCase(UpgradeReply.MissingUpgradeHeader)]
+        public async Task InvalidUpgradeResponseIsRefusedAndTheSameAdapterCanReconnect(UpgradeReply reply)
+        {
+            using var certificate = LoopbackCertificate();
+            var adapter = new PinnedSocketAdapter(certificate.RawData);
+            int connected = 0;
+            adapter.Connected += () => connected++;
+            try
+            {
+                using (var server = new LoopbackSocketServer(certificate, reply: reply))
+                {
+                    var error = Assert.CatchAsync<Exception>(() => adapter.ConnectAsync(server.Uri, 5));
+                    Assert.That(error, Is.TypeOf<WebSocketException>(),
+                        "The pinned TLS hop succeeded; only the upgrade check may refuse it.");
+                    AssertOmitsToken(error);
+                    Assert.IsTrue(server.Responded, "The server must have answered the upgrade request.");
+                    Assert.IsNull(await Within(server.Completion),
+                        "The handshake itself must have succeeded on the pinned leaf.");
+                    Assert.AreEqual(0, connected);
+                    Assert.IsFalse(adapter.IsConnected);
+                    Assert.IsFalse(adapter.IsConnecting);
+                }
+
+                await AssertReconnectsAsync(adapter, certificate);
+            }
+            finally
+            {
+                await Within(adapter.CloseAsync(), 2);
+            }
+        }
+
         [Test]
         public void SessionSelectsThePinnedSocketAdapter()
         {
@@ -339,6 +411,26 @@ namespace Tests.Editor.Nakama
 
         private static X509Certificate2 LoopbackCertificate() => new X509Certificate2(
             Convert.FromBase64String(LoopbackPfxBase64), "test-only", X509KeyStorageFlags.Exportable);
+
+        private static bool IsTlsRefusal(Exception error)
+        {
+            // Mono reports a refused handshake as AuthenticationException wrapping UnityTls's
+            // Mono.Security.Interface.TlsException (not referenceable from tests); accept
+            // either anywhere in the chain, and nothing that is merely a timeout or upgrade.
+            for (var current = error; current != null; current = current.InnerException)
+            {
+                if (current is AuthenticationException ||
+                    current.GetType().FullName == "Mono.Security.Interface.TlsException")
+                    return true;
+            }
+            return false;
+        }
+
+        private static void AssertOmitsToken(Exception error)
+        {
+            StringAssert.DoesNotContain(QueryToken, error.ToString(),
+                "The URI query carries the session token and must never reach an exception.");
+        }
 
         private static async Task AssertReconnectsAsync(PinnedSocketAdapter adapter, X509Certificate2 certificate)
         {
@@ -389,7 +481,9 @@ namespace Tests.Editor.Nakama
             public StalledSocketServer()
             {
                 this.listener.Start();
-                this.Uri = new Uri("ws://127.0.0.1:" + ((IPEndPoint)this.listener.LocalEndpoint).Port + "/ws");
+                // wss: TCP is accepted, TLS is never answered, so the stall is in the handshake.
+                this.Uri = new Uri("wss://127.0.0.1:" + ((IPEndPoint)this.listener.LocalEndpoint).Port +
+                    "/ws?token=" + QueryToken);
                 _ = this.RunAsync();
             }
 
@@ -399,7 +493,7 @@ namespace Tests.Editor.Nakama
                 {
                     using var client = await this.listener.AcceptTcpClientAsync().ConfigureAwait(false);
                     this.Accepted.TrySetResult(true);
-                    // Hold TCP open without answering the WebSocket upgrade, even if the
+                    // Hold TCP open without answering the TLS ClientHello, even if the
                     // adapter abandons it and connects to a different loopback server.
                     await this.stopped.Task.ConfigureAwait(false);
                 }
@@ -416,6 +510,14 @@ namespace Tests.Editor.Nakama
             }
         }
 
+        public enum UpgradeReply
+        {
+            Valid,
+            WrongAccept,
+            Forbidden,
+            MissingUpgradeHeader,
+        }
+
         private sealed class LoopbackSocketServer : IDisposable
         {
             private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
@@ -423,19 +525,26 @@ namespace Tests.Editor.Nakama
             private readonly CancellationToken canceller;
             private readonly X509Certificate2 certificate;
             private readonly bool closeFromServer;
+            private readonly UpgradeReply reply;
             public readonly TaskCompletionSource<string> FromClient =
                 new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             public Uri Uri { get; }
             public Task<Exception> Completion { get; }
+            /// <summary>The server sent a valid 101 and switched to WebSocket framing.</summary>
             public bool Upgraded { get; private set; }
+            /// <summary>The server read an upgrade request and wrote its configured reply.</summary>
+            public bool Responded { get; private set; }
 
-            public LoopbackSocketServer(X509Certificate2 certificate, bool closeFromServer = false)
+            public LoopbackSocketServer(X509Certificate2 certificate, bool closeFromServer = false,
+                UpgradeReply reply = UpgradeReply.Valid)
             {
                 this.certificate = certificate;
                 this.closeFromServer = closeFromServer;
+                this.reply = reply;
                 this.canceller = this.deadline.Token;
                 this.listener.Start();
-                this.Uri = new Uri("wss://127.0.0.1:" + ((IPEndPoint)this.listener.LocalEndpoint).Port + "/ws");
+                this.Uri = new Uri("wss://127.0.0.1:" + ((IPEndPoint)this.listener.LocalEndpoint).Port +
+                    "/ws?token=" + QueryToken);
                 this.canceller.Register(this.listener.Stop);
                 this.Completion = Task.Run(this.RunAsync);
             }
@@ -450,6 +559,24 @@ namespace Tests.Editor.Nakama
                     await stream.AuthenticateAsServerAsync(this.certificate, false, SslProtocols.Tls12, false)
                         .ConfigureAwait(false);
                     await this.UpgradeAsync(stream).ConfigureAwait(false);
+                    if (this.reply != UpgradeReply.Valid)
+                    {
+                        // The client must refuse this reply and drop the connection; an abrupt
+                        // TCP close without TLS close_notify surfaces as IOException.
+                        var drain = new byte[256];
+                        try
+                        {
+                            while (await stream.ReadAsync(drain, 0, drain.Length, this.canceller)
+                                .ConfigureAwait(false) > 0)
+                            {
+                            }
+                        }
+                        catch (IOException) when (!this.canceller.IsCancellationRequested)
+                        {
+                        }
+                        return null;
+                    }
+
                     this.Upgraded = true;
                     using var socket = WebSocket.CreateFromStream(stream, true, null, TimeSpan.FromSeconds(30));
                     await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes("pin-")),
@@ -515,8 +642,30 @@ namespace Tests.Editor.Nakama
                 using var sha1 = SHA1.Create();
                 string accept = Convert.ToBase64String(sha1.ComputeHash(
                     Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
-                byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\n" +
-                    "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+                if (this.reply == UpgradeReply.WrongAccept)
+                    accept = Convert.ToBase64String(sha1.ComputeHash(Encoding.ASCII.GetBytes(key)));
+                string text;
+                switch (this.reply)
+                {
+                    case UpgradeReply.Forbidden:
+                        // Echo the request token the way a careless proxy might; the client
+                        // must still not repeat it.
+                        text = "HTTP/1.1 403 Forbidden " + QueryToken + "\r\nContent-Length: 0\r\n\r\n";
+                        break;
+                    case UpgradeReply.MissingUpgradeHeader:
+                        text = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n" +
+                            "Sec-WebSocket-Accept: " + accept + "\r\n\r\n";
+                        break;
+                    default:
+                        text = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n" +
+                            "Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n";
+                        break;
+                }
+
+                byte[] response = Encoding.ASCII.GetBytes(text);
+                // Set before writing: the client may refuse the reply before this write's
+                // continuation runs.
+                this.Responded = true;
                 await stream.WriteAsync(response, 0, response.Length, this.canceller).ConfigureAwait(false);
             }
 
