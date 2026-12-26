@@ -20,11 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **The Nakama social WebSocket now pins the Nakama leaf certificate** with the same resolved pin as HTTP.
-  `PinnedSocketAdapter` owns the `ClientWebSocket` directly; loopback TLS EditMode tests cover matching-leaf acceptance,
-  mismatched-leaf refusal and reconnects. The adapter enforces its own connect deadline and close: a handshake that
-  stalls after TCP accept is aborted and released, so later reconnects work. With no pin, the SDK system-trust path is unchanged; WebGL uses browser TLS
-  and cannot pin this socket.
+- **The Nakama social WebSocket pin now runs on the real handshake.** Unity's `ClientWebSocket` (Mono and IL2CPP class
+  libraries, 6000.6.7f1) ignores `ClientWebSocketOptions.RemoteCertificateValidationCallback`, so the pin never ran and a
+  pinned self-signed Nakama was always refused (`UNITYTLS_X509VERIFY_FLAG_NOT_TRUSTED`). `PinnedSocketAdapter` now opens
+  TCP itself (one socket per resolved address, so IPv4 and IPv6 work), runs TLS 1.2 through an `SslStream` with the
+  leaf-pin callback, performs the RFC 6455 upgrade itself, then wraps the stream with `WebSocket.CreateFromStream`.
+  The pin is still an exact leaf DER match. The pinned socket is `wss` only, and error messages never contain the URI
+  (its query carries the session token). EditMode loopback tests prove the pinned self-signed leaf is accepted and an
+  impostor refused on the real handshake, and cover bad upgrade responses, the connect deadline, close during a stalled
+  handshake and reconnects. With no pin, the SDK system-trust path is unchanged; WebGL uses browser TLS and cannot pin
+  this socket. Android device behaviour is confirmed only by the device rerun.
 - **Matchmaking and report-player layouts now load from Resources** when Addressables has no location for their key.
   The screen-key EditMode test checks that each registered screen key resolves to an existing layout.
 - **In-game UI documents now honour the safe area**, including Android stable system-bar insets, keeping HUD and

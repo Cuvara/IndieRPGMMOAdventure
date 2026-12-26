@@ -271,18 +271,30 @@ A hop can be pinned in three ways. The first that has a value wins, per hop:
 
 So an explicit path beats a baked inline PEM, and a baked inline PEM beats the trust store.
 
-The Nakama social WebSocket uses the same resolved Nakama pin as HTTP. `PinnedSocketAdapter` implements
-`ISocketAdapter` directly, creates a fresh `ClientWebSocket` for each connect, and sets the pinned
-`RemoteCertificateValidationCallback` on that same socket before the TLS handshake. It owns the receive loop,
-uses the SDK's 10-second send timeout, and disposes the connection on close. It enforces the connect deadline
-and a close during connect itself, aborting and releasing the socket without waiting for the runtime handshake
-task: on Mono, cancellation and `Dispose` alone can leave a stalled handshake pending forever, which would leave
-the adapter "connecting" and refuse every later reconnect. It does not wrap Nakama 3.9.0's
-`WebSocketStdlibAdapter`, whose connect method replaces supplied sockets. The pin accepts only a byte-for-byte
-match of the presented leaf certificate and changes no global TLS validation. With no pin, the SDK default
-socket and system trust remain in use. WebGL uses the browser adapter and requires browser-trusted TLS.
-EditMode tests exercise the trust decision and real loopback TLS handshakes, including mismatched-leaf refusal
-and reconnects, plus a stalled-handshake listener for the deadline and close paths. Android IL2CPP runtime behaviour is proven only by the device rerun.
+The Nakama social WebSocket uses the same resolved Nakama pin as HTTP. Unity's `ClientWebSocket` cannot carry it:
+in both the Mono and IL2CPP class libraries (IL checked on 6000.6.7f1), `WebSocketHandle.ConnectAsyncCore` builds
+`new SslStream(stream)` with no callback, and nothing reads `ClientWebSocketOptions.RemoteCertificateValidationCallback`.
+A pinned self-signed Nakama was therefore refused with `UNITYTLS_X509VERIFY_FLAG_NOT_TRUSTED`.
+
+`PinnedSocketAdapter` implements `ISocketAdapter` directly and owns the whole connection. It resolves the host and
+connects TCP with one socket per resolved address (IPv4 and IPv6), runs TLS 1.2 through an `SslStream` whose own
+callback is the leaf pin, performs the RFC 6455 upgrade itself (it checks the 101 status, `Upgrade`, `Connection` and
+`Sec-WebSocket-Accept`), then wraps the stream with `WebSocket.CreateFromStream`. It owns the receive loop and uses the
+SDK's 10-second send timeout. It enforces the connect deadline and a close during connect itself by disposing the TCP,
+TLS and WebSocket objects, so a stalled handshake cannot leave the adapter "connecting" and refuse later reconnects.
+
+Rules:
+
+- The pin accepts only a byte-for-byte match of the presented leaf certificate and refuses every other one.
+- No global `ServicePointManager` callback is used, on purpose: no process-wide TLS validation changes.
+- The pinned socket is `wss` only. Any other scheme is refused before network I/O. A Nakama pin is only loaded for
+  `https`, so production always reaches it with `wss`.
+- Error messages never contain the socket URI, because its query carries the session token.
+- With no pin, the SDK default socket and system trust remain in use. WebGL uses the browser adapter, requires
+  browser-trusted TLS and cannot pin this hop.
+
+EditMode loopback tests drive the real handshake: the pinned self-signed leaf is accepted, a same-subject impostor is
+refused by TLS, and bad upgrade responses are refused. Android IL2CPP behaviour is confirmed only by the device rerun.
 
 **Producing the pin value.** Encode the server's public certificate (never the key). One certificate
 serves both hops:
