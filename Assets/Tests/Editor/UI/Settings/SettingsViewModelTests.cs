@@ -20,10 +20,54 @@ namespace Tests.Editor.UI.Settings
             this.Open();
             Assert.That(this.ViewModel.MasterVolume, Is.EqualTo(this.Model.MasterVolume).And.EqualTo(0.35f));
             Assert.That(this.ViewModel.GraphicsQualityIndex, Is.EqualTo(this.Model.GraphicsQuality).And.EqualTo(1));
-            Assert.That(this.ViewModel.GraphicsQuality, Is.EqualTo("Medium"));
+            Assert.That(this.ViewModel.GraphicsQuality, Is.EqualTo("PC"));
             Assert.That(this.Model.Language, Is.EqualTo("en"));
             Assert.That(this.ViewModel.Language, Is.EqualTo("English"));
-            Assert.That(this.Runtime.Applies, Is.EqualTo(1));
+            Assert.That(this.Runtime.Applies, Is.Zero);
+            Assert.That(PlayerPrefs.HasKey("settings.music_volume"), Is.False, "opening must not call SettingsModel.Save");
+        }
+
+        [Test]
+        public void Open_WithoutSavedPreferences_ShowsLiveMobileAndVolumeWithoutSavingOrApplying()
+        {
+            this.Runtime.CurrentMasterVolume = 0.65f;
+            this.Runtime.CurrentQualityLevel = 0;
+            this.Open();
+            Assert.That(this.ViewModel.QualityChoices, Is.EqualTo(new[] { "Mobile", "PC" }));
+            Assert.That(this.ViewModel.GraphicsQualityIndex, Is.Zero);
+            Assert.That(this.ViewModel.GraphicsQuality, Is.EqualTo("Mobile"));
+            Assert.That(this.ViewModel.MasterVolume, Is.EqualTo(0.65f));
+            Assert.That(this.Runtime.Applies, Is.Zero);
+            foreach (var key in new[] { "settings.master_volume", "settings.music_volume", "settings.sfx_volume",
+                         "settings.graphics_quality", "settings.fullscreen", "settings.vsync", "settings.language" })
+                Assert.That(PlayerPrefs.HasKey(key), Is.False, key + " must remain absent after Open");
+        }
+
+        [Test]
+        public void Open_WithoutSavedQuality_UsesLivePcLevelInsteadOfModelDefault()
+        {
+            this.Runtime.CurrentQualityLevel = 1;
+            this.Open();
+            Assert.That(this.ViewModel.GraphicsQualityIndex, Is.EqualTo(1));
+            Assert.That(this.ViewModel.GraphicsQuality, Is.EqualTo("PC"));
+            Assert.That(this.Runtime.Applies, Is.Zero);
+            Assert.That(PlayerPrefs.HasKey("settings.graphics_quality"), Is.False);
+        }
+
+        [Test]
+        public void Reopen_ReloadsLiveUnsavedValuesWithoutSavingOrApplying()
+        {
+            this.Open();
+            this.Subscriptions.Dispose();
+            this.Runtime.CurrentMasterVolume = 0.45f;
+            this.Runtime.CurrentQualityLevel = 1;
+            this.Subscriptions = new ScreenSubscriptions();
+            this.Open();
+            Assert.That(this.ViewModel.MasterVolume, Is.EqualTo(0.45f));
+            Assert.That(this.ViewModel.GraphicsQualityIndex, Is.EqualTo(1));
+            Assert.That(this.Runtime.Applies, Is.Zero);
+            Assert.That(PlayerPrefs.HasKey("settings.master_volume"), Is.False);
+            Assert.That(PlayerPrefs.HasKey("settings.graphics_quality"), Is.False);
         }
 
         [Test]
@@ -33,17 +77,19 @@ namespace Tests.Editor.UI.Settings
             var changed = new List<string>();
             this.ViewModel.propertyChanged += (_, args) => changed.Add(args.propertyName);
             this.ViewModel.MasterVolume = 0.2f;
-            this.ViewModel.GraphicsQualityIndex = 0;
+            this.ViewModel.GraphicsQualityIndex = 1;
             Assert.That(this.Model.MasterVolume, Is.EqualTo(0.2f));
-            Assert.That(this.Model.GraphicsQuality, Is.Zero);
+            Assert.That(this.Model.GraphicsQuality, Is.EqualTo(1));
             Assert.That(changed, Does.Contain(nameof(SettingsViewModel.MasterVolume)));
             Assert.That(changed, Does.Contain(nameof(SettingsViewModel.GraphicsQuality)));
             Assert.That(changed, Does.Contain(nameof(SettingsViewModel.GraphicsQualityIndex)));
             var loaded = new SettingsModel();
             loaded.Load();
             Assert.That(loaded.MasterVolume, Is.EqualTo(0.2f));
-            Assert.That(loaded.GraphicsQuality, Is.Zero);
-            Assert.That(this.Runtime.Applies, Is.EqualTo(3));
+            Assert.That(loaded.GraphicsQuality, Is.EqualTo(1));
+            Assert.That(this.Runtime.Applies, Is.EqualTo(2));
+            Assert.That(this.Runtime.AppliedMasterVolume, Is.EqualTo(0.2f));
+            Assert.That(this.Runtime.AppliedQualityLevel, Is.EqualTo(1));
         }
 
         [Test]
@@ -58,22 +104,23 @@ namespace Tests.Editor.UI.Settings
             this.ViewModel.MasterVolume = float.PositiveInfinity;
             this.ViewModel.MasterVolume = float.NegativeInfinity;
             Assert.That(this.Model.MasterVolume, Is.EqualTo(1f));
-            Assert.That(this.Runtime.Applies, Is.EqualTo(3));
+            Assert.That(this.Runtime.Applies, Is.EqualTo(2));
         }
 
         [Test]
-        public void Open_NormalizesOutOfRangePreferencesAndUnsupportedLocale()
+        public void Open_NormalizesDisplayWithoutRewritingOutOfRangePreferencesOrUnsupportedLocale()
         {
             PlayerPrefs.SetFloat("settings.master_volume", -3f);
             PlayerPrefs.SetInt("settings.graphics_quality", 99);
             PlayerPrefs.SetString("settings.language", "vi");
-            this.Runtime.QualityNames = new[] { "Low", "Medium" };
-            this.ViewModel = new SettingsViewModel(this.Model, this.Session, this.Runtime);
             this.Open();
             Assert.That(this.Model.MasterVolume, Is.Zero);
             Assert.That(this.Model.GraphicsQuality, Is.EqualTo(1));
             Assert.That(this.Model.Language, Is.EqualTo("en"));
-            Assert.That(PlayerPrefs.GetString("settings.language"), Is.EqualTo("en"));
+            Assert.That(PlayerPrefs.GetFloat("settings.master_volume"), Is.EqualTo(-3f));
+            Assert.That(PlayerPrefs.GetInt("settings.graphics_quality"), Is.EqualTo(99));
+            Assert.That(PlayerPrefs.GetString("settings.language"), Is.EqualTo("vi"));
+            Assert.That(this.Runtime.Applies, Is.Zero);
         }
 
         [Test]
@@ -84,6 +131,9 @@ namespace Tests.Editor.UI.Settings
             this.Open();
             Assert.That(this.Model.MasterVolume, Is.EqualTo(1f));
             Assert.That(this.Model.GraphicsQuality, Is.Zero);
+            Assert.That(PlayerPrefs.GetFloat("settings.master_volume"), Is.EqualTo(4f));
+            Assert.That(PlayerPrefs.GetInt("settings.graphics_quality"), Is.EqualTo(-10));
+            Assert.That(this.Runtime.Applies, Is.Zero);
         }
 
         [Test]
@@ -92,11 +142,25 @@ namespace Tests.Editor.UI.Settings
             this.Open();
             this.ViewModel.GraphicsQuality = "Unknown";
             this.ViewModel.GraphicsQualityIndex = -1;
-            this.ViewModel.GraphicsQualityIndex = 4;
-            Assert.That(this.Model.GraphicsQuality, Is.EqualTo(2));
+            this.ViewModel.GraphicsQualityIndex = 2;
+            Assert.That(this.Model.GraphicsQuality, Is.Zero);
+            Assert.That(this.Runtime.Applies, Is.Zero);
+            this.ViewModel.GraphicsQuality = "PC";
+            Assert.That(this.Model.GraphicsQuality, Is.EqualTo(1));
             Assert.That(this.Runtime.Applies, Is.EqualTo(1));
-            this.ViewModel.GraphicsQuality = "Ultra";
-            Assert.That(this.Model.GraphicsQuality, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void UnchangedInput_DoesNotSaveOrApply()
+        {
+            this.Open();
+            this.ViewModel.MasterVolume = this.ViewModel.MasterVolume;
+            this.ViewModel.GraphicsQualityIndex = this.ViewModel.GraphicsQualityIndex;
+            this.ViewModel.LanguageIndex = this.ViewModel.LanguageIndex;
+            Assert.That(this.Runtime.Applies, Is.Zero);
+            Assert.That(PlayerPrefs.HasKey("settings.master_volume"), Is.False);
+            Assert.That(PlayerPrefs.HasKey("settings.graphics_quality"), Is.False);
+            Assert.That(PlayerPrefs.HasKey("settings.language"), Is.False);
         }
 
         [Test]

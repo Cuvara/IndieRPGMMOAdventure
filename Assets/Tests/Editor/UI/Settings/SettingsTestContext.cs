@@ -74,9 +74,18 @@ namespace Tests.Editor.UI.Settings
 
         protected sealed class FakeSettingsRuntime : ISettingsRuntime
         {
-            public IReadOnlyList<string> QualityNames { get; set; } = new[] { "Low", "Medium", "High", "Ultra" };
+            public IReadOnlyList<string> QualityNames { get; set; } = new[] { "Mobile", "PC" };
+            public float CurrentMasterVolume { get; set; } = 1f;
+            public int CurrentQualityLevel { get; set; }
             public int Applies;
-            public void Apply(SettingsModel settings) => this.Applies++;
+            public float AppliedMasterVolume;
+            public int AppliedQualityLevel;
+            public void Apply(float masterVolume, int qualityLevel)
+            {
+                this.Applies++;
+                this.AppliedMasterVolume = this.CurrentMasterVolume = masterVolume;
+                this.AppliedQualityLevel = this.CurrentQualityLevel = qualityLevel;
+            }
         }
 
         protected sealed class FakeSettingsSession : ISettingsSession

@@ -125,16 +125,12 @@ namespace Scripts.UI.Settings
             return UniTask.CompletedTask;
         }
 
-        /// <summary>Loads and normalizes package persistence; public for isolated EditMode tests.</summary>
+        /// <summary>Loads display values only; public for isolated EditMode tests.</summary>
         public void Open(ScreenSubscriptions subscriptions, CancellationToken cancellationToken = default)
         {
             if (subscriptions == null) throw new ArgumentNullException(nameof(subscriptions));
             cancellationToken.ThrowIfCancellationRequested();
-            this.settings.Load();
-            var volume = this.settings.MasterVolume;
-            this.settings.SetMasterVolume(float.IsNaN(volume) || float.IsInfinity(volume) ? 1f : volume);
-            this.settings.SetGraphicsQuality(this.ClampQuality(this.settings.GraphicsQuality));
-            this.settings.SetLanguage("en");
+            SettingsRuntime.LoadPreferences(this.settings, this.runtime);
             this.screenLifetime?.Cancel();
             this.screenLifetime?.Dispose();
             var currentLifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -151,7 +147,6 @@ namespace Scripts.UI.Settings
                 currentLifetime.Dispose();
                 this.RefreshCommands();
             });
-            this.Persist();
             this.NotifyAlso(nameof(this.MasterVolume), nameof(this.GraphicsQuality), nameof(this.GraphicsQualityIndex),
                 nameof(this.Language), nameof(this.LanguageIndex), nameof(this.ConfirmingLogout));
             this.RefreshCommands();
@@ -170,7 +165,7 @@ namespace Scripts.UI.Settings
         private void Persist()
         {
             this.settings.Save();
-            this.runtime.Apply(this.settings);
+            this.runtime.Apply(this.settings.MasterVolume, this.settings.GraphicsQuality);
         }
 
         private async UniTask CloseAsync(CancellationToken cancellationToken)

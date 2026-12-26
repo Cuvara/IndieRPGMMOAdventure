@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **A Settings screen** opens from the safe-area HUD entry and provides master volume, graphics quality,
-  English language and confirmed logout controls, with settings persisted through `SettingsModel`.
+  English language and confirmed logout controls, with settings persisted through `SettingsModel` on edit.
+  Opening only displays values, using live volume and quality when no preference is saved; saved choices
+  restore once at scene startup. The runtime adapter applies master volume and quality without assigning
+  fullscreen or VSync. The client uses dark mode; light-sheet switching and release are covered by an
+  EditMode regression, with rendered theme validation pending.
 
 ### Fixed
 

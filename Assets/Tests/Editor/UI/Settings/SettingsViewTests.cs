@@ -1,6 +1,12 @@
 namespace Tests.Editor.UI.Settings
 {
+    using System;
     using System.Collections.Generic;
+    using System.Reflection;
+    using Cuvara.UIToolkit.Core;
+    using Cuvara.UIToolkit.Flow;
+    using Cuvara.UIToolkit.Theme;
+    using Cysharp.Threading.Tasks;
     using NUnit.Framework;
     using Scripts.UI.Settings;
     using UnityEditor;
@@ -87,6 +93,46 @@ namespace Tests.Editor.UI.Settings
             this.ViewModel.MasterVolume = 0.125f;
             Assert.That(volume.value, Is.EqualTo(previous));
             Assert.DoesNotThrow(() => this.view.Unbind());
+        }
+
+        [Test]
+        public void SharedTheme_SwitchesSettingsFromDarkToLightAndStopsFollowingAfterUnbind()
+        {
+            var light = AssetDatabase.LoadAssetAtPath<StyleSheet>(
+                "Assets/UI/Settings/Resources/Settings/SettingsLight.uss");
+            var dark = AssetDatabase.LoadAssetAtPath<StyleSheet>(
+                "Assets/UI/Settings/Resources/Settings/SettingsDark.uss");
+            Assert.That(light, Is.Not.Null);
+            Assert.That(dark, Is.Not.Null.And.Not.SameAs(light));
+            var theme = new CuvaraThemeService();
+            theme.RegisterModeSheets(light, dark);
+            theme.SetModeSheet(dark);
+            this.view.Bind(this.ViewModel);
+            var bindings = this.view.Bindings;
+            var navigator = new FakeNavigator();
+            using var entry = new SettingsEntryPoint(this.Session, new SettingsScreenToggle(navigator),
+                new UnusedLayoutLoader(), theme, navigator, this.Model, this.Runtime);
+            // Drive the actual activation hook without starting a UIDocument in EditMode.
+            var flow = typeof(BaseScreenViewModel).Assembly.GetType("Cuvara.UIToolkit.Flow.IFlowDriven", true);
+            flow.GetMethod("AttachView").Invoke(this.ViewModel, new object[] { this.view });
+            typeof(SettingsEntryPoint).GetMethod("OnScreenActivated", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(entry, new object[] { this.ViewModel });
+            Assert.That(this.view.Root.styleSheets.Contains(dark), Is.True);
+            Assert.That(this.view.Root.styleSheets.Contains(light), Is.False);
+            theme.SetModeSheet(light);
+            Assert.That(this.view.Root.styleSheets.Contains(light), Is.True);
+            Assert.That(this.view.Root.styleSheets.Contains(dark), Is.False);
+            this.view.Unbind();
+            Assert.That(bindings.LiveCount, Is.Zero);
+            Assert.That(this.view.Root.styleSheets.Contains(light), Is.False);
+            theme.SetModeSheet(dark);
+            Assert.That(this.view.Root.styleSheets.Contains(dark), Is.False, "unbind must remove theme tracking");
+        }
+
+        private sealed class UnusedLayoutLoader : IVisualTreeAssetLoader
+        {
+            public UniTask<VisualTreeAsset> LoadAsync(string key) =>
+                throw new InvalidOperationException("The theme test must not start a UI document.");
         }
     }
 }

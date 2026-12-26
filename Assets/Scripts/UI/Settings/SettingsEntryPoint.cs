@@ -25,6 +25,8 @@ namespace Scripts.UI.Settings
         private readonly IVisualTreeAssetLoader loader;
         private readonly ICuvaraThemeService theme;
         private readonly IScreenNavigator navigator;
+        private readonly SettingsModel settings;
+        private readonly ISettingsRuntime runtime;
         private readonly HashSet<VisualElement> themedScreens = new HashSet<VisualElement>();
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private GameObject host;
@@ -36,19 +38,23 @@ namespace Scripts.UI.Settings
         private bool disposed;
 
         public SettingsEntryPoint(ISettingsSession session, ISettingsScreenToggle toggle,
-            IVisualTreeAssetLoader loader, ICuvaraThemeService theme, IScreenNavigator navigator)
+            IVisualTreeAssetLoader loader, ICuvaraThemeService theme, IScreenNavigator navigator,
+            SettingsModel settings, ISettingsRuntime runtime)
         {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             this.toggle = toggle ?? throw new ArgumentNullException(nameof(toggle));
             this.loader = loader ?? throw new ArgumentNullException(nameof(loader));
             this.theme = theme ?? throw new ArgumentNullException(nameof(theme));
             this.navigator = navigator ?? throw new ArgumentNullException(nameof(navigator));
+            this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            this.runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         }
 
         public void Start()
         {
             if (this.disposed || this.started || Application.isBatchMode) return;
             this.started = true;
+            SettingsRuntime.ApplySavedPreferences(this.settings, this.runtime);
             this.navigator.ScreenActivated += this.OnScreenActivated;
             var settings = Resources.Load<PanelSettings>(PanelSettingsResource);
             if (settings == null)

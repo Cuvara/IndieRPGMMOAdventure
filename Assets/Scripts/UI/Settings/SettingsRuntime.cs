@@ -8,13 +8,46 @@ namespace Scripts.UI.Settings
     public interface ISettingsRuntime
     {
         IReadOnlyList<string> QualityNames { get; }
-        void Apply(SettingsModel settings);
+        float CurrentMasterVolume { get; }
+        int CurrentQualityLevel { get; }
+        void Apply(float masterVolume, int qualityLevel);
     }
 
-    /// <summary>The package already applies master audio, quality, fullscreen and VSync.</summary>
+    /// <summary>Applies only the audio and graphics values exposed by the client screen.</summary>
     public sealed class SettingsRuntime : ISettingsRuntime
     {
+        private const string MasterVolumeKey = "settings.master_volume";
+        private const string GraphicsQualityKey = "settings.graphics_quality";
+
         public IReadOnlyList<string> QualityNames => QualitySettings.names;
-        public void Apply(SettingsModel settings) => settings.Apply();
+        public float CurrentMasterVolume => AudioListener.volume;
+        public int CurrentQualityLevel => QualitySettings.GetQualityLevel();
+
+        public void Apply(float masterVolume, int qualityLevel)
+        {
+            AudioListener.volume = masterVolume;
+            QualitySettings.SetQualityLevel(qualityLevel, true);
+        }
+
+        /// <summary>Loads display values without saving preferences or changing the runtime.</summary>
+        public static void LoadPreferences(SettingsModel settings, ISettingsRuntime runtime)
+        {
+            settings.Load();
+            // SettingsModel's defaults are not the active platform's audio or quality defaults.
+            var volume = PlayerPrefs.HasKey(MasterVolumeKey) ? settings.MasterVolume : runtime.CurrentMasterVolume;
+            settings.SetMasterVolume(float.IsNaN(volume) || float.IsInfinity(volume) ? 1f : volume);
+            var quality = PlayerPrefs.HasKey(GraphicsQualityKey) ? settings.GraphicsQuality : runtime.CurrentQualityLevel;
+            var maxQuality = Mathf.Max(0, Mathf.Min(runtime.QualityNames.Count, 4) - 1);
+            settings.SetGraphicsQuality(Mathf.Clamp(quality, 0, maxQuality));
+            settings.SetLanguage("en");
+        }
+
+        /// <summary>Restores saved choices at scene startup; missing values retain their live defaults.</summary>
+        public static void ApplySavedPreferences(SettingsModel settings, ISettingsRuntime runtime)
+        {
+            if (!PlayerPrefs.HasKey(MasterVolumeKey) && !PlayerPrefs.HasKey(GraphicsQualityKey)) return;
+            LoadPreferences(settings, runtime);
+            runtime.Apply(settings.MasterVolume, settings.GraphicsQuality);
+        }
     }
 }
