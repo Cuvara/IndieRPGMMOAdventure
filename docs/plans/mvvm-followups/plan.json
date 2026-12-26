@@ -204,6 +204,7 @@
         "scripts/checks/unity-csc.py",
         "scripts/checks/unity-csc.sh",
         "tests/unity-csc.test.sh",
+        "tests/unity-csc.test.py",
         "changelog.d/mvvm-followups-csc-engine-refs.md"
       ],
       "checks": [
