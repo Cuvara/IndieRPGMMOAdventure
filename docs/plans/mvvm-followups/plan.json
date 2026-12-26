@@ -1,0 +1,166 @@
+{
+  "schema": "rpg-factory.pipeline-plan/1",
+  "id": "mvvm-followups",
+  "title": "fix(ui): mvvm-rollout follow-ups (last client presenters, frostbun leftovers, test flakes, pipeline and csc harness lows)",
+  "goal": "Close the backlog entry mvvm-rollout-followups (rpg-factory docs/plans/backlog.md, merged in rpg-factory PR #191) after plan mvvm-rollout finished on 2026-12-25 (client PR #200 merged into develop at 5b4ba4c, uitoolkit v0.14.0, plugin PR #188, bridge PR #18). Owner decisions: MVVM is the only UI pattern (no presenters, no IXxxView interfaces; ViewModel + BaseBindableView, TwoWay only for input values, actions through commands); GameFoundation (com.gdk.core, com.gdk.3rd) is dropped; Codex is OFF, run every step on Claude; the owner delegated merges of green PRs and tags to the run lead (2026-12-22). Rules for every task: English only for everything written; CHANGELOG [Unreleased] entry per touched repo (rpg-factory uses changelog.d/ fragments; UIToolkit CHANGELOG.md mixes UTF-8 and cp1252 bytes, edit it byte-safely); docs updated before done; a .meta for every new Unity-visible file and folder outside ~ folders; never hand-edit scene or prefab YAML; implementers run no suites, the checks name them; no local Unity batchmode (Unity MCP is down): Unity tests run in the repo CI. Client: the main checkout ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure belongs to another session (feat/social/s9-social-client with uncommitted changes) and is never touched; owner waiver 2026-12-25: client work runs in the linked worktree ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-followups (branch fix/ui/mvvm-followups from origin/develop 5b4ba4c); the client is a no-worktree repo, so client task leads commit there directly. A Unity compile can be checked with the csc harness %TEMP%/uitk-compile/compile.sh (usage in its header); point its SA path at the worktree Library if present, and remember it falls back to the main checkout Library/ScriptAssemblies (that is exactly the bug task plugin-csc-harness fixes). UIToolkit: plan s14-packages-mvp (run run_23a2d40f9a5f) owns UIToolkit v0.14.1 and edits Tests/Runtime/Prototype/PrototypeTransitionTests.cs; the flake fix here touches only PrototypeRunnerTests and needs no release (test-only, merge to main, no tag); if a file overlaps, ask that run lead first.",
+  "tier": "M",
+  "topic": "fix/ui/mvvm-followups",
+  "deliver": "pr",
+  "repos": {
+    "client": {
+      "path": "../../..",
+      "base": "develop"
+    },
+    "uitoolkit": {
+      "path": "../../../../../UIToolkit",
+      "base": "main"
+    },
+    "netcode": {
+      "path": "../../../../../Netcode",
+      "base": "develop"
+    },
+    "plugin": {
+      "path": "../../../../../rpg-factory",
+      "base": "main"
+    }
+  },
+  "tasks": [
+    {
+      "id": "client-presenters-mvvm",
+      "repo": "client",
+      "kind": "code",
+      "tier": "M",
+      "grade": "standard",
+      "grade_reason": "Two small presenters move to the established MVVM shape; DI and tests change with them.",
+      "deps": [],
+      "resources": [],
+      "objective": "Convert the last two client presenters to MVVM on com.cuvara.uitoolkit v0.14.0: Assets/Scripts/UI/Hud/Currency/CurrencyHudPresenter.cs and Assets/Scripts/Session/SessionStatusPresenter.cs. Follow the shape already in the client (ShopViewModel/ShopView, GameplayPanelViewModel/GameplayPanelView, HudViewModel/HudView + HudSink) and UIToolkit Documentation~/MVVM.md: a ViewModel (BindableViewModel or BaseScreenViewModel, [CreateProperty] notifying properties, UICommand for actions; the v0.14.0 [ObservableProperty]/[UICommand] generator may be used) and a View deriving BaseBindableView<TViewModel> binding through ViewBindings; delete any IXxxView interface and the presenter. Update every caller and registration (Assets/Scripts/DI/EconomySceneDriver.cs, MainSceneInstaller.cs, MainSessionDriver.cs) and the tests (Assets/Tests/Editor/ContainerResolutionTests.cs, Economy/Hud/CurrencyHudTests.cs, SessionRecoveryTests.cs): keep every behaviour the tests assert, rename tests to the new types, never delete or [Ignore] a test to pass. Update docs/ECONOMY.md, docs/HUD-BRIDGE.md and docs/UI-ARCHITECTURE.md; afterwards grep -rn 'Presenter' Assets/Scripts docs must show no UI presenter left (name any non-UI hit in the report). Same task: remove the com.frostbun leftovers of the GameFoundation removal: the com.frostbun scope in Packages/manifest.json scopedRegistries (drop the scope only; keep the registry while other scopes remain), the com.frostbun line in ProjectSettings/PackageManagerSettings.asset (edit the scope list line only, keep the file's YAML layout), and CLAUDE.md line ~518; first prove nothing in Packages/manifest.json or packages-lock.json still needs com.frostbun. CHANGELOG [Unreleased]. Work only in ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-followups.",
+      "paths": [
+        "Assets/Scripts/",
+        "Assets/Tests/",
+        "docs/",
+        "CHANGELOG.md",
+        "CLAUDE.md",
+        "Packages/manifest.json",
+        "ProjectSettings/PackageManagerSettings.asset"
+      ],
+      "checks": [
+        "csc harness compile of NDC.Scripts.UI, NDC.Scripts.UI.Hud.Ecs, NDC.Scripts.DI, NDC.Scripts.Session and the touched EditMode test files against com.cuvara.uitoolkit v0.14.0: errors=0",
+        "grep -rn 'CurrencyHudPresenter\\|SessionStatusPresenter\\|com.frostbun' Assets docs Packages ProjectSettings CLAUDE.md: no hit",
+        "client PR CI 01-ci.yml EditMode and PlayMode green (counts quoted); 02-package-pins.yml green"
+      ],
+      "acceptance": [
+        "No UI presenter left in the client; currency HUD and session status bind through ViewModel + BaseBindableView with the same tested behaviour",
+        "com.frostbun gone from manifest scopedRegistries, PackageManagerSettings.asset and CLAUDE.md; client main checkout untouched"
+      ]
+    },
+    {
+      "id": "uitk-prototype-flake",
+      "repo": "uitoolkit",
+      "kind": "code",
+      "tier": "S",
+      "grade": "standard",
+      "grade_reason": "Timing flake in one PlayMode test; fix must keep the test able to fail.",
+      "deps": [],
+      "resources": [],
+      "objective": "Fix the timing flake Cuvara.UIToolkit.Prototype.Tests.PrototypeRunnerTests.AfterDelayTriggerFiresOnItsOwn (Tests/Runtime/Prototype/PrototypeRunnerTests.cs ~line 302; 'Expected: \"Menu\" But was: \"Timer\"'; failed on UIToolkit main run 51557791989 and in client 01-ci, passed on re-run). Find whether the test races the navigator (asserts before the after-delay transition and its navigation finished) or the runner has a real ordering defect; fix the real defect if there is one, otherwise make the test wait for the navigation with a bounded deadline (frame or real-time budget, fail with a clear message when exceeded). The test must still fail when the trigger never fires: prove it by a temporary local mutation described in the report (do not commit it). Do not touch PrototypeTransitionTests.cs (owned by plan s14-packages-mvp). CHANGELOG [Unreleased] under Fixed (byte-safe edit). No version bump, no tag.",
+      "paths": [
+        "Tests/Runtime/Prototype/PrototypeRunnerTests.cs",
+        "Runtime/Prototype/",
+        "CHANGELOG.md"
+      ],
+      "checks": [
+        "UIToolkit PR CI: EditMode and PlayMode green with counts >= main (EditMode 420, PlayMode 477 passed); AfterDelayTriggerFiresOnItsOwn passes",
+        "check_metas.py, check_standalone.py, check_uss_prefix.py pass"
+      ],
+      "acceptance": [
+        "AfterDelayTriggerFiresOnItsOwn waits deterministically and still fails when the trigger never fires; root cause named"
+      ]
+    },
+    {
+      "id": "netcode-pacing-flake",
+      "repo": "netcode",
+      "kind": "code",
+      "tier": "S",
+      "grade": "standard",
+      "grade_reason": "Off-by-one timing flake in one transport test.",
+      "deps": [],
+      "resources": [],
+      "objective": "Fix the flake TransportReceivePacingTests.AReceiveLoopContinuedOnTheFrameContext_ReadsTheBacklog(False) in com.cuvara.netcode ('Expected: 30 But was: 31'; seen in client 01-ci on PR #200, passed on re-run). Find the root cause (a packet arriving between the backlog fill and the read, a frame boundary counted twice, or a real pacing defect in the receive loop). Fix production code if the receive loop can read one extra packet against its contract; otherwise make the test count only the backlog it created (deterministic boundary) while keeping it able to fail. Run the headless suite (bash ${RPG_FACTORY_WORKSPACE}/rpg-factory/scripts/checks/netcode-headless.sh) in the verify step and quote counts; run the target test repeatedly (at least 50 iterations) and report pass/fail counts before and after. CHANGELOG [Unreleased] under Fixed. No version bump, no tag. Netcode integrates on develop.",
+      "paths": [
+        "Tests/",
+        "Runtime/",
+        "CHANGELOG.md"
+      ],
+      "checks": [
+        "netcode-headless.sh: all tests pass (counts quoted); target test 50/50 after the fix",
+        "Netcode PR CI green"
+      ],
+      "acceptance": [
+        "Root cause named; the test is deterministic and still fails on a real pacing regression"
+      ]
+    },
+    {
+      "id": "plugin-pipeline-lows",
+      "repo": "plugin",
+      "kind": "code",
+      "tier": "M",
+      "grade": "standard",
+      "grade_reason": "Four pipeline behaviours in factory-pipeline.py with tests; no policy change.",
+      "deps": [],
+      "resources": [],
+      "objective": "Fix four factory-pipeline.py lows from backlog entry mvvm-rollout-followups: (1) gate: a plan topic already merged into origin/<base> (and its integration worktree removed by a post-merge cleanup) counts as done instead of 'topic missing' or fast checks STALE; (2) a recorded waiver form for a no-worktree repo that uses one linked worktree by owner decision (a plan-level field with owner, date and reason, validated by the schema docs/schemas/pipeline-plan.schema.json), so the gate stops reporting it as a blocker without a per-run owner waiver; (3) cleanup --after-merge compares task and topic branches with origin/<base> after a fetch, not the local base branch; (4) verdict takes the plan's agent routing into account: with codex down (agents --down codex), a same-model review recorded by a task lead does not block the gate as 'cross-model review needs codex'. Each fix gets a test in the existing suites (tests/pipeline.test.sh or its Python tests); update docs/pipeline-cli.md and the delivery skill references where behaviour is described; changelog.d fragment. Move the four items to '## Covered' in docs/plans/backlog.md only after they ship.",
+      "paths": [
+        "scripts/",
+        "tests/",
+        "docs/",
+        "skills/delivery/",
+        "changelog.d/"
+      ],
+      "checks": [
+        "rpg-factory CI green (ci-ok), new tests fail before the fix and pass after (shown in the report)"
+      ],
+      "acceptance": [
+        "The four behaviours fixed with tests; docs and changelog fragment updated"
+      ]
+    },
+    {
+      "id": "plugin-csc-harness",
+      "repo": "plugin",
+      "kind": "code",
+      "tier": "M",
+      "grade": "standard",
+      "grade_reason": "Turns an ad hoc local compile script into a versioned check with a correct reference set.",
+      "deps": [
+        "plugin-pipeline-lows"
+      ],
+      "resources": [],
+      "objective": "The Unity csc compile harness used while Unity MCP is down lives only in a temp folder (%TEMP%/uitk-compile/compile.sh and compile2.sh) and falls back to the main client checkout's Library/ScriptAssemblies, so assemblies of removed packages still resolve (it hid 3rd.IAP after com.gdk.3rd was removed). Add a versioned harness to rpg-factory (for example scripts/checks/unity-csc.sh, registered as a check in registry.json with its evidence form): it takes the project root (main checkout or linked worktree) explicitly, resolves package assemblies from that project's Packages/manifest.json and packages-lock.json, denies assemblies whose package is not in the manifest (no fallback to another checkout), supports EXTRA_DEFINES and an output assembly name (InternalsVisibleTo), and prints that it does not compile embedded third-party test assemblies unless asked (or compiles them). Also fix the asmdef-name grep in the client checks so names starting with a digit (3rd.*) are accepted: find it (registry checks or scripts/checks). Document the harness in skills/unity-client-tech (Testing section) and docs where checks are listed; changelog.d fragment; tests for the reference resolution (a removed package's assembly is denied). Move the two items to '## Covered' in docs/plans/backlog.md after they ship.",
+      "paths": [
+        "scripts/",
+        "tests/",
+        "registry.json",
+        "registry/engineering/client.json",
+        "skills/unity-client-tech/",
+        "docs/",
+        "changelog.d/"
+      ],
+      "checks": [
+        "rpg-factory CI green (ci-ok); harness self-test denies an assembly of a package absent from the manifest",
+        "harness compiles the client NDC.Scripts.UI assembly in ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-followups with errors=0 (run once in verify, quote the command and result)"
+      ],
+      "acceptance": [
+        "Versioned csc harness with no cross-checkout fallback and removed-package denial; digit-leading asmdef names accepted; documented"
+      ]
+    }
+  ],
+  "worktree_waivers": [
+    {
+      "repo": "client",
+      "path": "${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-followups",
+      "owner": "owner (relayed by owner session run_088ec60a5695)",
+      "date": "2026-12-26",
+      "reason": "The client main checkout ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure is held by another session with uncommitted user changes and is never touched; client work runs in this one linked worktree; Unity tests run in client PR CI, no local Unity batchmode (same waiver as mvvm-rollout, 2026-12-25)."
+    }
+  ]
+}
