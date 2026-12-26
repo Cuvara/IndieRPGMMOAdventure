@@ -279,9 +279,10 @@ public static class PlayerBuilder
     }
 
     /// <summary>The BuildConfig environment to bake and gate on: <c>-backendProfile</c>, else
-    /// <c>BUILD_BACKEND_PROFILE</c>, else <c>null</c>.</summary>
+    /// <c>BUILD_BACKEND_PROFILE</c>, else <c>null</c>. The rule lives in
+    /// <see cref="BackendProfileBaker.ResolveEnvironment"/>.</summary>
     internal static string ResolveBackendEnvironment() =>
-        ReadArg("-backendProfile") ?? Environment.GetEnvironmentVariable("BUILD_BACKEND_PROFILE");
+        BackendProfileBaker.ResolveEnvironment(ReadArg, Environment.GetEnvironmentVariable);
 
     /// <summary>Reads <c>&lt;flag&gt; &lt;value&gt;</c> off the Editor's command line; null when absent.</summary>
     /// <remarks>

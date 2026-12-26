@@ -189,6 +189,34 @@ public static class BackendProfileBaker
         }
     }
 
+    /// <summary>Command-line flag that selects the BuildConfig environment to bake; wins over <see cref="EnvironmentVariable"/>.</summary>
+    public const string EnvironmentFlag = "-backendProfile";
+
+    /// <summary>Environment variable that selects the BuildConfig environment to bake.</summary>
+    public const string EnvironmentVariable = "BUILD_BACKEND_PROFILE";
+
+    /// <summary>
+    /// True from the end of a successful <see cref="Bake"/> until <see cref="Cleanup"/>. Lets a second
+    /// caller (<see cref="BackendProfileBuildHook"/>) see that the profile for this build is already in
+    /// place instead of baking it twice.
+    /// </summary>
+    public static bool IsBaked { get; private set; }
+
+    /// <summary>
+    /// The BuildConfig environment to bake and gate on: the <see cref="EnvironmentFlag"/> value when it
+    /// is non-empty, else the <see cref="EnvironmentVariable"/> value, else <c>null</c>. An empty or
+    /// whitespace-only value counts as absent. Pure: the two readers are injected.
+    /// </summary>
+    internal static string ResolveEnvironment(Func<string, string> readArg, Func<string, string> env)
+    {
+        if (readArg == null) throw new ArgumentNullException(nameof(readArg));
+        if (env == null) throw new ArgumentNullException(nameof(env));
+        string fromFlag = readArg(EnvironmentFlag);
+        if (!string.IsNullOrWhiteSpace(fromFlag)) return fromFlag;
+        string fromEnv = env(EnvironmentVariable);
+        return string.IsNullOrWhiteSpace(fromEnv) ? null : fromEnv;
+    }
+
     /// <summary>Imports the selected BuildConfig environment as a temporary player resource.</summary>
     public static void Bake(string environment)
     {
@@ -222,11 +250,14 @@ public static class BackendProfileBaker
                   $"; nakama host from env: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(NakamaHostEnv))}" +
                   $"; server key supplied: {!string.IsNullOrEmpty(profile.nakamaServerKey)}" +
                   $"; transport key supplied: {!string.IsNullOrEmpty(profile.transportKey)}");
+        IsBaked = true;
     }
 
     /// <summary>Deletes generated resources and their metadata, including any build-time secrets.</summary>
     public static void Cleanup()
     {
+        // Cleared first: even when the delete throws, the profile must not read as baked afterwards.
+        IsBaked = false;
         if (Directory.Exists(Path.Combine(Application.dataPath, "../" + GeneratedRoot)) &&
             !AssetDatabase.DeleteAsset(GeneratedRoot))
             throw new InvalidOperationException("Could not remove generated backend profile resources.");
