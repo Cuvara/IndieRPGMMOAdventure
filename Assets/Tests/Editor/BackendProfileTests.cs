@@ -3,8 +3,6 @@ namespace Tests.Editor
     using System;
     using System.IO;
     using System.Reflection;
-    using System.Security.Cryptography;
-    using System.Security.Cryptography.X509Certificates;
     using System.Text;
     using System.Text.RegularExpressions;
     using NUnit.Framework;
@@ -56,23 +54,28 @@ namespace Tests.Editor
             }, requested);
         }
 
-        internal static string CreateTestCertificatePem()
-        {
-            // Throwaway self-signed test fixture; the private key is never written to disk.
-            using (var key = RSA.Create())
-            {
-                key.KeySize = 2048;
-                var request = new CertificateRequest("CN=backend-profile-test", key,
-                    HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-                var now = DateTimeOffset.UtcNow;
-                using (var certificate = request.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1)))
-                {
-                    string body = Convert.ToBase64String(certificate.Export(X509ContentType.Cert),
-                        Base64FormattingOptions.InsertLineBreaks).Replace("\r\n", "\n");
-                    return "-----BEGIN CERTIFICATE-----\n" + body + "\n-----END CERTIFICATE-----\n";
-                }
-            }
-        }
+        // Throwaway self-signed public test fixture (CN=backend-profile-test), not a backend
+        // certificate. Generated once offline; the private key was discarded.
+        internal const string TestCertificatePem =
+            "-----BEGIN CERTIFICATE-----\n" +
+            "MIIDITCCAgmgAwIBAgIUIacmSWFR6E6QF5xeInY/uJP/MIgwDQYJKoZIhvcNAQEL\n" +
+            "BQAwHzEdMBsGA1UEAwwUYmFja2VuZC1wcm9maWxlLXRlc3QwIBcNMjYxMjI2MTMw\n" +
+            "MDQ4WhgPMjEyNjEyMDIxMzAwNDhaMB8xHTAbBgNVBAMMFGJhY2tlbmQtcHJvZmls\n" +
+            "ZS10ZXN0MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAydoMRbA1QQZJ\n" +
+            "ozp/2ar5dpB6J5o75AlqQZtpIyHX+9LyaFqhiu+8xmU9l4Tdh8WVQ+cOL+TirEJg\n" +
+            "UclXZHi4R4vY4TCdrmICUIXJ7+q1p4kBa2qi18123TciwsMJpHgtmMMI5FGqHyiC\n" +
+            "7oh9b/JDCFM5q576mdo3RzO5+2hAs3n7heoNmPNY3+KwqicOHb4VGqVGAF0clYxX\n" +
+            "QxlyB7CU+uFF4fdJfTC4Mk2DYyrbh/o23DeY51toLwlNYcNXfHQ1yY04Ag4iBuh2\n" +
+            "Y06SgW9f2TzGGW+052hGKxon4t0ly1Q/rIhz+wG88JLhDGOtoXue75QMkuTllkP8\n" +
+            "qFLXw6opvwIDAQABo1MwUTAdBgNVHQ4EFgQUM13/TZ5KhTYZWWfl3zWxF6G6cpow\n" +
+            "HwYDVR0jBBgwFoAUM13/TZ5KhTYZWWfl3zWxF6G6cpowDwYDVR0TAQH/BAUwAwEB\n" +
+            "/zANBgkqhkiG9w0BAQsFAAOCAQEAboT6XUaXkRFvG2dVukNSLGrkdoRRRJK9SUm0\n" +
+            "RbT0AiNfnUq/984lbTlvIQxBAWADlvi/hrxKJNlJ1k9SR5Sf2Txa2kpW/N3yyDaT\n" +
+            "mM9bJ90CI8uPttIqh4avFfI0I4Dp9G8gfJtFKbuEIpHmCDGFeAt30bFCE4vDkBC/\n" +
+            "8FpisxF8ZMMW1it5cWZ5sUFp56CfEeokxEIDq06aaNDoA++XQ8+HvDh6R3vae0cp\n" +
+            "cue3Ug2rvAVaVOdgkXbcB3ozBatxsgOMnogIG9hjP97eUXCYhB2urw156OazL9vC\n" +
+            "ZPswM1mew8CqWRtf9LVrTW2Xr9VQKGxrGsxqDLLQAfp7I4UUtg==\n" +
+            "-----END CERTIFICATE-----\n";
 
         private static string EncodePinPem(string pem) => Convert.ToBase64String(Encoding.UTF8.GetBytes(pem));
 
@@ -87,7 +90,7 @@ namespace Tests.Editor
         [Test]
         public void DecodePinPem_ValidCertificate_PreservesPemText()
         {
-            string pem = CreateTestCertificatePem();
+            string pem = TestCertificatePem;
 
             string decoded = BackendProfileBaker.DecodePinPem(EncodePinPem(pem));
 
@@ -98,12 +101,57 @@ namespace Tests.Editor
         [Test]
         public void DecodePinPem_Crlf_IsNormalizedToLf()
         {
-            string pem = CreateTestCertificatePem();
+            string pem = TestCertificatePem;
 
             string decoded = BackendProfileBaker.DecodePinPem(EncodePinPem(pem.Replace("\n", "\r\n")));
 
             Assert.That(decoded, Is.EqualTo(pem));
             Assert.That(decoded, Does.Not.Contain("\r"));
+        }
+
+        [TestCase("\n")]
+        [TestCase("\r\n")]
+        [TestCase("\r")]
+        public void DecodePinPem_SurroundingTextAndSecondCertificate_ReturnsOnlyFirstBlock(string newline)
+        {
+            string pem = ("test-only-prefix\n" + TestCertificatePem + "test-only-suffix\n" + TestCertificatePem)
+                .Replace("\n", newline);
+
+            string decoded = BackendProfileBaker.DecodePinPem(EncodePinPem(pem));
+
+            Assert.That(decoded, Is.EqualTo(TestCertificatePem));
+        }
+
+        [Test]
+        public void DecodePinPem_MissingTrailingNewline_AppendsOne()
+        {
+            string decoded = BackendProfileBaker.DecodePinPem(EncodePinPem(TestCertificatePem.TrimEnd('\n')));
+
+            Assert.That(decoded, Is.EqualTo(TestCertificatePem));
+        }
+
+        [TestCase("PRIVATE KEY", false)]
+        [TestCase("PRIVATE KEY", true)]
+        [TestCase("RSA PRIVATE KEY", false)]
+        [TestCase("EC PRIVATE KEY", false)]
+        [TestCase("ENCRYPTED PRIVATE KEY", false)]
+        public void DecodePinPem_PrivateKeyMarker_ThrowsWithoutEchoingInput(string label, bool beforeCertificate)
+        {
+            // Marker-only text, deliberately not an actual private key.
+            const string keyBody = "test-only-private-key-marker-not-a-key";
+            string keyText = "-----BEGIN " + label + "-----\n" + keyBody + "\n-----END " + label + "-----\n";
+            string pem = beforeCertificate ? keyText + TestCertificatePem : TestCertificatePem + keyText;
+            string input = EncodePinPem(pem);
+
+            var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.DecodePinPem(input));
+
+            StringAssert.Contains("CUVARA_BUILD_TLS_PIN_PEM_B64", error.Message);
+            StringAssert.Contains("a private key must never be baked", error.Message);
+            StringAssert.DoesNotContain(input, error.Message);
+            StringAssert.DoesNotContain(pem, error.Message);
+            StringAssert.DoesNotContain(keyText, error.Message);
+            StringAssert.DoesNotContain(keyBody, error.Message);
+            StringAssert.DoesNotContain(TestCertificatePem, error.Message);
         }
 
         [Test]
@@ -137,7 +185,7 @@ namespace Tests.Editor
         [Test]
         public void Compose_EnvironmentPin_ReplacesBothCertificateFiles()
         {
-            string pem = CreateTestCertificatePem();
+            string pem = TestCertificatePem;
             string encoded = EncodePinPem(pem);
 
             var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", CertificateFilesOverlay,
@@ -147,6 +195,18 @@ namespace Tests.Editor
             Assert.That(profile.nakamaTlsPinPem, Is.EqualTo(pem));
             Assert.That(profile.gatewayTlsCertFile, Is.Null);
             Assert.That(profile.nakamaTlsCertFile, Is.Null);
+        }
+
+        [Test]
+        public void Compose_EnvironmentPinWithSurroundingText_BakesOnlyCertificateBlock()
+        {
+            string encoded = EncodePinPem("test-only-prefix\n" + TestCertificatePem + "test-only-suffix\n");
+
+            var profile = BackendProfileBaker.Compose("{\"metadata\":{}}", CertificateFilesOverlay,
+                name => name == "CUVARA_BUILD_TLS_PIN_PEM_B64" ? encoded : null);
+
+            Assert.That(profile.gatewayTlsPinPem, Is.EqualTo(TestCertificatePem));
+            Assert.That(profile.nakamaTlsPinPem, Is.EqualTo(TestCertificatePem));
         }
 
         [Test]
@@ -176,7 +236,7 @@ namespace Tests.Editor
         [Test]
         public void ProfileJsonRoundTrip_PreservesMultilinePinsByteForByte()
         {
-            string pem = CreateTestCertificatePem();
+            string pem = TestCertificatePem;
             var original = new BackendProfile { gatewayTlsPinPem = pem, nakamaTlsPinPem = pem };
 
             Assert.That(BackendProfile.TryParse(JsonUtility.ToJson(original), out var parsed, out var error), Is.True, error);

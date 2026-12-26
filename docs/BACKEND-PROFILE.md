@@ -264,9 +264,10 @@ serves both hops:
 base64 -w0 tls.crt
 ```
 
-Put the output in `CUVARA_BUILD_TLS_PIN_PEM_B64`. The baker decodes it (strict base64, UTF-8), checks
-that it holds a parseable X.509 certificate, and bakes the decoded PEM into **both**
-`gatewayTlsPinPem` and `nakamaTlsPinPem`.
+Put the output in `CUVARA_BUILD_TLS_PIN_PEM_B64`. The baker decodes it (strict base64, UTF-8), rejects
+any input containing `PRIVATE KEY`, checks for a parseable X.509 certificate, and bakes only the
+first certificate block with LF line endings and one trailing newline into **both**
+`gatewayTlsPinPem` and `nakamaTlsPinPem`; surrounding text and additional certificates are discarded.
 
 **A baked pin replaces the device file names.** When the pin is supplied, the baker clears
 `gatewayTlsCertFile` and `nakamaTlsCertFile`, so the player no longer looks for `gateway.pem` and

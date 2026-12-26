@@ -97,7 +97,7 @@ public static class BackendProfileBaker
         return profile;
     }
 
-    /// <summary>Decodes and validates an optional build-time TLS pin without exposing its contents.</summary>
+    /// <summary>Validates an optional TLS pin and returns only its first normalized certificate block.</summary>
     internal static string DecodePinPem(string base64)
     {
         if (string.IsNullOrWhiteSpace(base64)) return null;
@@ -121,6 +121,9 @@ public static class BackendProfileBaker
         {
             throw new InvalidOperationException(TlsPinPemB64Env + " is not a PEM certificate (invalid UTF-8).");
         }
+
+        if (pem.IndexOf("PRIVATE KEY", StringComparison.OrdinalIgnoreCase) >= 0)
+            throw new InvalidOperationException(TlsPinPemB64Env + ": a private key must never be baked.");
 
         const string beginMarker = "-----BEGIN CERTIFICATE-----";
         const string endMarker = "-----END CERTIFICATE-----";
@@ -155,7 +158,7 @@ public static class BackendProfileBaker
             throw new InvalidOperationException(TlsPinPemB64Env + " certificate does not parse.");
         }
 
-        return pem;
+        return pem.Substring(begin, end + endMarker.Length - begin) + "\n";
     }
 
     private static void ApplyHostEnv(Dictionary<string, string> values, string key, string value)

@@ -29,7 +29,7 @@ namespace Tests.Editor
         [TestCase(false)]
         public void LoadProfileAndResolve_InlinePinsComeOnlyFromProfile(bool withPins)
         {
-            string pem = withPins ? BackendProfileTests.CreateTestCertificatePem() : null;
+            string pem = withPins ? BackendProfileTests.TestCertificatePem : null;
             var original = new BackendProfile
             {
                 profileName = "pin-test",
