@@ -36,10 +36,19 @@ namespace Scripts.DI
             this.root.style.right = 0;
             this.root.style.top = 0;
             this.root.style.bottom = 0;
-            this.root.style.alignItems = Align.Center;
-            this.root.style.justifyContent = Justify.Center;
             this.root.style.backgroundColor = new Color(0f, 0f, 0f, 0.6f);
             this.root.style.display = DisplayStyle.None;
+
+            // Keep the dim backdrop edge-to-edge; only its controls inherit safe-area padding.
+            var safeArea = new VisualElement { name = "session-status-safe-area" };
+            safeArea.style.flexGrow = 1;
+            this.root.Add(safeArea);
+
+            var content = new VisualElement { name = "session-status-content" };
+            content.style.flexGrow = 1;
+            content.style.alignItems = Align.Center;
+            content.style.justifyContent = Justify.Center;
+            safeArea.Add(content);
 
             this.caption = new Label { name = "session-status-caption" };
             this.caption.style.color = Color.white;
@@ -47,16 +56,16 @@ namespace Scripts.DI
             this.caption.style.whiteSpace = WhiteSpace.Normal;
             this.caption.style.maxWidth = 640;
             this.caption.style.unityTextAlign = TextAnchor.MiddleCenter;
-            this.root.Add(this.caption);
+            content.Add(this.caption);
 
             this.retry = new Button(() => this.RetryClicked?.Invoke()) { name = "session-status-retry", text = "Retry" };
             this.retry.style.marginTop = 16;
             this.retry.style.paddingLeft = 32;
             this.retry.style.paddingRight = 32;
-            this.root.Add(this.retry);
+            content.Add(this.retry);
 
             parent.Add(this.root);
-            Scripts.UI.Hud.SafeArea.DocumentSafeArea.Attach(parent);
+            Scripts.UI.Hud.SafeArea.DocumentSafeArea.Attach(safeArea);
         }
 
         public event Action RetryClicked;
