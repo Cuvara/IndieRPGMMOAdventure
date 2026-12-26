@@ -24,21 +24,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (issue #40). The file now holds the read-only pin guard (see Changed). `docs/CI.md` no longer describes the
   updater.
 
-### Fixed
-
-- **Stale comment in `Assets/BuildScripts/Editor/PlayerBuilder.cs`** said an unset `ANDROID_ABIS` keeps "arm64 only";
-  the project now targets ARMv7 + ARM64 (#202). Comment only, no code change.
-
 ### Changed
 
 - **`com.company.build-pipeline` pin moved from `#v5.2.0` (package 2.2.5) to `#v7.5.0` (package 2.5.0)** in both
   `Packages/manifest.json` and `Packages/packages-lock.json`, matching the `unity-build-workflows` submodule and the
   caller workflows. Package 2.5.0 ships `BuildEnvironmentLoader` (`[InitializeOnLoad]`, batch mode only), which reads
   the toolkit's build-env file so the game-ci docker lane exposes variables such as `BUILD_BACKEND_PROFILE` to the
-  Unity build. Package 2.2.5 had no loader, so CI cloud-test players were not baked with the backend profile. Package
-  2.5.0 also ships namespaced `Company.BuildPipeline.Editor.PlayerBuilder` / `AddressableBuilder`; the project's own
-  global `PlayerBuilder` / `AddressableBuilder` stay the build entry points (no name clash, nothing references the
-  package namespace).
+  Unity build. Package 2.2.5 had no loader, so those variables never reached the build.
+  **The pin move is necessary but not sufficient to bake CI cloud-test players.** On the game-ci lane `build-method`
+  is empty and game-ci runs `UnityBuilderAction.Builder.BuildProject` (run 51931359645), so the project's
+  `PlayerBuilder.Build` and `BackendProfileBaker.Bake` do not run there. Baking on that lane needs a follow-up (a
+  `build-method` or a build hook). Side effect: with the variable now visible, `SglIdentityBuildCheck` compares the
+  SGL id on cloud-test game-ci builds instead of logging that it skipped, so a mismatch now fails the build.
+  Package 2.5.0 also ships namespaced `Company.BuildPipeline.Editor.PlayerBuilder` / `AddressableBuilder`; the
+  project's own global `PlayerBuilder` / `AddressableBuilder` stay the build entry points (no name clash, nothing
+  references the package namespace).
 
 - **Android players now target ARMv7 + ARM64.** ARMv7 support lets 32-bit armv7 phones such as the SM-A025F install the player; they could not install the arm64-only build. `ANDROID_ABIS` still overrides this setting in `Assets/BuildScripts/Editor/PlayerBuilder.cs`. `BuildConfig`'s `android.architecture` is inert on the CI lane and cannot express the ARMv7 + ARM64 pair.
 
@@ -626,6 +626,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Stale comment in `Assets/BuildScripts/Editor/PlayerBuilder.cs`** said an unset `ANDROID_ABIS` keeps "arm64 only";
+  the project now targets ARMv7 + ARM64 (#202). Comment only, no code change.
 - **`HudEcsBootstrap.Uninstall` left the destroyed HUD systems in their groups' update lists.** `World.DestroySystem` /
   `DestroySystemManaged` do not remove a system from its parent `ComponentSystemGroup`, so the next `SortSystems` of
   `SimulationSystemGroup` resolved the destroyed `HudStateSystem` handle and threw a `NullReferenceException` in
