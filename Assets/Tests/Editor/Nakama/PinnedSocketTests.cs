@@ -1,19 +1,28 @@
 namespace Tests.Editor.Nakama
 {
     using System;
+    using System.IO;
+    using System.Net;
     using System.Net.Security;
+    using System.Net.Sockets;
+    using System.Net.WebSockets;
     using System.Reflection;
+    using System.Security.Authentication;
+    using System.Security.Cryptography;
     using System.Security.Cryptography.X509Certificates;
+    using System.Text;
+    using System.Threading;
+    using System.Threading.Tasks;
     using global::Nakama;
     using NUnit.Framework;
     using Scripts.Nakama;
     using Scripts.Nakama.Tls;
 
     /// <summary>
-    /// Exercises social socket trust and production adapter selection without a network.
+    /// Exercises social socket trust, production adapter selection and loopback TLS.
     /// The two static certificates have the same subject but different keys, matching the
     /// refusal pattern in <see cref="NakamaCertificatePinTests"/>. The device rerun must
-    /// separately establish that Unity's Mono/IL2CPP WebSocket invokes the TLS callback.
+    /// separately establish Android IL2CPP behaviour; loopback covers the Editor runtime.
     /// </summary>
     public sealed class PinnedSocketTests
     {
@@ -54,6 +63,42 @@ namespace Tests.Editor.Nakama
             "UJDmidkl9Z1ZSWZREspcEPr+w1DEIGdHfsU1/fWHju+B7nXFPcmEVT2UY7gr1rXq" +
             "vGQEfyggDttTFd/stfO//Bs0bR13vs0pEr06Zam3JDxSuA/EgACRocZJLSh3sO+7" +
             "S1Hq6Lrs66D4j80pHuXpoeI=";
+
+        // Generated solely for this in-process TLS server (CN=nakama.test, valid 2020-2040).
+        // This public test fixture includes its private key; it is never a deployment key.
+        private const string LoopbackPfxBase64 =
+            "MIIJOgIBAzCCCPYGCSqGSIb3DQEHAaCCCOcEggjjMIII3zCCBZAGCSqGSIb3DQEHAaCCBYEEggV9MIIFeTCCBXUGCyqGSIb3DQEM" +
+            "CgECoIIE7jCCBOowHAYKKoZIhvcNAQwBAzAOBAjN+0MWFeb3GgICB9AEggTIT6ukodxblzCwW8Hov79L1JGyzM/1l2H9mYcxkVNL" +
+            "1RHC31xnP+5hEruHEPJa0l+1ZEGi4B06lanxDSwrGAay7zbB86Pxm8MhU+Ust4mHfbuO3X4em3u3jHJLGWalWIueB5mjVjnME4L2" +
+            "VMTdTkTFnuuIWcdmxo6A+eKs3qbVqYJvnsjYqHxXAv1Wefzq63+Cb3WVxQqmzGMCSILKrKpMxSuSwlLGiSBZDNzMdh2fBYuHZcZw" +
+            "czkIABE1icRIe8+AAJS1xIwaU8e+yGDEkDQOPC2YkVmyDMEg9BaWQiEBFJCv2EdLQCEB1k3au/vs7wW5nkeneCSv1PpPgTmzozL4" +
+            "9ZxLTbMZZ0sowsBCwRZlb1zLpuC+W3POXK+SuXxoVxcz/XA0P5VFG9YTgsfPS/3VLjBH2sB8okQQE3IGgFeL2A+AdyIVvaWm+jUf" +
+            "k0e6iq3VCBv+sPpr+uNwKgM6oLxY75Q7X8wplqD9/X6STa5+RnlI6zorrdPQp7hvqBvoOYLzlZFMuc/3Gu7BCSjCXEnDKOKQR/UC" +
+            "USAF48I2C6bd94UNXeuzx6AYoI4Eu5EgI4cHhs4IeUt8YLs2O3Zjzvptz9T8b7MBI3cyznPlRHyPy/KapNtI043wSAe9+fh0qZvH" +
+            "V6QZ7ogYW6Gw8mpgqHwL7++OW/OV1Glv88vMXA1xiyvAmFt2yWCkNJ9CZCv1UEgzEsAcLjNbJ1hyzymezTdzqAON2euCT9HoMb30" +
+            "XYxnnCi1d0BZJ2GmL4M4Mazizq5O7u2jHgSi1fPExDHldFVRp0OQMiu3PJ7FFfTEuRnOKSqxLoFwOLF/SXMHds9JajC5eA0xU4ce" +
+            "XIHlF/fo+oCKdyVuc+WsSoqTKZ8N5CDG/vjEpivt/k52qa2DPD6Je656AwudLUOmRVLT6fxvRzjd9/K5tV1OkW6OHzJXh0VckbJY" +
+            "KRBwHXhvQhT4fguiT5wsGZ0q8sB0w07+IIGqq6kAmEN5bwqOMBt/ymB64ojBUIymRPLCOz2nZCKLsBl+V+QPWPDFy1xZvc7uvdtm" +
+            "IHMBoubBX2Xz7zc5IE+oHcUgbu4fz+JepeoF/3y8RconBevumu13tK1yr8PPtrYu9nqQ0uNpwMbsM2p1LzlT6XgXEtj4zVrDtqHt" +
+            "Tn9YFZrp4krA9EvCPsAjt3PD/H+DMnaTFWjpCJ18dLH7k9OcpiRqR6Fb8SRABZTdoomNVL5p+Fs5Bz+8z2RvbWCqwqmzcdCyXYv7" +
+            "Y4Kzaz5zPR8s3pidUyomyjj+pg0+cT66kftA3Dlj+wrPLsg8+I8qfcDY9BDxe5teUQPkoTs0izZ9ukkeDWMWo1e2hV9Fir4+Q8g0" +
+            "RLCBeJl3sF1Vt8rpKEkIKDBG0uwCysV4Xbzvp2NFGAOIsnM00AM8KLqtMBJHlS6Dzdq6jcLqu7Te2j+UaTCSMsXSXnS7yFaLRaEx" +
+            "97gV1GEjm3SNXoaipZ3y53uI9f5GTA/AiRLEKcpXFya3mXilXvUyINkeDfy5vBPLb8XYxFA6D1yaos4L/A9gxQvc/TJG7V3PceU9" +
+            "a4jjaYi2tvhI76UBcJovL1fVIR0AAL6V3pR5gcDpApYTDvj9gfQWnAboIC0huBW7NauZLCJoi8oYujscA7E5cDQa09IhMXQwEwYJ" +
+            "KoZIhvcNAQkVMQYEBAEAAAAwXQYJKwYBBAGCNxEBMVAeTgBNAGkAYwByAG8AcwBvAGYAdAAgAFMAbwBmAHQAdwBhAHIAZQAgAEsA" +
+            "ZQB5ACAAUwB0AG8AcgBhAGcAZQAgAFAAcgBvAHYAaQBkAGUAcjCCA0cGCSqGSIb3DQEHBqCCAzgwggM0AgEAMIIDLQYJKoZIhvcN" +
+            "AQcBMBwGCiqGSIb3DQEMAQMwDgQI7/YRMmKQn7UCAgfQgIIDAFcx6oQiuxZBjUL05TTGsf2V/SbtB0qxBNUqSWBZcQuG1jsSsjd3" +
+            "P3eBwuQYkyUxees1QzDJ+ZXMoxI/SSoQw+kszhXOc7eq1PopQ+aHMrcnrIIKQTdthqOqqdrInLfo8AKa3a8oa2ghitOZIVAxslKR" +
+            "/ddlg4a/otBaJ4Tmf/N2TINOgNB+izNugqcoA/MWEiWRQzxpQwT0r2R12jFFKpl1rx8KrQ483Gw0Poz35Drn/KNIPZ9V+mMVh7GA" +
+            "Q5kk2j/5ji92mweKCboN3PhITuqQQV/S8jj4vQdK1dqUZwLu3eATGpEh9FpkdcFJXzW5JAyHIfLYFJnid6M+HoQSyiNBjOnuV5di" +
+            "kKt3m56lC/rXzTZfA+gnUnxG7vsQSd27GE/SGXEP90ckYupjwNA9tAiuKnBzZ9d0A25ERUdJVru/VrSQMjOWVi+qxdcvQMfjOd4N" +
+            "lgAlaio2U5roWYxXiCSi/u82yydu6VZmMxBrKiiBZZYtpV7cjoPfjjENWkyyfnWJioKW1ngTiUr/NYI8z+P3vbiOfV1yIaj5mkmj" +
+            "UP5GCgqeydSD2beyLqvftXhCg+gM09Viyq3SsgGzTPHrpInKKj7Jk+f9V5WlMnJrSATXxSqFtywy3nFGFs2Tdbb8IucHLWVd0+SE" +
+            "kTsyRwpQvFIuYMKm2QKYBkgBYtY7ZxSaUvAnr1uCZXWY/rbeBHIFni4fNyVw3XE3rgGhSaPSp7TP7iRrVcXx5zqjSdpR+K9QeOkN" +
+            "Tno+zXI2tmP/ayxT6z8vIxkfCK3jdwN2Ho2rjMKNA7eN/bMbxMNC9IzKUNPa67PgJ3sGHXNpw6Hs930SF7tZAyFwhY2gq/Rx2ULD" +
+            "GSu5GZ/GsIXP2pKWEKpEf/JRVg8JWLQMqEQDtYWBXxyCYz9RRFgOrvx+eouRq75SOE6Tu/iRv+YmK8lPY3pxnxbqjjnUMRnl/MUy" +
+            "NL+KPrCdqS4y4aAkEV2pMJvCS8dsShUB2GC5Ktw/23QNczDyHToKJgYsJ8FdCIEz6FF5nsHfpjA7MB8wBwYFKw4DAhoEFKzUKfU7" +
+            "Ryxk8+25JRHVOHFsjfIABBStYG83PSxh/35kI1QY/p4R0aPdvQICB9A=";
 
         private static byte[] PinnedDer => Convert.FromBase64String(PinnedBase64);
         private static byte[] ImpostorDer => Convert.FromBase64String(ImpostorBase64);
@@ -110,6 +155,98 @@ namespace Tests.Editor.Nakama
             Assert.Throws<ArgumentException>(() => new PinnedSocketAdapter(empty ? Array.Empty<byte>() : null));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task ConnectValidatesTheLeafOnTheActualHandshakeSocket(bool pinMatches)
+        {
+            using var certificate = LoopbackCertificate();
+            using var server = new LoopbackSocketServer(certificate);
+            var adapter = new PinnedSocketAdapter(pinMatches ? certificate.RawData : PinnedDer);
+            int connected = 0, closed = 0, errors = 0;
+            var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            adapter.Connected += () => connected++;
+            adapter.Closed += () => { Interlocked.Increment(ref closed); ended.TrySetResult(true); };
+            adapter.ReceivedError += _ => Interlocked.Increment(ref errors);
+            adapter.Received += bytes => received.TrySetResult(Encoding.UTF8.GetString(bytes.Array, bytes.Offset, bytes.Count));
+            try
+            {
+                if (!pinMatches)
+                {
+                    var error = Assert.CatchAsync<Exception>(() => adapter.ConnectAsync(server.Uri, 5));
+                    Assert.That(error, Is.InstanceOf<WebSocketException>().Or.InstanceOf<AuthenticationException>(),
+                        "Refusal must be a TLS/WebSocket failure, not a connect timeout.");
+                    Assert.IsNotNull(await Within(server.Completion));
+                    Assert.IsFalse(server.Upgraded, "A rejected leaf must never reach the WebSocket upgrade.");
+                    Assert.AreEqual(0, connected);
+                    Assert.IsFalse(adapter.IsConnected);
+                    Assert.IsFalse(adapter.IsConnecting);
+                    return;
+                }
+
+                await adapter.ConnectAsync(server.Uri, 5);
+                Assert.AreEqual(1, connected);
+                Assert.IsTrue(adapter.IsConnected);
+                Assert.IsFalse(adapter.IsConnecting);
+                Assert.AreEqual("pin-verified", await Within(received.Task),
+                    "Two text fragments must arrive as one complete message.");
+                await adapter.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes("from-client")),
+                    true, CancellationToken.None);
+                Assert.AreEqual("from-client", await Within(server.FromClient.Task));
+                await adapter.CloseAsync();
+                await Within(ended.Task);
+                Assert.IsNull(await Within(server.Completion));
+                Assert.AreEqual(1, closed);
+                Assert.AreEqual(0, errors, "A normal local close must not report a receive error.");
+                Assert.IsFalse(adapter.IsConnected);
+                Assert.IsFalse(adapter.IsConnecting);
+            }
+            finally
+            {
+                await adapter.CloseAsync();
+            }
+        }
+
+        [Test]
+        public async Task PeerCloseRaisesClosedOnceAndTheSameAdapterCanReconnect()
+        {
+            using var certificate = LoopbackCertificate();
+            var adapter = new PinnedSocketAdapter(certificate.RawData);
+            int connected = 0, closed = 0, errors = 0;
+            adapter.Connected += () => Interlocked.Increment(ref connected);
+            adapter.ReceivedError += _ => Interlocked.Increment(ref errors);
+            try
+            {
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    using var server = new LoopbackSocketServer(certificate, closeFromServer: true);
+                    var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    Action onClosed = () => { Interlocked.Increment(ref closed); ended.TrySetResult(true); };
+                    adapter.Closed += onClosed;
+                    try
+                    {
+                        await adapter.ConnectAsync(server.Uri, 5);
+                        await Within(ended.Task);
+                        Assert.IsNull(await Within(server.Completion));
+                        Assert.IsFalse(adapter.IsConnected);
+                        Assert.IsFalse(adapter.IsConnecting);
+                    }
+                    finally
+                    {
+                        adapter.Closed -= onClosed;
+                    }
+                }
+
+                Assert.AreEqual(2, connected, "A reconnect must use a fresh, still-pinned ClientWebSocket.");
+                Assert.AreEqual(2, closed);
+                Assert.AreEqual(0, errors, "A normal peer close must not report a receive error.");
+            }
+            finally
+            {
+                await adapter.CloseAsync();
+            }
+        }
+
         [Test]
         public void SessionSelectsThePinnedSocketAdapter()
         {
@@ -147,11 +284,134 @@ namespace Tests.Editor.Nakama
                 "Social must retain the certificate selected when HTTP was configured.");
         }
 
+        private static X509Certificate2 LoopbackCertificate() => new X509Certificate2(
+            Convert.FromBase64String(LoopbackPfxBase64), "test-only", X509KeyStorageFlags.Exportable);
+
+        private static async Task<T> Within<T>(Task<T> task)
+        {
+            Assert.That(await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15))), Is.SameAs(task),
+                "The loopback server did not finish before its deadline.");
+            return await task;
+        }
+
+        private sealed class LoopbackSocketServer : IDisposable
+        {
+            private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            private readonly CancellationTokenSource deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            private readonly CancellationToken canceller;
+            private readonly X509Certificate2 certificate;
+            private readonly bool closeFromServer;
+            public readonly TaskCompletionSource<string> FromClient =
+                new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public Uri Uri { get; }
+            public Task<Exception> Completion { get; }
+            public bool Upgraded { get; private set; }
+
+            public LoopbackSocketServer(X509Certificate2 certificate, bool closeFromServer = false)
+            {
+                this.certificate = certificate;
+                this.closeFromServer = closeFromServer;
+                this.canceller = this.deadline.Token;
+                this.listener.Start();
+                this.Uri = new Uri("wss://127.0.0.1:" + ((IPEndPoint)this.listener.LocalEndpoint).Port + "/ws");
+                this.canceller.Register(this.listener.Stop);
+                this.Completion = Task.Run(this.RunAsync);
+            }
+
+            private async Task<Exception> RunAsync()
+            {
+                try
+                {
+                    using var client = await this.listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    using var cancellation = this.canceller.Register(client.Dispose);
+                    using var stream = new SslStream(client.GetStream(), false);
+                    await stream.AuthenticateAsServerAsync(this.certificate, false, SslProtocols.Tls12, false)
+                        .ConfigureAwait(false);
+                    await this.UpgradeAsync(stream).ConfigureAwait(false);
+                    this.Upgraded = true;
+                    using var socket = WebSocket.CreateFromStream(stream, true, null, TimeSpan.FromSeconds(30));
+                    await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes("pin-")),
+                        WebSocketMessageType.Text, false, this.canceller).ConfigureAwait(false);
+                    await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes("verified")),
+                        WebSocketMessageType.Text, true, this.canceller).ConfigureAwait(false);
+                    if (this.closeFromServer)
+                    {
+                        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, this.canceller)
+                            .ConfigureAwait(false);
+                        return null;
+                    }
+
+                    var buffer = new byte[1024];
+                    using var message = new MemoryStream();
+                    while (true)
+                    {
+                        var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), this.canceller)
+                            .ConfigureAwait(false);
+                        if (result.MessageType == WebSocketMessageType.Close)
+                        {
+                            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, string.Empty,
+                                this.canceller).ConfigureAwait(false);
+                            return null;
+                        }
+
+                        message.Write(buffer, 0, result.Count);
+                        if (!result.EndOfMessage) continue;
+                        this.FromClient.TrySetResult(Encoding.UTF8.GetString(message.ToArray()));
+                        message.SetLength(0);
+                        message.Position = 0;
+                    }
+                }
+                catch (Exception error)
+                {
+                    return error;
+                }
+            }
+
+            private async Task UpgradeAsync(SslStream stream)
+            {
+                var buffer = new byte[8192];
+                int count = 0;
+                while (true)
+                {
+                    if (count == buffer.Length) throw new InvalidDataException("Oversized WebSocket upgrade.");
+                    int read = await stream.ReadAsync(buffer, count, 1, this.canceller).ConfigureAwait(false);
+                    if (read == 0) throw new EndOfStreamException("TLS ended before the WebSocket upgrade.");
+                    count += read;
+                    if (count >= 4 && buffer[count - 4] == '\r' && buffer[count - 3] == '\n' &&
+                        buffer[count - 2] == '\r' && buffer[count - 1] == '\n') break;
+                }
+
+                string key = null;
+                foreach (string line in Encoding.ASCII.GetString(buffer, 0, count).Split(new[] { "\r\n" },
+                    StringSplitOptions.None))
+                {
+                    const string header = "Sec-WebSocket-Key:";
+                    if (line.StartsWith(header, StringComparison.OrdinalIgnoreCase))
+                        key = line.Substring(header.Length).Trim();
+                }
+                if (string.IsNullOrEmpty(key)) throw new InvalidDataException("Missing WebSocket upgrade key.");
+                using var sha1 = SHA1.Create();
+                string accept = Convert.ToBase64String(sha1.ComputeHash(
+                    Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+                byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\n" +
+                    "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+                await stream.WriteAsync(response, 0, response.Length, this.canceller).ConfigureAwait(false);
+            }
+
+            public void Dispose()
+            {
+                this.deadline.Cancel();
+                this.listener.Stop();
+                this.deadline.Dispose();
+                // RunAsync disposes the accepted client, TLS stream and WebSocket.
+            }
+        }
+
         private static ISocketAdapter SocketAdapter(ISocket socket)
         {
             // The SDK exposes no adapter property. Inspect its field rather than add a
             // production pin accessor solely for tests; creating a socket never connects it.
-            var field = typeof(Socket).GetField("_adapter", BindingFlags.NonPublic | BindingFlags.Instance);
+            var field = typeof(global::Nakama.Socket).GetField("_adapter", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.IsNotNull(field, "Update this helper if the Nakama SDK changes its adapter field.");
             return (ISocketAdapter)field.GetValue(socket);
         }
