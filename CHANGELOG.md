@@ -96,6 +96,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **TestLab `rejoin_state` and `pre_drop_state` events** (`events.ndjson`), for the rejoin-churn measurement.
+  `rejoin_state` is written once, at the first snapshot after every join and every reconnect
+  (`unix_ms`, `user_id`, `entity_id`, `present`, `keyframe`, `tick`, `x`, `y`, `hp`, `generation`; `x`, `y`, `hp`
+  use the merged world for field-level deltas and are null when the own entity is not in that snapshot).
+  `pre_drop_state` is the last own state observed before a
+  session ends (`unix_ms` of the observation, `user_id`, `entity_id`, `tick`, `x`, `y`, `hp`, `trigger`), written
+  once per session by a successful `reconnect` action (including synchronous close callbacks), the `quit` action,
+  or, for a cut the client cannot see coming such as a
+  firewall drop, retroactively when the session closes. The state tracking and JSON formatting live in
+  `RejoinStateTracker` (`NDC.TestLab`), covered by `RejoinStateTrackerTests`. `in_world`, `reconnect_attempt`,
+  `reconnected`, `reconnect_failed` and `session_closed` are unchanged. See `docs/TESTLAB.md`, "Rejoin events".
+
 - **Matchmaking screen wired into MainScene.** The matchmaking screen (`MatchmakingViewModel` /
   `MatchmakingView`, Resources key `Social/Matchmaking`) opens on the **M** key through
   `MatchmakingSceneDriver` (skipped while a text field has focus or the navigator is busy, like the party
