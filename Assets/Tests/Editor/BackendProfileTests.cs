@@ -402,7 +402,9 @@ namespace Tests.Editor
         public void Compose_HostEnvironmentVariable_ThatIsItselfAPlaceholder_Throws()
         {
             var error = Assert.Throws<InvalidOperationException>(() => BackendProfileBaker.Compose(
-                "{\"metadata\":{}}", PlaceholderOverlay, name => name == "CUVARA_GATEWAY_HOST" ? "SOME_TOKEN" : "nk.env.example"));
+                "{\"metadata\":{}}", PlaceholderOverlay, name =>
+                    name == "CUVARA_GATEWAY_HOST" ? "SOME_TOKEN" :
+                    name == "CUVARA_NAKAMA_HOST" ? "nk.env.example" : null));
             StringAssert.Contains("backend.gatewayHost", error.Message);
         }
 
