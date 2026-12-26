@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using Cuvara.Netcode.Snapshot;
 using Cuvara.Netcode.World;
 using NUnit.Framework;
+using Shared.GameLogic.Components;
+using Shared.GameLogic.Systems;
 using TestLab;
 
 namespace Tests.Editor
@@ -88,8 +90,27 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void Rejoin_FirstFieldDeltaAfterArm_UsesMergedValues()
+        {
+            // A keyframe can arrive before InWorld arms the tracker, or before a late attachment.
+            this.world.Apply(Snap(10, true, Own(7f, 8f, 60)));
+            this.tracker.ArmRejoin();
+            var delta = new ResolvedEntity(User, null, 9f, 0f, 0, 0, float.NaN,
+                0u, EntityAction.Unspecified, 0u, SnapshotFieldBits.X);
+
+            string fields = this.Feed(Snap(11, false, delta), 2000, generation: 1);
+
+            Assert.That(fields,
+                Is.EqualTo("\"unix_ms\":2000,\"user_id\":\"u1\",\"entity_id\":\"u1\",\"present\":true," +
+                           "\"keyframe\":false,\"tick\":11,\"x\":9,\"y\":8,\"hp\":60,\"generation\":1"));
+            Assert.That(this.tracker.TakePreDrop(RejoinStateTracker.TriggerSessionLost, User),
+                Does.Contain("\"tick\":11,\"x\":9,\"y\":8,\"hp\":60"));
+        }
+
+        [Test]
         public void Rejoin_OwnEntityAbsentFromTheSnapshot_IsPresentFalseWithNullState()
         {
+            this.world.Apply(Snap(9, true, Own(7f, 8f, 60)));
             this.tracker.ArmRejoin();
 
             string fields = this.Feed(Snap(10, false, Mob("m1")), 2000, generation: 2);
@@ -149,6 +170,83 @@ namespace Tests.Editor
             Assert.That(fields,
                 Is.EqualTo("\"unix_ms\":1200,\"user_id\":\"u1\",\"entity_id\":\"u1\",\"tick\":14," +
                            "\"x\":7,\"y\":8,\"hp\":60,\"trigger\":\"session_lost\""));
+        }
+
+        [Test]
+        public void PreDrop_ObservationTickIsTheSnapshotTick()
+        {
+            this.tracker.ArmRejoin();
+            this.Feed(Snap(14, true, Own(7f, 8f, 60)), 1000);
+            // The world rejects stale snapshots and keeps its tick, but the observation names
+            // the received snapshot rather than substituting that monotonic world tick.
+            this.Feed(Snap(13, false, Mob("m1")), 1200);
+
+            Assert.That(this.world.Tick, Is.EqualTo(14));
+            Assert.That(this.tracker.TakePreDrop(RejoinStateTracker.TriggerSessionLost, User),
+                Does.StartWith("\"unix_ms\":1200,\"user_id\":\"u1\",\"entity_id\":\"u1\",\"tick\":13,"));
+        }
+
+        [TestCase(RejoinStateTracker.TriggerSessionLost)]
+        [TestCase(RejoinStateTracker.TriggerQuit)]
+        public void PreDrop_FailedReconnectAction_ContinuesObservingUntilActualDrop(string trigger)
+        {
+            this.tracker.ArmRejoin();
+            this.Feed(Snap(10, true, Own(1f, 2f, 90)), 1000);
+
+            this.tracker.BeginReconnectAction();
+            Assert.That(this.tracker.CompleteReconnectAction(false, User), Is.Null);
+            Assert.That(this.tracker.SessionActive, Is.True);
+            this.Feed(Snap(11, false, Own(3f, 4f, 80)), 1200);
+
+            Assert.That(this.tracker.TakePreDrop(trigger, User),
+                Is.EqualTo("\"unix_ms\":1200,\"user_id\":\"u1\",\"entity_id\":\"u1\",\"tick\":11," +
+                           "\"x\":3,\"y\":4,\"hp\":80,\"trigger\":\"" + trigger + "\""));
+        }
+
+        [Test]
+        public void PreDrop_SuccessfulReconnectActionWithoutCallbacks_ReportsOnce()
+        {
+            this.tracker.ArmRejoin();
+            this.Feed(Snap(10, true, Own(1f, 2f, 90)), 1000);
+
+            this.tracker.BeginReconnectAction();
+            Assert.That(this.tracker.CompleteReconnectAction(true, User),
+                Is.EqualTo("\"unix_ms\":1000,\"user_id\":\"u1\",\"entity_id\":\"u1\",\"tick\":10," +
+                           "\"x\":1,\"y\":2,\"hp\":90,\"trigger\":\"reconnect_action\""));
+            Assert.That(this.tracker.TakePreDrop(RejoinStateTracker.TriggerSessionLost, User), Is.Null);
+            Assert.That(this.tracker.SessionActive, Is.False);
+        }
+
+        [Test]
+        public void PreDrop_ReconnectActionWithSynchronousCallbacks_ReportsOnceWithReconnectTrigger()
+        {
+            this.tracker.ArmRejoin();
+            this.Feed(Snap(10, true, Own(1f, 2f, 90)), 1000);
+
+            this.tracker.BeginReconnectAction();
+            // DropLink can synchronously raise SessionClosed and StateChanged, both wired to
+            // TakePreDrop(session_lost). The pending action supplies the more precise trigger.
+            Assert.That(this.tracker.TakePreDrop(RejoinStateTracker.TriggerSessionLost, User),
+                Does.EndWith(",\"trigger\":\"reconnect_action\""));
+            Assert.That(this.tracker.TakePreDrop(RejoinStateTracker.TriggerSessionLost, User), Is.Null);
+            Assert.That(this.tracker.CompleteReconnectAction(true, User), Is.Null);
+            Assert.That(this.tracker.SessionActive, Is.False);
+        }
+
+        [Test]
+        public void PreDrop_ReconnectActionCompletionDoesNotConsumeANewSession()
+        {
+            this.tracker.ArmRejoin();
+            this.tracker.BeginReconnectAction();
+            this.tracker.TakePreDrop(RejoinStateTracker.TriggerSessionLost, User);
+            this.world.Reset();
+            this.tracker.ArmRejoin();
+            this.Feed(Snap(1, true, Own(3f, 4f, 80)), 2000);
+
+            Assert.That(this.tracker.CompleteReconnectAction(true, User), Is.Null);
+            Assert.That(this.tracker.SessionActive, Is.True);
+            Assert.That(this.tracker.TakePreDrop(RejoinStateTracker.TriggerQuit, User),
+                Does.EndWith(",\"trigger\":\"quit\""));
         }
 
         [TestCase(RejoinStateTracker.TriggerReconnectAction, "reconnect_action")]

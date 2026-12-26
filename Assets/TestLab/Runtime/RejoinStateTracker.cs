@@ -5,6 +5,7 @@ namespace TestLab
     using System.Text;
     using Cuvara.Netcode.Snapshot;
     using Cuvara.Netcode.World;
+    using Shared.GameLogic.Components;
 
     /// <summary>
     /// The state behind the two churn events <c>pre_drop_state</c> and <c>rejoin_state</c>
@@ -42,6 +43,7 @@ namespace TestLab
         private bool armed;
         private bool sessionActive;
         private bool hasObservation;
+        private bool reconnectPending;
         private long observedUnixMs;
         private long observedTick;
         private string observedEntityId;
@@ -66,6 +68,31 @@ namespace TestLab
         {
             this.armed = true;
             this.sessionActive = true;
+            this.reconnectPending = false;
+        }
+
+        /// <summary>Marks a reconnect attempt so synchronous close callbacks report its trigger.</summary>
+        public void BeginReconnectAction()
+        {
+            this.reconnectPending = this.sessionActive;
+        }
+
+        /// <summary>
+        /// Completes the attempt after DropLink returns. A failed drop leaves the session observing;
+        /// a successful one reports it unless a synchronous close callback already did so.
+        /// </summary>
+        public string CompleteReconnectAction(bool dropped, string userId)
+        {
+            try
+            {
+                return dropped && this.reconnectPending
+                    ? this.TakePreDrop(TriggerReconnectAction, userId)
+                    : null;
+            }
+            finally
+            {
+                this.reconnectPending = false;
+            }
         }
 
         /// <summary>
@@ -81,11 +108,13 @@ namespace TestLab
                 return null;
             }
 
-            if (!string.IsNullOrEmpty(userId) && world != null && world.TryGet(userId, out var merged))
+            var merged = default(EntitySnapshotData);
+            bool hasMergedOwn = !string.IsNullOrEmpty(userId) && world != null && world.TryGet(userId, out merged);
+            if (hasMergedOwn)
             {
                 this.hasObservation = true;
                 this.observedUnixMs = nowUnixMs;
-                this.observedTick = world.Tick;
+                this.observedTick = snapshot.Tick;
                 this.observedEntityId = merged.Id;
                 this.observedX = merged.X;
                 this.observedY = merged.Y;
@@ -114,6 +143,9 @@ namespace TestLab
                 }
             }
 
+            // Snapshot membership defines presence, but only the merged world has complete
+            // values when the snapshot carries a nonzero ChangedFields mask.
+            bool hasState = present && hasMergedOwn;
             var b = new StringBuilder(192);
             b.Append("\"unix_ms\":").Append(nowUnixMs.ToString(Inv))
                 .Append(",\"user_id\":").Append(Quote(userId))
@@ -121,9 +153,9 @@ namespace TestLab
                 .Append(",\"present\":").Append(present ? "true" : "false")
                 .Append(",\"keyframe\":").Append(snapshot.Full ? "true" : "false")
                 .Append(",\"tick\":").Append(snapshot.Tick.ToString(Inv))
-                .Append(",\"x\":").Append(present ? Num(own.X) : "null")
-                .Append(",\"y\":").Append(present ? Num(own.Y) : "null")
-                .Append(",\"hp\":").Append(present ? own.Hp.ToString(Inv) : "null")
+                .Append(",\"x\":").Append(hasState ? Num(merged.X) : "null")
+                .Append(",\"y\":").Append(hasState ? Num(merged.Y) : "null")
+                .Append(",\"hp\":").Append(hasState ? merged.Hp.ToString(Inv) : "null")
                 .Append(",\"generation\":").Append(generation.ToString(Inv));
             return b.ToString();
         }
@@ -143,6 +175,11 @@ namespace TestLab
 
             this.sessionActive = false;
             this.armed = false;
+            if (this.reconnectPending)
+            {
+                trigger = TriggerReconnectAction;
+            }
+
             var b = new StringBuilder(192);
             bool seen = this.hasObservation;
             b.Append("\"unix_ms\":").Append(seen ? this.observedUnixMs.ToString(Inv) : "null")

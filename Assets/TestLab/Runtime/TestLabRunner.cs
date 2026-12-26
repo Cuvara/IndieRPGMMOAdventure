@@ -602,8 +602,18 @@ namespace TestLab
 
                     case TestLabAction.Reconnect:
                     {
-                        this.EmitPreDrop(RejoinStateTracker.TriggerReconnectAction);
-                        bool dropped = this.tap.DropLink();
+                        this.rejoin.BeginReconnectAction();
+                        bool dropped = false;
+                        try
+                        {
+                            dropped = this.tap.DropLink();
+                        }
+                        finally
+                        {
+                            this.WritePreDrop(this.rejoin.CompleteReconnectAction(dropped,
+                                this.userId.Resolve(this.client?.UserId)));
+                        }
+
                         this.reconnectsRequested++;
                         this.Event("reconnect_requested", "\"dropped\":" + Bool(dropped) + ",\"tap\":" + Quote(this.tapStatus) +
                                                           ",\"state\":" + Quote(this.client.State.ToString()) +
@@ -921,7 +931,11 @@ namespace TestLab
         /// </summary>
         private void EmitPreDrop(string trigger)
         {
-            string fields = this.rejoin.TakePreDrop(trigger, this.userId.Resolve(this.client?.UserId));
+            this.WritePreDrop(this.rejoin.TakePreDrop(trigger, this.userId.Resolve(this.client?.UserId)));
+        }
+
+        private void WritePreDrop(string fields)
+        {
             if (fields != null)
             {
                 this.Event("pre_drop_state", fields);

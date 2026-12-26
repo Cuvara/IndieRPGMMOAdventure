@@ -266,7 +266,7 @@ Written **once** at the first snapshot received after every transition into `InW
 | `present` | True when the own entity is in this snapshot's entity list. |
 | `keyframe` | The snapshot's `Full` flag. |
 | `tick` | The snapshot's server tick. |
-| `x`, `y`, `hp` | The own entity's values in this snapshot; `null` when `present` is false. |
+| `x`, `y`, `hp` | The own entity's values from the merged world after this snapshot, carrying forward unchanged fields in a field-level delta; `null` when `present` is false. |
 | `generation` | `NetworkClient.Generation`: it grows by one per reconnect. |
 
 A delta snapshot that omits an unchanged own entity gives `present: false`; read `keyframe` next to it.
@@ -275,9 +275,9 @@ A delta snapshot that omits an unchanged own entity gives `present: false`; read
 
 The last own state observed before a session ends. Fields, in this order: `unix_ms`, `user_id`, `entity_id`, `tick`, `x`, `y`, `hp`, `trigger`.
 
-- **What is observed.** Every snapshot refreshes one observation, read from the **merged** world (`NetworkClient.World`) after the snapshot, so a delta that omits the unchanged own entity still counts. `unix_ms` is the wall time at which that snapshot was applied, **not** when the event is written; `tick` is the world's server tick at that point.
+- **What is observed.** Every snapshot refreshes one observation, read from the **merged** world (`NetworkClient.World`) after the snapshot, so a delta that omits the unchanged own entity still counts. `unix_ms` is the wall time at which that snapshot was applied, **not** when the event is written; `tick` is that snapshot's server tick.
 - **When it is written.** At most once per session, by whichever comes first:
-  - `trigger: "reconnect_action"`: the `reconnect` plan action, before `DropLink()`;
+  - `trigger: "reconnect_action"`: the `reconnect` plan action, during a synchronous close callback from `DropLink()`, or immediately after it returns true. A false return writes no event and leaves the session observing;
   - `trigger: "quit"`: the `quit` plan action, before `Disconnect()`;
   - `trigger: "session_lost"`: the client left `InWorld` (`net_state`) or `session_closed` was raised, and none of the above ran. This covers a link cut the client cannot see coming.
 - **Firewall-cut caveat: `pre_drop_state` is retroactive for `session_lost`.** A testlab firewall cut gives the client no warning; the event is written when the client notices (heartbeat or KCP silence), seconds after the cut. Its `unix_ms` and `tick` say when the state was last seen, not when the event was written; the `t` and `st` columns of the line give the write time. `unix_ms` is therefore the moment to compare with, not the line's position.
