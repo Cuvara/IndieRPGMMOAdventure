@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Toolkit moved v7.6.0 -> v7.6.1** (workflow refs, `toolkit-ref`, and submodule gitlink `6e13523` -> `9a02a95`). The Unity Tests job now parses EditMode and PlayMode counts from the test-run XML correctly, reports EditMode counts in the job summary, and fails CI on EditMode failures. The UPM package remains 2.5.0 / `#v7.5.0`; v7.6.1 does not change it.
+
 - **`com.company.build-pipeline` pin moved from `#v5.2.0` (package 2.2.5) to `#v7.5.0` (package 2.5.0)** in both
   `Packages/manifest.json` and `Packages/packages-lock.json`, matching the `unity-build-workflows` submodule and the
   caller workflows. Package 2.5.0 ships `BuildEnvironmentLoader` (`[InitializeOnLoad]`, batch mode only), which reads
