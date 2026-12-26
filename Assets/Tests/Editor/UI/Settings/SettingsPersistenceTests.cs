@@ -22,13 +22,15 @@ namespace Tests.Editor.UI.Settings
             PlayerPrefs.SetFloat("settings.master_volume", 0.375f);
             PlayerPrefs.SetInt("settings.graphics_quality", 1);
             SettingsRuntime.ApplySavedPreferences(this.Model, this.Runtime);
-            Assert.That(this.Runtime.Applies, Is.EqualTo(1));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
             Assert.That(this.Runtime.AppliedMasterVolume, Is.EqualTo(0.375f));
             Assert.That(this.Runtime.AppliedQualityLevel, Is.EqualTo(1));
             this.Open();
             Assert.That(this.ViewModel.MasterVolume, Is.EqualTo(0.375f));
             Assert.That(this.ViewModel.GraphicsQualityIndex, Is.EqualTo(1));
-            Assert.That(this.Runtime.Applies, Is.EqualTo(1));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
             Assert.That(PlayerPrefs.HasKey("settings.fullscreen"), Is.False, "startup must not call Save");
             Assert.That(PlayerPrefs.HasKey("settings.vsync"), Is.False);
         }
@@ -38,7 +40,8 @@ namespace Tests.Editor.UI.Settings
         {
             PlayerPrefs.SetFloat("settings.master_volume", 0.25f);
             SettingsRuntime.ApplySavedPreferences(this.Model, this.Runtime);
-            Assert.That(this.Runtime.Applies, Is.EqualTo(1));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
             Assert.That(this.Runtime.AppliedMasterVolume, Is.EqualTo(0.25f));
             Assert.That(this.Runtime.AppliedQualityLevel, Is.Zero);
             Assert.That(PlayerPrefs.HasKey("settings.graphics_quality"), Is.False);
@@ -50,10 +53,31 @@ namespace Tests.Editor.UI.Settings
             this.Runtime.CurrentMasterVolume = 0.6f;
             PlayerPrefs.SetInt("settings.graphics_quality", 1);
             SettingsRuntime.ApplySavedPreferences(this.Model, this.Runtime);
-            Assert.That(this.Runtime.Applies, Is.EqualTo(1));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
             Assert.That(this.Runtime.AppliedMasterVolume, Is.EqualTo(0.6f));
             Assert.That(this.Runtime.AppliedQualityLevel, Is.EqualTo(1));
             Assert.That(PlayerPrefs.HasKey("settings.master_volume"), Is.False);
+        }
+
+        [Test]
+        public void PackageSave_CreatesExpectedKeysUsedToRestoreRuntimePreferences()
+        {
+            this.Model.Load();
+            this.Model.SetMasterVolume(0.375f);
+            this.Model.SetGraphicsQuality(1);
+            this.Model.Save();
+            foreach (var key in new[] { "settings.master_volume", "settings.music_volume", "settings.sfx_volume",
+                         "settings.graphics_quality", "settings.fullscreen", "settings.vsync", "settings.language" })
+                Assert.That(PlayerPrefs.HasKey(key), Is.True, "SettingsModel.Save must create " + key);
+            // Different live defaults detect either private key drifting in SettingsRuntime.
+            this.Runtime.CurrentMasterVolume = 0.9f;
+            this.Runtime.CurrentQualityLevel = 0;
+            SettingsRuntime.ApplySavedPreferences(new SettingsModel(), this.Runtime);
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.AppliedMasterVolume, Is.EqualTo(0.375f));
+            Assert.That(this.Runtime.AppliedQualityLevel, Is.EqualTo(1));
         }
 
         [Test]

@@ -10,12 +10,14 @@ namespace Scripts.UI.Settings
         IReadOnlyList<string> QualityNames { get; }
         float CurrentMasterVolume { get; }
         int CurrentQualityLevel { get; }
-        void Apply(float masterVolume, int qualityLevel);
+        void ApplyMasterVolume(float masterVolume);
+        void ApplyQualityLevel(int qualityLevel);
     }
 
     /// <summary>Applies only the audio and graphics values exposed by the client screen.</summary>
     public sealed class SettingsRuntime : ISettingsRuntime
     {
+        // Mirrors SettingsModel's private keys; SettingsPersistenceTests guards this coupling.
         private const string MasterVolumeKey = "settings.master_volume";
         private const string GraphicsQualityKey = "settings.graphics_quality";
 
@@ -23,11 +25,9 @@ namespace Scripts.UI.Settings
         public float CurrentMasterVolume => AudioListener.volume;
         public int CurrentQualityLevel => QualitySettings.GetQualityLevel();
 
-        public void Apply(float masterVolume, int qualityLevel)
-        {
-            AudioListener.volume = masterVolume;
-            QualitySettings.SetQualityLevel(qualityLevel, true);
-        }
+        public void ApplyMasterVolume(float masterVolume) => AudioListener.volume = masterVolume;
+
+        public void ApplyQualityLevel(int qualityLevel) => QualitySettings.SetQualityLevel(qualityLevel, true);
 
         /// <summary>Loads display values without saving preferences or changing the runtime.</summary>
         public static void LoadPreferences(SettingsModel settings, ISettingsRuntime runtime)
@@ -47,7 +47,8 @@ namespace Scripts.UI.Settings
         {
             if (!PlayerPrefs.HasKey(MasterVolumeKey) && !PlayerPrefs.HasKey(GraphicsQualityKey)) return;
             LoadPreferences(settings, runtime);
-            runtime.Apply(settings.MasterVolume, settings.GraphicsQuality);
+            runtime.ApplyMasterVolume(settings.MasterVolume);
+            runtime.ApplyQualityLevel(settings.GraphicsQuality);
         }
     }
 }

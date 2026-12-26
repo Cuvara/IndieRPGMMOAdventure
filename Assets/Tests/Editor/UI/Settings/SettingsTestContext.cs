@@ -12,7 +12,6 @@ namespace Tests.Editor.UI.Settings
 
     // SettingsModel.Save writes all seven keys, even when only one setting changed.
     // Preserve both existence and the original typed value, including for failing tests.
-    [NonParallelizable]
     public abstract class SettingsTestContext
     {
         private readonly Dictionary<string, Action> restore = new Dictionary<string, Action>();
@@ -77,13 +76,19 @@ namespace Tests.Editor.UI.Settings
             public IReadOnlyList<string> QualityNames { get; set; } = new[] { "Mobile", "PC" };
             public float CurrentMasterVolume { get; set; } = 1f;
             public int CurrentQualityLevel { get; set; }
-            public int Applies;
+            public int VolumeApplies;
+            public int QualityApplies;
+            public int Applies => this.VolumeApplies + this.QualityApplies;
             public float AppliedMasterVolume;
             public int AppliedQualityLevel;
-            public void Apply(float masterVolume, int qualityLevel)
+            public void ApplyMasterVolume(float masterVolume)
             {
-                this.Applies++;
+                this.VolumeApplies++;
                 this.AppliedMasterVolume = this.CurrentMasterVolume = masterVolume;
+            }
+            public void ApplyQualityLevel(int qualityLevel)
+            {
+                this.QualityApplies++;
                 this.AppliedQualityLevel = this.CurrentQualityLevel = qualityLevel;
             }
         }

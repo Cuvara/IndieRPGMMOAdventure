@@ -17,6 +17,7 @@ namespace Scripts.UI.Settings
         private readonly List<string> qualityChoices = new List<string>();
         private CancellationTokenSource screenLifetime;
         private bool open;
+        private bool hasPendingChanges;
         private bool busy;
         private bool confirmingLogout;
         private string error = string.Empty;
@@ -49,7 +50,8 @@ namespace Scripts.UI.Settings
                 var clamped = Math.Max(0f, Math.Min(1f, value));
                 if (this.settings.MasterVolume.Equals(clamped)) return;
                 this.settings.SetMasterVolume(clamped);
-                this.Persist();
+                this.hasPendingChanges = true;
+                this.runtime.ApplyMasterVolume(this.settings.MasterVolume);
                 this.NotifyAlso(nameof(this.MasterVolume));
             }
         }
@@ -64,6 +66,7 @@ namespace Scripts.UI.Settings
                 var index = this.qualityChoices.IndexOf(value);
                 if (index < 0 || index == this.settings.GraphicsQuality) return;
                 this.settings.SetGraphicsQuality(index);
+                this.runtime.ApplyQualityLevel(this.settings.GraphicsQuality);
                 this.Persist();
                 this.NotifyAlso(nameof(this.GraphicsQuality), nameof(this.GraphicsQualityIndex));
             }
@@ -146,6 +149,8 @@ namespace Scripts.UI.Settings
                 currentLifetime.Cancel();
                 currentLifetime.Dispose();
                 this.RefreshCommands();
+                // Commit the final slider value on every close path, including navigator Back.
+                if (this.hasPendingChanges) this.Persist();
             });
             this.NotifyAlso(nameof(this.MasterVolume), nameof(this.GraphicsQuality), nameof(this.GraphicsQualityIndex),
                 nameof(this.Language), nameof(this.LanguageIndex), nameof(this.ConfirmingLogout));
@@ -165,7 +170,7 @@ namespace Scripts.UI.Settings
         private void Persist()
         {
             this.settings.Save();
-            this.runtime.Apply(this.settings.MasterVolume, this.settings.GraphicsQuality);
+            this.hasPendingChanges = false;
         }
 
         private async UniTask CloseAsync(CancellationToken cancellationToken)

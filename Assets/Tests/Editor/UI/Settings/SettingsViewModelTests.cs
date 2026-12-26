@@ -71,12 +71,15 @@ namespace Tests.Editor.UI.Settings
         }
 
         [Test]
-        public void EditingVolumeAndQuality_UpdatesModelPersistsAndNotifies()
+        public void EditingVolumeAndQuality_AppliesEachIndependentlyAndCommitsOnSelection()
         {
             this.Open();
             var changed = new List<string>();
             this.ViewModel.propertyChanged += (_, args) => changed.Add(args.propertyName);
             this.ViewModel.MasterVolume = 0.2f;
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.Zero);
+            Assert.That(PlayerPrefs.HasKey("settings.master_volume"), Is.False, "dragging must not save");
             this.ViewModel.GraphicsQualityIndex = 1;
             Assert.That(this.Model.MasterVolume, Is.EqualTo(0.2f));
             Assert.That(this.Model.GraphicsQuality, Is.EqualTo(1));
@@ -88,8 +91,55 @@ namespace Tests.Editor.UI.Settings
             Assert.That(loaded.MasterVolume, Is.EqualTo(0.2f));
             Assert.That(loaded.GraphicsQuality, Is.EqualTo(1));
             Assert.That(this.Runtime.Applies, Is.EqualTo(2));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1), "quality selection must not reapply audio");
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
             Assert.That(this.Runtime.AppliedMasterVolume, Is.EqualTo(0.2f));
             Assert.That(this.Runtime.AppliedQualityLevel, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void VolumeDrag_AppliesOnlyAudioAndSavesFinalValueWhenScreenCloses()
+        {
+            PlayerPrefs.SetFloat("settings.master_volume", 0.8f);
+            this.Open();
+            foreach (var value in new[] { 0.2f, 0.4f, 0.6f })
+            {
+                this.ViewModel.MasterVolume = value;
+                Assert.That(this.Runtime.CurrentMasterVolume, Is.EqualTo(value), "audio must change live");
+                Assert.That(this.Runtime.QualityApplies, Is.Zero);
+                Assert.That(PlayerPrefs.GetFloat("settings.master_volume"), Is.EqualTo(0.8f));
+                Assert.That(PlayerPrefs.HasKey("settings.music_volume"), Is.False, "dragging must not call Save");
+            }
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(3));
+            this.Subscriptions.Dispose();
+            var loaded = new SettingsModel();
+            loaded.Load();
+            Assert.That(loaded.MasterVolume, Is.EqualTo(0.6f));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(3), "closing must not reapply audio");
+            Assert.That(this.Runtime.QualityApplies, Is.Zero);
+            Assert.That(this.Subscriptions.LiveCount, Is.Zero);
+            this.Subscriptions = new ScreenSubscriptions();
+            this.Open();
+            Assert.That(this.ViewModel.MasterVolume, Is.EqualTo(0.6f));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(3), "reopening must only load");
+            Assert.That(this.Runtime.QualityApplies, Is.Zero);
+        }
+
+        [Test]
+        public void VolumeEdit_AfterQualitySelection_RemainsUnsavedUntilScreenCloses()
+        {
+            this.Open();
+            this.ViewModel.GraphicsQualityIndex = 1;
+            Assert.That(this.Runtime.VolumeApplies, Is.Zero);
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
+            Assert.That(PlayerPrefs.GetInt("settings.graphics_quality"), Is.EqualTo(1));
+            this.ViewModel.MasterVolume = 0.25f;
+            this.ViewModel.MasterVolume = 0.5f;
+            Assert.That(PlayerPrefs.GetFloat("settings.master_volume"), Is.EqualTo(1f));
+            this.Subscriptions.Dispose();
+            Assert.That(PlayerPrefs.GetFloat("settings.master_volume"), Is.EqualTo(0.5f));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(2));
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
         }
 
         [Test]
@@ -151,12 +201,13 @@ namespace Tests.Editor.UI.Settings
         }
 
         [Test]
-        public void UnchangedInput_DoesNotSaveOrApply()
+        public void UnchangedInput_AndClose_DoNotSaveOrApply()
         {
             this.Open();
             this.ViewModel.MasterVolume = this.ViewModel.MasterVolume;
             this.ViewModel.GraphicsQualityIndex = this.ViewModel.GraphicsQualityIndex;
             this.ViewModel.LanguageIndex = this.ViewModel.LanguageIndex;
+            this.Subscriptions.Dispose();
             Assert.That(this.Runtime.Applies, Is.Zero);
             Assert.That(PlayerPrefs.HasKey("settings.master_volume"), Is.False);
             Assert.That(PlayerPrefs.HasKey("settings.graphics_quality"), Is.False);
@@ -180,6 +231,27 @@ namespace Tests.Editor.UI.Settings
             Assert.That(this.Model.Language, Is.EqualTo("en"));
             Assert.That(changed, Does.Contain(nameof(SettingsViewModel.Language)));
             Assert.That(PlayerPrefs.GetString("settings.language"), Is.EqualTo("en"));
+            Assert.That(this.Runtime.Applies, Is.Zero, "language selection must not reapply audio or quality");
+        }
+
+        [Test]
+        public void LanguageSelection_CommitsPendingVolumeWithoutReapplyingRuntime()
+        {
+            this.Open();
+            this.ViewModel.MasterVolume = 0.25f;
+            Assert.That(PlayerPrefs.HasKey("settings.master_volume"), Is.False);
+            this.Model.SetLanguage("invalid");
+            this.ViewModel.LanguageIndex = 0;
+            Assert.That(PlayerPrefs.GetFloat("settings.master_volume"), Is.EqualTo(0.25f));
+            Assert.That(PlayerPrefs.GetString("settings.language"), Is.EqualTo("en"));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.Zero);
+            // A committed selection leaves no pending save to overwrite a later preference write.
+            PlayerPrefs.SetFloat("settings.master_volume", 0.75f);
+            this.Subscriptions.Dispose();
+            Assert.That(PlayerPrefs.GetFloat("settings.master_volume"), Is.EqualTo(0.75f));
+            Assert.That(this.Runtime.VolumeApplies, Is.EqualTo(1));
+            Assert.That(this.Runtime.QualityApplies, Is.Zero);
         }
 
         [Test]

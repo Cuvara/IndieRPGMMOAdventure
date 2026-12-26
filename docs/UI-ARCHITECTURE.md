@@ -415,8 +415,11 @@ does not save preferences or apply runtime changes. With no saved master-volume 
 key, the shown value comes from `ISettingsRuntime.CurrentMasterVolume` (`AudioListener.volume`)
 or `CurrentQualityLevel` (`QualitySettings.GetQualityLevel()`), respectively. This keeps a
 fresh Mobile client on its active Mobile level instead of using the package's default index 2.
-Invalid saved values are normalized for display without rewriting them on open. Saving and
-applying happen only when the user changes a value; unchanged input values do neither.
+Invalid saved values are normalized for display without rewriting them on open. Volume changes
+apply only audio live, without saving during a drag. The final volume is saved when Settings
+closes (including navigator Back) or a quality/language selection commits. A quality selection
+applies only the selected quality level and saves; a language selection only saves. Closing
+without pending edits and unchanged input values do not save or apply anything.
 
 At scene startup, `SettingsEntryPoint.Start` restores saved volume and quality once before
 creating the HUD entry. If neither key exists it applies nothing; if only one exists, the
@@ -428,11 +431,13 @@ still take effect through Unity's normal quality-level API. The package's `Save`
 seven settings keys, but fullscreen and VSync are not controls on this screen or applied by
 this adapter. Batchmode remains headless and skips the HUD entry and startup restore.
 
-- **Master volume** is clamped to 0..1, saved by `SettingsModel` on edit, and applied through
-  `ISettingsRuntime`.
+- **Master volume** is clamped to 0..1 and applied immediately through
+  `ISettingsRuntime.ApplyMasterVolume`. `SettingsModel` saves the final value on screen close
+  or when a quality/language selection commits.
 - **Graphics quality** shows up to the first four Unity quality levels, preserving Unity's
   index order because `SettingsModel` supports indices 0..3. The current client ships Mobile
-  and PC levels. Selection is saved through the model and applied through `ISettingsRuntime`.
+  and PC levels. Selection is saved through the model and applied through
+  `ISettingsRuntime.ApplyQualityLevel`, without reapplying audio.
 - **Language** currently offers English only and stores language code `en` through the model.
   The client has no shipped translation table or localized catalog JSON; OS language detection
   is metadata and does not provide translated client content. Other locale strings in tests
@@ -457,9 +462,11 @@ are directly loadable in this workflow.
 
 Tests: `Assets/Tests/Editor/UI/Settings/` (`SettingsViewModelTests` covers load-only opening,
 the shipped Mobile/PC choices, live defaults, normalization without writes, unchanged inputs,
-edits, confirmation, logout and Back; `SettingsScreenToggleTests` covers push, pop and
+independent runtime apply counters, volume dragging without writes, commit on close/selection,
+confirmation, logout and Back; `SettingsScreenToggleTests` covers push, pop and
 busy/reentrant presses; persistence tests reload `SettingsModel` and cover startup restore
-with zero, one or both saved runtime values). `SettingsViewTests` checks TwoWay bindings on
+with zero, one or both saved runtime values, plus the private PlayerPrefs key coupling between
+the package's `Save` and the runtime adapter). `SettingsViewTests` checks TwoWay bindings on
 the three inputs only and binding release on unbind. Its shared-theme regression drives the
 production activation hook on the real layout, switches dark to light, checks the attached
 mode sheet, and verifies unbind stops subsequent theme updates. This proves sheet wiring,
