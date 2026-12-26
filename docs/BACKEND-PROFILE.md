@@ -62,7 +62,10 @@ before `BuildPipeline.BuildPlayer`. `BackendProfileBaker.Cleanup` deletes the wh
 folder afterwards, in a `finally` block, so it is removed even when the build fails. The generated
 file is never committed.
 
-The baker logs the names of the fields it set and whether each key was supplied, never values.
+The baker logs the names of the fields it set and whether each key was supplied, never values. The
+build-time `CUVARA_STATUS_URL` override is validated as an absolute `https` URL with a non-empty,
+non-placeholder host; its value is never logged. The bake log reports whether the URL came from the
+environment and whether the status URL check passed.
 It accepts `backend.expectedSglId` as a build input only (see "Build-time SGL id gate"). It
 rejects other unknown `backend.*` keys, a non-`http`/`https` scheme, ports outside 1..65535 and
 unparseable booleans.
@@ -114,8 +117,10 @@ with a message instead of shipping a player aimed at a name that cannot resolve.
 1. `BuildConfig/base.json`
 2. `BuildConfig/<env>.json` (here `cloud-test.json`, with the placeholder)
 3. `BuildConfig/<env>.local.json` (optional overlay, see below)
-4. Build process environment `CUVARA_GATEWAY_HOST` and `CUVARA_NAKAMA_HOST`. These are the names
-   the player reads at run time. They win over every file.
+4. Build process environment `CUVARA_GATEWAY_HOST`, `CUVARA_NAKAMA_HOST` and `CUVARA_STATUS_URL`.
+   These are the names the player reads at run time. They win over every file. `CUVARA_STATUS_URL`
+   must be an absolute `https` URL with a non-empty, non-placeholder host; the baker refuses other
+   values without logging the URL. It selects the content origin used for status and content requests.
 
 `SglIdentityBuildCheck` merges the same local overlay, so a key set there gates the build too.
 
@@ -132,25 +137,31 @@ keys as the tracked file, and the same rules apply; secrets stay forbidden. Exam
 }
 ```
 
-**CI variables.** The owner creates two **repository** variables (Settings, Secrets and variables,
+**CI variables.** The owner creates three **repository** variables (Settings, Secrets and variables,
 Actions, Variables tab):
 
 - `CLOUD_TEST_GATEWAY_HOST`
 - `CLOUD_TEST_NAKAMA_HOST`
+- `CLOUD_TEST_CONTENT_HOST`
 
 They must be repository variables, not variables of a GitHub Environment: the job in
 `10-build-development.yml` calls a reusable workflow, and a job that calls a reusable workflow cannot
 declare `environment:`, so it cannot read Environment variables.
 
 With `environment: cloud-test`, `10-build-development.yml` passes the toolkit input `build-env`
-(`unity-pipeline.yml@v7.6.0`) with three lines: `BUILD_BACKEND_PROFILE=cloud-test` (read by
+(`unity-pipeline.yml@v7.6.0`) with four lines: `BUILD_BACKEND_PROFILE=cloud-test` (read by
 `PlayerBuilder` when no `-backendProfile` flag is given), `CUVARA_GATEWAY_HOST` and
-`CUVARA_NAKAMA_HOST` (they override the host in `BuildConfig/cloud-test.json` in
-`BackendProfileBaker`). The toolkit exports them to the Unity build step. On `development` and
-`staging` the three lines are commented out, so those builds get no variables.
+`CUVARA_NAKAMA_HOST` (they override the hosts in `BuildConfig/cloud-test.json` in
+`BackendProfileBaker`), and `CUVARA_STATUS_URL`, composed from `CLOUD_TEST_CONTENT_HOST` as an
+absolute `https` URL ending in `/status`. The status URL sets the content origin; content and
+`/status` are served from the same origin. The baker requires a non-empty, non-placeholder host and
+never logs the value. If `CLOUD_TEST_CONTENT_HOST` is unset, the URL has an empty host and the build
+fails.
+The toolkit exports them to the Unity build step. On `development` and `staging` the four lines are
+commented out, so those builds get no variables.
 
 If a host variable is not set, the build receives an empty host, and `BackendProfileBaker` refuses it
-and fails the build with a message, as it does for the placeholder `CLOUD_TEST_HOST`. Set both
+and fails the build with a message, as it does for the placeholder `CLOUD_TEST_HOST`. Set all three
 variables before dispatching a `cloud-test` build. On that workflow, platform `All` resolves to the
 release platform list for a non-development, non-staging environment, so name a platform.
 

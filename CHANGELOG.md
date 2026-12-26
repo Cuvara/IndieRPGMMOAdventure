@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Cloud-test players now bake their content origin from `CLOUD_TEST_CONTENT_HOST`.** The baker
+  validates the `CUVARA_STATUS_URL` build override as an absolute HTTPS URL and never logs its value,
+  preventing status and content requests from falling back to device loopback.
+
 - **The Nakama social WebSocket pin now runs on the real handshake.** Unity's `ClientWebSocket` (Mono and IL2CPP class
   libraries, 6000.6.7f1) ignores `ClientWebSocketOptions.RemoteCertificateValidationCallback`, so the pin never ran and a
   pinned self-signed Nakama was always refused (`UNITYTLS_X509VERIFY_FLAG_NOT_TRUSTED`). `PinnedSocketAdapter` now opens
