@@ -1,13 +1,13 @@
 {
   "dependencies": {
     "com.company.build-pipeline": {
-      "version": "https://github.com/Cuvara/unity-build-workflows.git?path=/unity-package/Packages/com.company.build-pipeline#v5.2.0",
+      "version": "https://github.com/Cuvara/unity-build-workflows.git?path=/unity-package/Packages/com.company.build-pipeline#v7.5.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       },
-      "hash": "9dbe0f559943dfaac5e6b452072fe1e7195e0a39"
+      "hash": "67d3a598d708cdaa6bd727d293383db339094dae"
     },
     "com.cuvara.dots": {
       "version": "https://github.com/Cuvara/UnityDots.git#v0.35.1",
