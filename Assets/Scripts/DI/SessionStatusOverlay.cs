@@ -56,6 +56,7 @@ namespace Scripts.DI
             this.root.Add(this.retry);
 
             parent.Add(this.root);
+            Scripts.UI.Hud.SafeArea.DocumentSafeArea.Attach(parent);
         }
 
         public event Action RetryClicked;

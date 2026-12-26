@@ -546,6 +546,7 @@ namespace Scripts.DI
 
                 this.view = new AccountEntryView(layout);
                 document.rootVisualElement.Add(this.view.Root);
+                Scripts.UI.Hud.SafeArea.DocumentSafeArea.Attach(document.rootVisualElement);
                 this.viewModel = new AccountEntryViewModel(this.OpenAsync);
                 this.view.Bind(this.viewModel);
                 this.view.Show();
