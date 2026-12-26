@@ -152,6 +152,36 @@
       "acceptance": [
         "Versioned csc harness with no cross-checkout fallback and removed-package denial; digit-leading asmdef names accepted; documented"
       ]
+    },
+    {
+      "id": "plugin-registry-stale",
+      "repo": "plugin",
+      "kind": "code",
+      "tier": "S",
+      "grade": "light",
+      "grade_reason": "Repair three obsolete registry references and one malformed prose citation without weakening validation.",
+      "implementer": "codex",
+      "reviewer": "claude",
+      "reason": "Owner decision 2026-12-26: Codex first, Claude for cross-model review.",
+      "deps": [
+        "plugin-csc-harness"
+      ],
+      "resources": [],
+      "objective": "Owner-approved integration repair (2026-12-26): drop or repoint registry entries for removed com.gdk.core and com.gdk.3rd packages (GameFoundation removed in client PR #200), and repoint removed UIToolkit Documentation~/HYBRID-DATA-BINDING.md to Documentation~/MVVM.md. Repair the prose/code-span citation in docs/pipeline-cli.md that makes the installed Orca command checker report MISSING orca is. Never waive, weaken or skip a check to pass. Edit registry fragments then regenerate registry.json with scripts/build-registry.py. Keep checks and domain contracts intact; document the repair in changelog.d/. Use topic checkout scripts. No client main checkout writes, no Unity batchmode, no tag or release. Report portable paths only.",
+      "paths": [
+        "registry.json",
+        "registry/",
+        "docs/pipeline-cli.md",
+        "changelog.d/"
+      ],
+      "checks": [
+        "tests/run-all.sh --affected --base <task base SHA> --within tests/check-registry.test.sh,tests/registry-fragments.test.sh,tests/registry-nulls.test.sh,tests/orca-commands.test.sh -j 1: executed checks > 0, zero failures; report exact counts",
+        "python3 -B scripts/check-registry.py --workspace: zero missing paths; installed Orca citation validation passes without weakening checks; final plugin PR ci-ok green"
+      ],
+      "acceptance": [
+        "Removed GameFoundation paths are no longer mandatory registry references; UIToolkit documentation reference names existing MVVM.md; registry build is current.",
+        "Installed Orca citation check passes with original validation behavior; changelog fragment and required docs are current."
+      ]
     }
   ],
   "worktree_waivers": [
