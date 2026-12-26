@@ -1,0 +1,18 @@
+.report-screen { flex-grow: 1; align-items: center; justify-content: center; background-color: var(--cuvara-color-scrim, rgba(0, 0, 0, 0.6)); color: var(--cuvara-color-on-surface, white); }
+.report-panel { width: 90%; max-width: 520px; padding: var(--cuvara-space-lg, 16px); border-radius: var(--cuvara-radius-md, 8px); background-color: var(--cuvara-color-surface, rgb(32, 35, 42)); }
+.report-header { flex-direction: row; align-items: center; margin-bottom: var(--cuvara-space-md, 12px); }
+.report-title { flex-grow: 1; -unity-font-style: bold; font-size: 24px; }
+.report-section { padding: var(--cuvara-space-md, 12px); border-radius: var(--cuvara-radius-sm, 4px); background-color: var(--cuvara-color-surface-raised, rgb(44, 48, 58)); }
+.report-target-row { flex-direction: row; flex-wrap: wrap; align-items: center; margin-bottom: var(--cuvara-space-sm, 8px); }
+.report-caption { font-size: var(--cuvara-font-size-sm, 12px); opacity: 0.6; margin-right: var(--cuvara-space-sm, 8px); }
+.report-target { flex-shrink: 1; white-space: normal; font-size: var(--cuvara-font-size-md, 14px); -unity-font-style: bold; }
+.report-field { margin: var(--cuvara-space-xs, 4px); font-size: var(--cuvara-font-size-md, 14px); }
+.report-note { min-height: 96px; }
+.report-counter { -unity-text-align: middle-right; margin-right: var(--cuvara-space-xs, 4px); }
+.report-validation { color: var(--cuvara-color-toast-error, rgb(255, 140, 140)); white-space: normal; margin-top: var(--cuvara-space-sm, 8px); }
+.report-actions { flex-direction: row; flex-wrap: wrap; margin-top: var(--cuvara-space-sm, 8px); }
+.report-button { height: 40px; min-width: 88px; flex-grow: 1; margin: var(--cuvara-space-xs, 4px); font-size: var(--cuvara-font-size-md, 14px); border-radius: var(--cuvara-radius-sm, 4px); }
+.report-button--primary { background-color: var(--cuvara-color-primary, rgb(64, 120, 220)); color: var(--cuvara-color-on-primary, white); }
+.report-result { white-space: normal; -unity-text-align: middle-center; font-size: var(--cuvara-font-size-md, 14px); margin-top: var(--cuvara-space-md, 12px); }
+.report-busy { -unity-text-align: middle-center; margin-top: var(--cuvara-space-sm, 8px); }
+.report-error { color: var(--cuvara-color-toast-error, rgb(255, 140, 140)); white-space: normal; margin-top: var(--cuvara-space-sm, 8px); }

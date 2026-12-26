@@ -7,24 +7,36 @@ namespace Scripts.UI.Social
     using Cuvara.UIToolkit.Flow;
     using Cuvara.UIToolkit.ViewModel;
     using Cysharp.Threading.Tasks;
+    using Scripts.UI.Social.Report;
     using Unity.Properties;
 
     /// <summary>Friends list screen state and commands.</summary>
-    /// <remarks>Server events refresh the complete list so presence and relationship state stay authoritative.</remarks>
+    /// <remarks>
+    /// <para>Server events refresh the complete list so presence and relationship state stay authoritative.</para>
+    /// <para><b>Report.</b> Each row other than the player's own offers <see cref="Report"/>, which pushes
+    /// the report-player screen with the row's user id and name (<see cref="CanReport"/> decides the
+    /// row's button; the player's id comes from <see cref="IReportPlayerClient.UserId"/>).</para>
+    /// </remarks>
     public sealed class FriendsViewModel : BaseScreenViewModel
     {
         private readonly IFriendsService friends;
+        private readonly IReportPlayerClient reports;
         private string userId = string.Empty;
         private string error = string.Empty;
         private int refreshGeneration;
 
         /// <summary>Creates the friends screen.</summary>
-        public FriendsViewModel(IFriendsService friends)
+        /// <param name="friends">The friends service.</param>
+        /// <param name="reports">The report seam; only its <see cref="IReportPlayerClient.UserId"/> is read here.</param>
+        public FriendsViewModel(IFriendsService friends, IReportPlayerClient reports)
         {
             this.friends = friends ?? throw new ArgumentNullException(nameof(friends));
+            this.reports = reports ?? throw new ArgumentNullException(nameof(reports));
+            this.OpenReport = request => this.Nav.PushAsync<ReportPlayerViewModel, ReportPlayerRequest>(request);
             this.Add = new UICommand(this.AddFriend);
             this.Accept = new UICommand<string>(this.AcceptFriend);
             this.Remove = new UICommand<string>(this.RemoveFriend);
+            this.Report = new UICommand<Friend>(this.ReportFriend);
             this.Close = new UICommand(() => this.Nav.PopAsync().Forget());
         }
 
@@ -56,8 +68,27 @@ namespace Scripts.UI.Social
         /// <summary>Removes a friend or invite.</summary>
         public UICommand<string> Remove { get; }
 
+        /// <summary>Opens the report-player screen for a row. Does nothing for the player's own row.</summary>
+        public UICommand<Friend> Report { get; }
+
         /// <summary>Closes the screen.</summary>
         public UICommand Close { get; }
+
+        /// <summary>
+        /// Pushes the report screen. Defaults to the navigator; internal so EditMode tests run without one.
+        /// </summary>
+        internal Func<ReportPlayerRequest, UniTask> OpenReport { get; set; }
+
+        /// <summary>
+        /// True when <paramref name="friend"/> can be reported from this screen: it has a user id and
+        /// it is not the signed-in player.
+        /// </summary>
+        public bool CanReport(Friend friend)
+        {
+            return friend != null
+                && !string.IsNullOrWhiteSpace(friend.UserId)
+                && !string.Equals(friend.UserId, this.reports.UserId, StringComparison.Ordinal);
+        }
 
         /// <inheritdoc />
         protected override UniTask OnInitializeAsync(ScreenSubscriptions subscriptions, CancellationToken cancellationToken)
@@ -143,6 +174,16 @@ namespace Scripts.UI.Social
             }
 
             this.RemoveAsync(id).Forget();
+        }
+
+        private void ReportFriend(Friend friend)
+        {
+            if (!this.CanReport(friend))
+            {
+                return;
+            }
+
+            this.RunAsync(() => this.OpenReport(new ReportPlayerRequest(friend.UserId, friend.Username))).Forget();
         }
 
         private async UniTask AddAsync(string id)

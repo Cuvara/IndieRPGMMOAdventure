@@ -1,0 +1,23 @@
+{
+    "name": "NDC.Tests.Editor.UI.Social.Report",
+    "rootNamespace": "Tests.Editor.UI.Social.Report",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "NDC.Scripts.UI.Social",
+        "NDC.Scripts.Nakama",
+        "NDC.Scripts.DI",
+        "Cuvara.UIToolkit",
+        "UniTask",
+        "VContainer"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "Nakama.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

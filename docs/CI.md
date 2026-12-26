@@ -61,7 +61,7 @@ The UPM half `com.company.build-pipeline` stays at `v5.2.0` in `Packages/manifes
 
 Move the tag in all places together: every `uses:` line, every `toolkit-ref:`, and the gitlink.
 
-**Known interaction:** `.github/workflows/update-submodule.yml` (weekly, on `repository_dispatch`, and by hand) checks the submodule out at `origin/main` of `unity-build-workflows` and opens a PR. That PR moves the gitlink away from the tag the callers use. Merge it only when the callers and `toolkit-ref` move to the matching tag in the same change. The workflows themselves run the tag named in the callers, not the gitlink.
+**Pin guard:** `.github/workflows/update-submodule.yml` is a read-only guard, not an updater. It fails when the callers' `@tag`, `toolkit-ref` and the `unity-build-workflows` gitlink do not name the same tag, and it writes nothing. The workflows themselves run the tag named in the callers, not the gitlink. See [BUILDS.md, "Toolkit pin guard"](BUILDS.md#toolkit-pin-guard).
 
 ## Evidence
 

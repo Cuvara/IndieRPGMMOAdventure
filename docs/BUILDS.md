@@ -162,6 +162,46 @@ they reach a stack only through the `BackendCommandLine` runtime flags (`-cuvara
 `-cuvara-gateway-port`, `-cuvara-nakama-*`, or the `CUVARA_*` fallbacks). A baked CI build has not been run yet.
 See [BACKEND-PROFILE.md](BACKEND-PROFILE.md) and [CI.md](CI.md).
 
+## Toolkit pin guard
+
+Three things name the `unity-build-workflows` toolkit version, and they must name the same one:
+
+- the `uses: Cuvara/unity-build-workflows/...@vX.Y.Z` line of every caller workflow,
+- the `toolkit-ref` input of every caller,
+- the `unity-build-workflows` submodule gitlink.
+
+`.github/workflows/update-submodule.yml` (the file name is kept; it is no longer an updater) is a read-only guard.
+It runs on `pull_request` and `push` when `unity-build-workflows`, `.gitmodules` or `.github/workflows/**` change,
+and on `workflow_dispatch`. It:
+
+1. reads the tag from every `Cuvara/unity-build-workflows` caller `uses:` line in `.github/workflows/*.yml` and
+   `*.yaml`. The `@main` licence callers
+   (`generate-license.yml`, `license-check.yml`) are excluded. The guard fails when the callers pin more than one
+   ref or the ref is not a `vX.Y.Z` tag;
+2. requires every `toolkit-ref` value to equal that tag;
+3. resolves the commit of the tag with `git ls-remote` (the peeled commit of an annotated tag) and fails when the
+   gitlink recorded in `HEAD` is a different commit.
+
+So the gitlink cannot move off the pinned tag without a red check. The guard writes nothing: no push, no pull
+request, no bot token. It blocks a merge only when the check `unity-build-workflows gitlink matches the pinned tag`
+is a required status check on `develop`, `staging` and `release-*`; on `push` it reports after the fact. Making it
+required is a repository admin action.
+
+The previous version of this workflow was an auto-updater (weekly schedule and `repository_dispatch`). It checked
+out `origin/main` of the toolkit and opened a pull request, which moved the gitlink off the pinned tag, and it
+failed on a bot 403 (issue #40). The schedule, the dispatch trigger, the pull request step and the Discord
+failure report are removed.
+
+To move the toolkit to a new tag, change all three in **one commit** (the `rpg-factory` pin-bump process):
+
+```bash
+# every caller: uses: ...@vX.Y.Z and toolkit-ref: vX.Y.Z
+cd unity-build-workflows && git fetch --tags && git checkout vX.Y.Z && cd ..
+git add unity-build-workflows .github/workflows
+```
+
+Do not bump the submodule alone, and do not use the moving `@v7` ref.
+
 ## Boot against the cloud test stack
 
 Result for run 51690604219 (`d6783fc`), 2026-12-25, 00:38Z-00:43Z: **PASS.** The unbaked CI artifact reached

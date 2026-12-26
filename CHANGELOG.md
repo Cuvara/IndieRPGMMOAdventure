@@ -18,8 +18,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Also removed: `Assets/Resources/SceneToolBarExtend.asset` (its script was `com.gdk.core`'s `SceneToolBarExtend`) and
   `Assets/Packages/com.gdk.core` (Odin `TypeRegistryUserConfig` left over from `com.gdk.core`).
 
+- **The `unity-build-workflows` auto-updater in `update-submodule.yml`**: the weekly schedule, the
+  `repository_dispatch` trigger, the pull request step and the Discord failure report. It checked out toolkit
+  `origin/main` and opened a pull request, which moved the gitlink off the pinned tag, and it failed on a bot 403
+  (issue #40). The file now holds the read-only pin guard (see Changed). `docs/CI.md` no longer describes the
+  updater.
+
 ### Changed
 
+- **`update-submodule.yml` is now a read-only `unity-build-workflows` pin guard.** It runs on pull requests and
+  pushes that touch `unity-build-workflows`, `.gitmodules` or `.github/workflows/**`, and on
+  `workflow_dispatch`. It reads the tag from every `Cuvara/unity-build-workflows` caller `uses: ...@vX.Y.Z`
+  (the `@main` licence callers excluded), requires every `toolkit-ref` to equal it, resolves the tag's peeled
+  commit with `git ls-remote` and fails when the `unity-build-workflows` gitlink differs, so the gitlink cannot
+  move off the pinned tag. Callers in both `*.yml` and `*.yaml` are scanned. A toolkit bump moves every caller
+  tag, every `toolkit-ref` and the gitlink in one commit. Docs: `docs/BUILDS.md` ("Toolkit pin guard"),
+  `docs/CI.md` ("Toolkit pin").
 - **`IIapServices`, `DummyIapServices`, `IAPModel`, `ProductType` and `ProductData` are now client-owned**
   (`Assets/Scripts/Nakama/Economy/Purchase/Store/`, namespace `Scripts.Nakama.Economy.Purchase.Store`), a minimal
   port of the `3rd.IAP` adapter of the removed `com.gdk.3rd` with the same type names and member signatures. No
@@ -80,6 +94,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Matchmaking screen wired into MainScene.** The matchmaking screen (`MatchmakingViewModel` /
+  `MatchmakingView`, Resources key `Social/Matchmaking`) opens on the **M** key through
+  `MatchmakingSceneDriver` (skipped while a text field has focus or the navigator is busy, like the party
+  screen's P key). A player can queue for a content id and cancel; the ticket state is shown and a timeout or
+  a server cancel shows one notice line. `NakamaMatchmakingClient` (`Assets/Scripts/DI/Matchmaking/`)
+  adapts the root `ISocialMatchSource` / `IMatchmakingService` to the screen's `IMatchmakingClient`: it
+  attaches on Connected and detaches on Closed and Dispose, maps `SocialException` to Refused, Unavailable or
+  Network, and raises a notice only for a server-side end of the search, never for the player's own cancel.
+  `MatchEnterWorldBridge` still routes a found match into the world. `ConfiguredMatchmakingContentCatalog`
+  reads the content ids from `-cuvara-matchmaking-content` or `CUVARA_MATCHMAKING_CONTENT` (comma-separated,
+  trimmed, de-duplicated, ids outside `^[A-Za-z0-9_.-]{1,64}$` dropped with one warning); no content id is
+  built in. The server's `MATCHMAKING_CONTENT` is empty by default and refuses every ticket until it is
+  configured. EditMode tests: `NakamaMatchmakingClientTests`, `ConfiguredMatchmakingContentCatalogTests`,
+  `MatchmakingSceneDriverTests` (assembly `NDC.Tests.Editor.UI.Social.Matchmaking`, now referencing
+  `NDC.Scripts.DI` and `NDC.Scripts.Nakama`). Docs: `docs/UI-ARCHITECTURE.md` "Matchmaking screen".
+- **Report-player screen (moderation).** A player can report another player from the friends list and
+  from zone chat. Each friend row and each chat message from another player has a **Report** button
+  (hidden on the player's own row and own messages, and on a message without a sender) that pushes the
+  modal `ReportPlayerViewModel` / `ReportPlayerView` (Resources key `Social/ReportPlayer`) with the
+  target; a chat report also carries the channel's join target as `channel_id` and the message id as
+  `message_id`. The screen offers the fixed reasons `spam`, `harassment`, `cheating`,
+  `offensive_name`, `other`, an optional note, and checks the server's byte bounds before sending. It
+  calls the Nakama `report_player` RPC once through `NakamaReportPlayerClient`
+  (`Assets/Scripts/DI/Moderation/`), the `IReportPlayerClient` adapter over `ReportPlayerRpc`
+  (`Assets/Scripts/Nakama/Moderation/`), with the payload
+  `{target_user_id, reason, note, channel_id, message_id}`. gRPC 3, 8 and 16 refusals become
+  `ReportPlayerFailure.InvalidArgument`, `RateLimited` and `Unauthenticated`; an outage, a 5xx, a
+  malformed reply or no session becomes `Unavailable`; a cancel stays a cancel. `MainSceneInstaller`
+  registers the screen (`ScreenOptions.Modal`), `ReportPlayerRpc` and the adapter after the party block.
+  `FriendsViewModel` and `SocialChatViewModel` now take `IReportPlayerClient` (for the player's own
+  user id) and expose `Report` and `CanReport`. EditMode tests: `ReportPlayerViewModelTests`
+  (`NDC.Tests.Editor.UI.Social.Report`), `NakamaReportPlayerClientTests`, `ReportPlayerRpcTests`, and new report cases in
+  `FriendsViewModelTests` and `SocialChatViewModelTests` (`NDC.Tests.Editor.Social`). See
+  `docs/UI-ARCHITECTURE.md` "Report-player screen".
 - **PlayMode binding tests for the gameplay panel and the shop, and bind-once tests.** `Tests.Runtime.GameplayPanelViewBindingTests` binds `GameplayPanelView` over its enrolled UXML to a real ViewModel (captions follow the ViewModel, rows appear in the `ListView`, a row button runs the command with that row, `Unbind` leaves no live binding). `Tests.Runtime.ShopViewBindingTests` opens `ShopView` through the real `ScreenNavigator` with fake services (offers and bag lists, error text, the close command). `NDC.Tests.Runtime.asmdef` gains the references they need. EditMode `Tests.Editor.BindOnce.HudWorldBridgeBindOnceTests` and `Tests.Editor.BindOnce.GameplayPanelDriverBindOnceTests` assert that `HudWorldBridge` and `GameplayPanelDriver` bind their view to one ViewModel exactly once.
 - **Android builds in `docs/BUILDS.md`.** Records `10-build-development.yml` `platform=Android`: run 51697055678
   (`environment=development`, failed at environment branch protection) and run 51697275609

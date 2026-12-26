@@ -30,7 +30,7 @@ namespace Scripts.UI.Social
         /// <inheritdoc />
         protected override void OnBind(FriendsViewModel viewModel, ViewBindings bindings)
         {
-            bindings.List(this.friends, viewModel.Items, () => new FriendRowView(viewModel.Accept, viewModel.Remove));
+            bindings.List(this.friends, viewModel.Items, () => new FriendRowView(viewModel.Accept, viewModel.Remove, viewModel.Report, viewModel.CanReport));
             bindings.Value(this.user, nameof(FriendsViewModel.UserId));
             bindings.Text(this.error, nameof(FriendsViewModel.Error));
             bindings.Command(this.add, viewModel.Add);

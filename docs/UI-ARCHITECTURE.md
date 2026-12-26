@@ -483,6 +483,168 @@ export CUVARA_CLOUDTEST_NAKAMA_HOST=<host> CUVARA_CLOUDTEST_NAKAMA_PORT=<port> C
 Do not pass `-quit` with `-runTests`. Never write a real host, address or key into this document,
 a script or any tracked file.
 
+## Report-player screen
+
+A modal that files one report about another player for a moderator to review. Files:
+`Assets/UI/Social/Report/Resources/Social/ReportPlayer.uxml` + `ReportPlayer.uss` (Resources key
+`Social/ReportPlayer`, `ReportPlayerView.AssetKey`; no Addressables entry), `Assets/Scripts/UI/Social/Report/`
+(`ReportPlayerViewModel`, `ReportPlayerView`, `ReportPlayerRequest`, `IReportPlayerClient`,
+`ReportPlayerException`, `ReportPlayerFailure`, `ReportReason`, `ReportReasons`), the RPC caller in
+`Assets/Scripts/Nakama/Moderation/` (`ReportPlayerRpc`, `IModerationRpc`, `NakamaModerationRpc`,
+`ModerationRpcException`), the adapter `Assets/Scripts/DI/Moderation/NakamaReportPlayerClient.cs`, and the
+wiring in `MainSceneInstaller`.
+
+**Where it opens.** Two places push it, both with `PushAsync<ReportPlayerViewModel, ReportPlayerRequest>`
+and a request that names the target but no reason:
+
+| From | Button | Request |
+|---|---|---|
+| Friends screen, each row (`FriendRowView`) | `report` | `TargetUserId` = the row's user id, `TargetDisplayName` = its username |
+| Zone chat, each message row (`ChatMessageRowView`) | `report` | the sender's user id and username, `ChannelId` = the channel's join target (`zone.<game>.<map_id>`), `MessageId` = the message id |
+
+The button is hidden on the player's own friend row and on the player's own chat messages, and on a
+row without a user id or sender (`FriendsViewModel.CanReport`, `SocialChatViewModel.CanReport`). Both
+ViewModels read the player's id from `IReportPlayerClient.UserId`; the `Report` command checks
+`CanReport` again, so executing it on the player's own row pushes nothing. A push that fails shows its
+message in the list screen's `Error` line. The rows are built in code, so the `SocialFriends.uxml` and
+`SocialChat.uxml` layouts are unchanged.
+
+**MVVM.** `ReportPlayerViewModel : BaseScreenViewModel<ReportPlayerRequest>` holds the target line, the
+reason picked from the fixed list (`spam`, `harassment`, `cheating`, `offensive_name`, `other`; the wire
+values are these ids, the display text is the screen's), the optional note with its byte counter, and the
+Submit / Cancel intents. Submit is disabled while no reason is chosen, a field is over the server's byte
+bound (reason 64, note 500, target, channel id and message id 128), the target is the player, a call is in
+flight, or the report was accepted. One screen files at most one report.
+
+**The seam.** The UI assembly does not reference the Nakama assembly, so the screen talks to
+`IReportPlayerClient`. In MainScene that is `NakamaReportPlayerClient` over `ReportPlayerRpc`: the request
+goes to `report_player` unchanged as `{"target_user_id","reason","note","channel_id","message_id"}`, and
+the returned `report_id` comes back to the screen. The game is not in the payload; the server takes it
+from the session.
+
+**Failures.** The adapter maps the RPC caller's exceptions to the screen's failure kinds
+(`NakamaReportPlayerClient.Map`):
+
+| Thrown by `ReportPlayerRpc` | Becomes | The screen shows |
+|---|---|---|
+| `ModerationRpcException` gRPC 3 (a field blank or too long, or the target is the caller) | `ReportPlayerFailure.InvalidArgument` | `InvalidArgumentText` |
+| `ModerationRpcException` gRPC 8 (burst of 3, then one per minute) | `ReportPlayerFailure.RateLimited` | `RateLimitedText` |
+| `ModerationRpcException` gRPC 16 (no session user) | `ReportPlayerFailure.Unauthenticated` | `UnauthenticatedText` |
+| `ModerationRpcException` with any other code; `InvalidOperationException` (no session, outage, 5xx, reply without `report_id`) | `ReportPlayerFailure.Unavailable` | `UnavailableText` |
+| `OperationCanceledException` (the screen closed) | unchanged | nothing |
+
+The player never sees the RPC name, a status code or the server's text; the diagnostic goes to the log.
+
+**Registration.** `MainSceneInstaller` registers, after the party block,
+`RegisterScreen<ReportPlayerViewModel, ReportPlayerView>(ReportPlayerView.AssetKey, ScreenOptions.Modal)`,
+`ReportPlayerRpc` (scene singleton; its `[Inject]` constructor takes `NakamaSessionService`) and
+`NakamaReportPlayerClient` as `IReportPlayerClient` (scene singleton). `FriendsViewModel` and
+`SocialChatViewModel` resolve the same `IReportPlayerClient`.
+
+Tests: `Assets/Tests/Editor/UI/Social/Report/` (assembly `NDC.Tests.Editor.UI.Social.Report`)
+`ReportPlayerViewModelTests` for the screen; `Assets/Tests/Editor/Social/` (assembly
+`NDC.Tests.Editor.Social`) `ReportPlayerRpcTests` for the payload, the reply and the error contract, and
+the report cases of `FriendsViewModelTests` and `SocialChatViewModelTests` for the push and the hidden
+own-row action. The adapter's mapping (`NakamaReportPlayerClient.Map` / `ToFailure`) is public and static
+so it can be tested without a session; `NakamaReportPlayerClientTests` (assembly
+`NDC.Tests.Editor.UI.Social.Report`, which references `NDC.Scripts.DI`) covers it.
+
+**Chat channel id.** A chat report sends the chat join target (for example `zone.<game>.<map>`) as
+`channel_id`, next to the message id. Netcode's `ChatMessage` carries only that `ChatChannelId` target,
+not Nakama's own channel id, so the target is the only channel value the client has.
+
+**Reason bound.** A reason over 64 UTF-8 bytes reports `ReasonTooLongText`, not `NoReasonText`. The fixed
+reason list cannot reach it; only `ReportPlayerViewModel.Validate` called directly does.
+
+**Retry.** Starting a submit clears the previous `Error`, so a failure line does not stay up while the
+retry is in flight.
+
+## Matchmaking screen
+
+The in-world matchmaking screen: pick a content id, queue for it, watch the ticket state, cancel. Files:
+`Assets/UI/Social/Matchmaking/Resources/Social/Matchmaking.uxml` + `Matchmaking.uss` (Resources key
+`Social/Matchmaking`, `MatchmakingView.AssetKey`; no Addressables entry), `Assets/Scripts/UI/Social/Matchmaking/`
+(`MatchmakingViewModel`, `MatchmakingView`, `IMatchmakingClient`, `IMatchmakingContentCatalog`,
+`IMatchmakingScreenToggle`, `MatchmakingScreenToggle`, `MatchmakingClientException`, `MatchmakingFailure`,
+`MatchmakingNotice`), and the wiring in `Assets/Scripts/DI/Matchmaking/` (`NakamaMatchmakingClient`,
+`ConfiguredMatchmakingContentCatalog`, `MatchmakingSceneDriver`) and `MainSceneInstaller`.
+
+**Flow.** Press **M** to open the screen (press it again, or Close, to leave). The content field is
+prefilled with the first configured content id. **Queue** sends the id; the server answers with a ticket and
+the status line shows it ("Queued ..."). **Cancel** is enabled only while queued and drops the ticket; the
+status line returns to "Not queued." When the server finds a match the state becomes *Matched*: the screen
+can then neither queue nor cancel. A ticket the server times out or cancels ends the search with one notice
+line (below) and the player may queue again.
+
+**Server-authoritative.** The screen never decides a ticket's state. The status line, the buttons and the
+ticket come from `IMatchmakingClient.State`, `CurrentTicket` and `LastMatch` as the matchmaking service last
+saw them, and are read again on every `Changed` and after every call.
+
+**The seam.** The UI assembly does not reference the Nakama assembly, so the screen talks to
+`IMatchmakingClient`. In MainScene that is `NakamaMatchmakingClient` over the root's one `ISocialMatchSource`
+(`SocialService`) and its `IMatchmakingService`:
+
+- It attaches to the service's `StateChanged`, `MatchFound`, `TicketTimedOut` and `MatchCancelled` when the
+  source raises `Connected` (or is connected when the adapter is created) and detaches on `Closed` and on
+  `Dispose`, the same shape as `MatchEnterWorldBridge`. Both raise `Changed`. While detached `IsAvailable` is
+  false and the screen shows "Matchmaking is offline."
+- `LastMatch` is the last `MatchFound`; it is cleared when the state is Idle again and when the connection
+  closes.
+- **Enter-world stays in `MatchEnterWorldBridge`.** The bridge (root scope) routes a found match into the
+  enter-world path. The adapter only mirrors the state for the screen and never enters the world.
+- `Notice` is raised for `TicketTimedOut` and `MatchCancelled` only. The player's own cancel raises none, and a
+  `MatchCancelled` that arrives while the adapter's own `CancelAsync` is in flight is dropped too.
+
+**Server refusals.** The adapter maps a `SocialException` to `MatchmakingClientException`
+(`NakamaMatchmakingClient.ToFailure`); the screen shows its own line per failure and logs the diagnostic only.
+
+| `SocialErrorCode` | Becomes | The screen shows |
+|---|---|---|
+| `Refused`, `InvalidArgument`, `Muted`, `Banned`, `NotFound` | `MatchmakingFailure.Refused` | `RefusedText`: only a party leader or a solo player may queue, and the content must exist |
+| `NotConnected`; any call while the social connection is down | `MatchmakingFailure.Unavailable` | `UnavailableText` |
+| `RateLimited`, `Timeout`, `Unknown`; any other exception | `MatchmakingFailure.Network` | `NetworkText` |
+| `OperationCanceledException` (the screen closed) | unchanged | nothing |
+
+**Server notices.** A search the server ended shows one line, per kind and reason:
+
+| Event | Reason | Line |
+|---|---|---|
+| `TicketTimedOut` | `expired` | `TimedOutExpiredText` |
+| `TicketTimedOut` | `party_changed` | `TimedOutPartyChangedText` |
+| `MatchCancelled` | `party_changed`, `ticket_gone`, `conflict` | `CancelledPartyChangedText`, `CancelledTicketGoneText`, `CancelledConflictText` |
+| either | any other reason | `TimedOutGenericText` / `CancelledGenericText` |
+
+**Content ids.** No content id is built in. `ConfiguredMatchmakingContentCatalog` reads a comma-separated list
+once, from the flag `-cuvara-matchmaking-content` or, when the flag is absent or empty, the variable
+`CUVARA_MATCHMAKING_CONTENT` (the flag wins), for example
+`-cuvara-matchmaking-content dungeon_01,arena_duel`. Ids are trimmed, empty entries and duplicates (ordinal,
+first kept) are dropped, and an id that does not match `^[A-Za-z0-9_.-]{1,64}$` is dropped with one warning
+that gives the count, not the text. With nothing configured the list is empty and the screen shows an empty
+field the player types into. The server decides which ids exist.
+
+**Server prerequisite.** The server's `MATCHMAKING_CONTENT` is **empty by default**, and an empty list means
+every ticket is refused as an unknown content id. A client built and run correctly still sees "Matchmaking
+refused the request" for every queue until the server names content and the client queues for one of those
+ids.
+
+**Key M.** `MatchmakingSceneDriver` (an entry point of `MainSceneScope`) calls `IMatchmakingScreenToggle`
+on the M key. Like `PartySceneDriver` it skips the press while a UI Toolkit text field on the top screen has
+focus (`SocialSceneDriver.IsTextFieldFocused`, so typing a content id never toggles the screen) and while the
+navigator is busy.
+
+**Registration.** `MainSceneInstaller` registers, after the report-player block,
+`RegisterScreen<MatchmakingViewModel, MatchmakingView>(MatchmakingView.AssetKey, ScreenOptions.Modal)`,
+`NakamaMatchmakingClient` as `IMatchmakingClient`, `ConfiguredMatchmakingContentCatalog` as
+`IMatchmakingContentCatalog`, `MatchmakingScreenToggle` as `IMatchmakingScreenToggle` (all scene singletons) and
+`RegisterEntryPoint<MatchmakingSceneDriver>()`.
+
+Tests: `Assets/Tests/Editor/UI/Social/Matchmaking/` (assembly `NDC.Tests.Editor.UI.Social.Matchmaking`, which
+references `NDC.Scripts.DI` and `NDC.Scripts.Nakama`): `MatchmakingViewModelTests`, `MatchmakingViewTests` and
+`MatchmakingScreenToggleTests` for the screen; `NakamaMatchmakingClientTests` (over `FakeSocialMatchSource` and
+`FakeMatchmakingService`) for attach, detach, calls, failure mapping and notices;
+`ConfiguredMatchmakingContentCatalogTests` for the flag, the variable and the id clean-up;
+`MatchmakingSceneDriverTests` for the key and its skips.
+
 ## Testability
 
 A ViewModel must be testable as a plain C# class, with no scene, no `UIDocument`, no
