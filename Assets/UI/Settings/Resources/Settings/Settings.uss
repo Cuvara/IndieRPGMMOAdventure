@@ -1,0 +1,52 @@
+/* GameplayPanelSettings uses width-matched 1920 reference pixels. At 720px width,
+   256 reference pixels = 96 device pixels (at least 48dp at the target 280dpi).
+   Scroll content preserves reachability in landscape and with large safe insets. */
+.settings-screen {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--cuvara-color-scrim, rgba(0, 0, 0, 0.5));
+}
+.settings-panel {
+    width: 90%;
+    max-width: 1600px;
+    max-height: 94%;
+    min-height: 0;
+    padding: 64px;
+    border-radius: var(--cuvara-radius-md, 8px);
+    background-color: var(--cuvara-color-surface, rgb(38, 38, 38));
+    color: var(--cuvara-color-on-surface, white);
+}
+.settings-title { font-size: 96px; margin-bottom: 48px; }
+.settings-scroll { flex-shrink: 1; min-height: 0; }
+.settings-label { font-size: 64px; white-space: normal; margin-top: 32px; }
+.settings-caption { font-size: 48px; white-space: normal; margin-top: 24px; }
+.settings-input { min-height: 256px; margin-top: 24px; margin-bottom: 32px; }
+.settings-input .unity-base-field__input {
+    min-height: 256px;
+    font-size: 64px;
+    background-color: var(--cuvara-color-surface-raised, rgb(64, 64, 76));
+    color: var(--cuvara-color-on-surface, white);
+}
+.settings-input .unity-radio-button { min-height: 256px; font-size: 64px; }
+.settings-input .unity-radio-button__label { font-size: 64px; color: var(--cuvara-color-on-surface, white); }
+.settings-input .unity-radio-button__checkmark-background { width: 72px; height: 72px; }
+.settings-input .unity-radio-button__checkmark { width: 40px; height: 40px; background-color: var(--cuvara-color-primary, rgb(51, 128, 230)); }
+.settings-input .unity-base-slider__dragger { width: 96px; height: 96px; margin-top: -40px; background-color: var(--cuvara-color-primary, rgb(51, 128, 230)); }
+.settings-input .unity-base-slider__tracker { height: 16px; }
+.settings-button {
+    min-height: 256px;
+    flex-shrink: 0;
+    margin-top: 32px;
+    font-size: 64px;
+    white-space: normal;
+    border-radius: var(--cuvara-radius-md, 8px);
+    background-color: var(--cuvara-color-surface-raised, rgb(64, 64, 76));
+    color: var(--cuvara-color-on-surface, white);
+}
+.settings-button:hover, .settings-button:focus { border-color: var(--cuvara-color-primary, rgb(51, 128, 230)); }
+.settings-button--primary, .settings-button--primary:hover, .settings-button--primary:focus, .settings-button--primary:active {
+    background-color: var(--cuvara-color-primary, rgb(51, 128, 230));
+    color: var(--cuvara-color-on-primary, white);
+}
+.settings-confirmation { margin-top: 32px; padding: 32px; background-color: var(--cuvara-color-surface-raised, rgb(64, 64, 76)); }
