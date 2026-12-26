@@ -91,6 +91,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Live-panel PlayMode regression tests for the session-status overlay.** `SessionStatusViewBindingTests`
+  verifies caption and root/Retry visibility across active, connecting and ended states, activates Retry through
+  its button to reach the recovery endpoint, and checks that `Unbind` and `DestroySelf` release bindings and stop
+  element updates and command execution.
 - **PlayMode binding tests for the gameplay panel and the shop, and bind-once tests.** `Tests.Runtime.GameplayPanelViewBindingTests` binds `GameplayPanelView` over its enrolled UXML to a real ViewModel (captions follow the ViewModel, rows appear in the `ListView`, a row button runs the command with that row, `Unbind` leaves no live binding). `Tests.Runtime.ShopViewBindingTests` opens `ShopView` through the real `ScreenNavigator` with fake services (offers and bag lists, error text, the close command). `NDC.Tests.Runtime.asmdef` gains the references they need. EditMode `Tests.Editor.BindOnce.HudWorldBridgeBindOnceTests` and `Tests.Editor.BindOnce.GameplayPanelDriverBindOnceTests` assert that `HudWorldBridge` and `GameplayPanelDriver` bind their view to one ViewModel exactly once.
 - **Android builds in `docs/BUILDS.md`.** Records `10-build-development.yml` `platform=Android`: run 51697055678
   (`environment=development`, failed at environment branch protection) and run 51697275609
