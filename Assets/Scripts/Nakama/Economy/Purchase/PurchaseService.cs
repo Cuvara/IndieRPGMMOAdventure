@@ -9,7 +9,7 @@ namespace Scripts.Nakama.Economy
     using Newtonsoft.Json;
     using Newtonsoft.Json.Linq;
     using Scripts.Gameplay.Economy;
-    using ServiceImplementation.IAPServices;
+    using Scripts.Nakama.Economy.Purchase.Store;
 
     /// <summary>
     /// Retains transactions for this service's lifetime. An uncertain validation is resumed with its original

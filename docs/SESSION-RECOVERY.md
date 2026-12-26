@@ -59,7 +59,7 @@ because the time budget usually ends the loop before it. `InWorld` clears it; a 
 nothing. A close the client reconnects from passes through `Ended` into `Reconnecting` in one
 call chain, so it never renders.
 
-`SessionStatusPresenter` connects `SessionRecovery` to an `ISessionStatusView`.
+`SessionStatusPresenter` (the game's own binder, not a package pattern) connects `SessionRecovery` to an `ISessionStatusView`.
 `SessionStatusOverlay` is the runtime view: a dim layer, the caption and a **Retry** button,
 built in code over the gameplay panel's `PanelSettings` (sort order 1000). It is absent in a
 headless run, where the session then logs only.
@@ -76,7 +76,7 @@ logs in on its own). Add one beside Retry when a screen exists to go back to.
 | Fixture | Covers |
 |---|---|
 | `NakamaAuthProviderTests` | the table above; a real `NetworkClient` reconnecting through the provider: first round transient, second lands (`ReconnectFailed` silent, attempts 1 and 2); a 401 gives up after attempt 1 |
-| `SessionRecoveryTests` | statuses, first-connect retry status (progress, InWorld, Ended; ignored after InWorld or when Ended; re-opened by a manual Retry), Retry reaching `InWorld`, failed retry, no double login, presenter wiring |
+| `SessionRecoveryTests` | statuses, first-connect retry status (progress, InWorld, Ended; ignored after InWorld or when Ended; re-opened by a manual Retry), Retry reaching `InWorld`, failed retry, no double login, status wiring |
 | `MainSessionDriverTests` | a scripted kick shows the cause and Retry reaches `InWorld`; an exhausted reconnect; a failed login; dispose cancels the flow, disconnects the client and detaches the handlers first |
 
 The Nakama side is the production SDK client over `FakeNakamaHttp`, a scripted

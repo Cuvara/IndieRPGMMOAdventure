@@ -15,7 +15,7 @@ namespace Scripts.UI.Hud
     /// (the generated file's existence is the enrollment), so saving it regenerates the
     /// bindings and CI's drift check keeps the pair honest.</para>
     ///
-    /// <para>MVVM (com.cuvara.uitoolkit 0.12, <c>Documentation~/MVVM.md</c>): the host calls
+    /// <para>MVVM (com.cuvara.uitoolkit, <c>Documentation~/MVVM.md</c>): the host calls
     /// <see cref="BaseBindableView{TViewModel}.Bind"/> once; after that a property write on
     /// the ViewModel reaches the elements through the binding system, on notification, with
     /// no call into this class. All bindings are ToTarget — this HUD has no inputs and no

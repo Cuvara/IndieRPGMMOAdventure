@@ -11,7 +11,7 @@ namespace Scripts.UI.Gameplay
     using Unity.Properties;
 
     /// <summary>
-    /// The gameplay panel's ViewModel (MVVM, com.cuvara.uitoolkit 0.12): captions, the
+    /// The gameplay panel's ViewModel (MVVM, com.cuvara.uitoolkit): captions, the
     /// inventory rows and the inventory commands. Plain C# — no UI Toolkit element, no
     /// network type beyond <see cref="IInventoryService"/> — so it is tested with fakes
     /// (docs/UI-ARCHITECTURE.md). <see cref="GameplayPanelView"/> binds to it.

@@ -25,7 +25,7 @@ namespace Tests.Editor
     using Cuvara.UIToolkit.Core;
     using Cuvara.UIToolkit.Flow;
     using Cuvara.UIToolkit.View;
-    using ServiceImplementation.IAPServices;
+    using Scripts.Nakama.Economy.Purchase.Store;
     using Shared.GameLogic.Content;
     using Shared.GameLogic.Gameplay;
     using UnityEngine.UIElements;
@@ -261,7 +261,7 @@ namespace Tests.Editor
             {
                 MainSceneInstaller.Install(builder);
                 // Substitute only the transport and HTTP input seams. Every service, view,
-                // presenter and frame driver still comes from the production installer.
+                // HUD binder and frame driver still comes from the production installer.
                 builder.RegisterInstance<IGameplayCommandChannel>(channel);
                 builder.RegisterInstance<ICatalogSource>(new EconomyCatalogSource());
             });

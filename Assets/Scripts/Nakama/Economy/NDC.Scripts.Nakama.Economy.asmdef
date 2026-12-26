@@ -7,8 +7,7 @@
         "Shared.GameLogic",
         "NakamaRuntime",
         "UniTask",
-        "VContainer",
-        "3rd.IAP"
+        "VContainer"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

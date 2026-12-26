@@ -6,7 +6,10 @@
         "UnityEditor.TestRunner",
         "NDC.Scripts.UI",
         "NDC.Scripts.Benchmark",
+        "NDC.Scripts.Gameplay",
+        "Shared.GameLogic",
         "Cuvara.UIToolkit",
+        "Cuvara.UIToolkit.TestSupport",
         "UniTask"
     ],
     "includePlatforms": [],
