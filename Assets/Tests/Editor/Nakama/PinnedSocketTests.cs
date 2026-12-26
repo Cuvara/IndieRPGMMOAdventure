@@ -1,6 +1,7 @@
 namespace Tests.Editor.Nakama
 {
     using System;
+    using System.Diagnostics;
     using System.IO;
     using System.Net;
     using System.Net.Security;
@@ -248,6 +249,58 @@ namespace Tests.Editor.Nakama
         }
 
         [Test]
+        public async Task StalledConnectTimesOutAndTheSameAdapterCanReconnect()
+        {
+            using var certificate = LoopbackCertificate();
+            using var stalled = new StalledSocketServer();
+            var adapter = new PinnedSocketAdapter(certificate.RawData);
+            var elapsed = Stopwatch.StartNew();
+            var failure = ConnectionFailure(adapter.ConnectAsync(stalled.Uri, 1));
+            try
+            {
+                await Within(stalled.Accepted.Task, 3);
+                Assert.That(await Within(failure, 3), Is.TypeOf<TimeoutException>(),
+                    "The adapter must enforce its deadline even if the runtime ignores cancellation.");
+                Assert.That(elapsed.Elapsed, Is.LessThan(TimeSpan.FromSeconds(3)));
+                Assert.IsFalse(adapter.IsConnected);
+                Assert.IsFalse(adapter.IsConnecting);
+
+                await AssertReconnectsAsync(adapter, certificate);
+            }
+            finally
+            {
+                await Within(adapter.CloseAsync(), 2);
+            }
+        }
+
+        [Test]
+        public async Task CloseDuringStalledConnectReturnsPromptlyAndTheSameAdapterCanReconnect()
+        {
+            using var certificate = LoopbackCertificate();
+            using var stalled = new StalledSocketServer();
+            var adapter = new PinnedSocketAdapter(certificate.RawData);
+            var failure = ConnectionFailure(adapter.ConnectAsync(stalled.Uri, 30));
+            try
+            {
+                await Within(stalled.Accepted.Task, 3);
+                Assert.IsTrue(adapter.IsConnecting);
+                var elapsed = Stopwatch.StartNew();
+                await Within(adapter.CloseAsync(), 1);
+                Assert.That(elapsed.Elapsed, Is.LessThan(TimeSpan.FromSeconds(1)));
+                Assert.That(await Within(failure, 1), Is.InstanceOf<OperationCanceledException>(),
+                    "Closing a handshake must cancel it without waiting for its 30-second deadline.");
+                Assert.IsFalse(adapter.IsConnected);
+                Assert.IsFalse(adapter.IsConnecting);
+
+                await AssertReconnectsAsync(adapter, certificate);
+            }
+            finally
+            {
+                await Within(adapter.CloseAsync(), 2);
+            }
+        }
+
+        [Test]
         public void SessionSelectsThePinnedSocketAdapter()
         {
             using var session = new NakamaSessionService(
@@ -287,11 +340,80 @@ namespace Tests.Editor.Nakama
         private static X509Certificate2 LoopbackCertificate() => new X509Certificate2(
             Convert.FromBase64String(LoopbackPfxBase64), "test-only", X509KeyStorageFlags.Exportable);
 
-        private static async Task<T> Within<T>(Task<T> task)
+        private static async Task AssertReconnectsAsync(PinnedSocketAdapter adapter, X509Certificate2 certificate)
         {
-            Assert.That(await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15))), Is.SameAs(task),
-                "The loopback server did not finish before its deadline.");
+            using var server = new LoopbackSocketServer(certificate);
+            await Within(adapter.ConnectAsync(server.Uri, 5), 7);
+            Assert.IsTrue(adapter.IsConnected, "The failed connection must not block a fresh handshake.");
+            Assert.IsFalse(adapter.IsConnecting);
+            Assert.IsTrue(server.Upgraded);
+            await Within(adapter.CloseAsync(), 3);
+            Assert.IsNull(await Within(server.Completion, 3));
+        }
+
+        private static async Task<Exception> ConnectionFailure(Task connecting)
+        {
+            try
+            {
+                await connecting.ConfigureAwait(false);
+                return null;
+            }
+            catch (Exception error)
+            {
+                return error;
+            }
+        }
+
+        private static async Task<T> Within<T>(Task<T> task, int timeoutSeconds = 15)
+        {
+            await Within((Task)task, timeoutSeconds);
             return await task;
+        }
+
+        private static async Task Within(Task task, int timeoutSeconds = 15)
+        {
+            Assert.That(await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds))), Is.SameAs(task),
+                "The loopback operation did not finish before its deadline.");
+            await task;
+        }
+
+        private sealed class StalledSocketServer : IDisposable
+        {
+            private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            private readonly TaskCompletionSource<bool> stopped =
+                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public readonly TaskCompletionSource<bool> Accepted =
+                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public Uri Uri { get; }
+
+            public StalledSocketServer()
+            {
+                this.listener.Start();
+                this.Uri = new Uri("ws://127.0.0.1:" + ((IPEndPoint)this.listener.LocalEndpoint).Port + "/ws");
+                _ = this.RunAsync();
+            }
+
+            private async Task RunAsync()
+            {
+                try
+                {
+                    using var client = await this.listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    this.Accepted.TrySetResult(true);
+                    // Hold TCP open without answering the WebSocket upgrade, even if the
+                    // adapter abandons it and connects to a different loopback server.
+                    await this.stopped.Task.ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    if (!this.stopped.Task.IsCompleted) this.Accepted.TrySetException(error);
+                }
+            }
+
+            public void Dispose()
+            {
+                this.stopped.TrySetResult(true);
+                this.listener.Stop();
+            }
         }
 
         private sealed class LoopbackSocketServer : IDisposable

@@ -21,6 +21,8 @@ namespace Scripts.Nakama.Tls
     /// <b>Every connect needs a fresh socket.</b> A <c>ClientWebSocket</c> cannot reconnect
     /// after closing or a failed handshake. Social reconnects therefore create a new pinned
     /// socket. Cleanup captures each connection so it cannot dispose a later reconnect.
+    /// Connect deadlines and close requests release the adapter independently of runtime
+    /// handshake cancellation, which can stall on Mono even after socket disposal.
     /// </para>
     /// <para>
     /// <b>The pin is the leaf.</b> Only that certificate's DER bytes are accepted, including
@@ -118,10 +120,26 @@ namespace Scripts.Nakama.Tls
                 }
             }
 
+            using var deadline = new CancellationTokenSource();
             try
             {
-                using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(timeout)))
-                    await current.Socket.ConnectAsync(uri, deadline.Token).ConfigureAwait(false);
+                var timedOut = Task.Delay(TimeSpan.FromSeconds(timeout), deadline.Token);
+                current.Canceller.ThrowIfCancellationRequested();
+                var connecting = current.Socket.ConnectAsync(uri, current.Canceller);
+                // Mono may leave the handshake pending after cancellation and disposal.
+                // Observe a later failure even when we stop waiting for the runtime task.
+                _ = connecting.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+                var completed = await Task.WhenAny(connecting, timedOut, current.Stopped.Task)
+                    .ConfigureAwait(false);
+                if (completed == current.Stopped.Task)
+                    throw new OperationCanceledException("The social socket was closed during connect.",
+                        current.Canceller);
+                current.Canceller.ThrowIfCancellationRequested();
+                if (completed == timedOut)
+                    throw new TimeoutException("The social socket handshake exceeded its connect deadline.");
+                await connecting.ConfigureAwait(false);
 
                 lock (this.gate)
                 {
@@ -133,10 +151,18 @@ namespace Scripts.Nakama.Tls
                 this.Connected?.Invoke();
                 _ = this.ReceiveLoopAsync(current);
             }
-            catch
+            catch (Exception error)
             {
+                bool cancelled = current.Canceller.IsCancellationRequested;
                 this.FinishConnection(current);
+                if (cancelled)
+                    throw new OperationCanceledException("The social socket was closed during connect.",
+                        error, current.Canceller);
                 throw;
+            }
+            finally
+            {
+                deadline.Cancel();
             }
         }
 
@@ -157,8 +183,8 @@ namespace Scripts.Nakama.Tls
         {
             try
             {
-                if (current.Socket.State == WebSocketState.Open ||
-                    current.Socket.State == WebSocketState.CloseReceived)
+                if (!current.Connecting && (current.Socket.State == WebSocketState.Open ||
+                    current.Socket.State == WebSocketState.CloseReceived))
                 {
                     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(SendTimeoutSeconds));
                     await current.Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, deadline.Token)
@@ -167,9 +193,9 @@ namespace Scripts.Nakama.Tls
             }
             finally
             {
-                // Disposing also cancels an in-flight handshake or pending receive. Their
-                // completion path releases the connection before CloseAsync allows reconnect.
-                current.Socket.Dispose();
+                // Cancellation and Dispose alone do not reliably end a Mono handshake.
+                // Abort and release this connection without awaiting the runtime connect task.
+                this.FinishConnection(current);
                 await current.Ended.Task.ConfigureAwait(false);
             }
         }
@@ -258,34 +284,56 @@ namespace Scripts.Nakama.Tls
 
         private void FinishConnection(Connection current)
         {
-            current.Socket.Dispose();
             bool notifyClosed;
             lock (this.gate)
             {
+                if (current.Finished) return;
+                current.Finished = true;
                 notifyClosed = ReferenceEquals(this.connection, current) && !current.Connecting;
                 if (ReferenceEquals(this.connection, current)) this.connection = null;
+                current.Closing = true;
             }
 
             try
             {
-                if (notifyClosed) this.Closed?.Invoke();
+                current.Stopped.TrySetResult(true);
+                current.Cancellation.Cancel();
+                current.Socket.Abort();
             }
             finally
             {
-                current.Ended.TrySetResult(true);
+                try
+                {
+                    current.Socket.Dispose();
+                    current.Cancellation.Dispose();
+                    if (notifyClosed) this.Closed?.Invoke();
+                }
+                finally
+                {
+                    current.Ended.TrySetResult(true);
+                }
             }
         }
 
         private sealed class Connection
         {
             public readonly ClientWebSocket Socket;
+            public readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
+            public readonly CancellationToken Canceller;
+            public readonly TaskCompletionSource<bool> Stopped =
+                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             public readonly TaskCompletionSource<bool> Ended =
                 new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             public bool Connecting = true;
             public volatile bool Closing;
+            public bool Finished;
             public Task CloseTask;
 
-            public Connection(ClientWebSocket socket) => this.Socket = socket;
+            public Connection(ClientWebSocket socket)
+            {
+                this.Socket = socket;
+                this.Canceller = this.Cancellation.Token;
+            }
         }
     }
 }

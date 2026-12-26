@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The Nakama social WebSocket now pins the Nakama leaf certificate** with the same resolved pin as HTTP.
   `PinnedSocketAdapter` owns the `ClientWebSocket` directly; loopback TLS EditMode tests cover matching-leaf acceptance,
-  mismatched-leaf refusal and reconnects. With no pin, the SDK system-trust path is unchanged; WebGL uses browser TLS
+  mismatched-leaf refusal and reconnects. The adapter enforces its own connect deadline and close: a handshake that
+  stalls after TCP accept is aborted and released, so later reconnects work. With no pin, the SDK system-trust path is unchanged; WebGL uses browser TLS
   and cannot pin this socket.
 - **Matchmaking and report-player layouts now load from Resources** when Addressables has no location for their key.
   The screen-key EditMode test checks that each registered screen key resolves to an existing layout.

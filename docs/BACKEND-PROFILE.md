@@ -274,12 +274,15 @@ So an explicit path beats a baked inline PEM, and a baked inline PEM beats the t
 The Nakama social WebSocket uses the same resolved Nakama pin as HTTP. `PinnedSocketAdapter` implements
 `ISocketAdapter` directly, creates a fresh `ClientWebSocket` for each connect, and sets the pinned
 `RemoteCertificateValidationCallback` on that same socket before the TLS handshake. It owns the receive loop,
-uses the SDK's 10-second send timeout, and disposes the connection on close. It does not wrap Nakama 3.9.0's
+uses the SDK's 10-second send timeout, and disposes the connection on close. It enforces the connect deadline
+and a close during connect itself, aborting and releasing the socket without waiting for the runtime handshake
+task: on Mono, cancellation and `Dispose` alone can leave a stalled handshake pending forever, which would leave
+the adapter "connecting" and refuse every later reconnect. It does not wrap Nakama 3.9.0's
 `WebSocketStdlibAdapter`, whose connect method replaces supplied sockets. The pin accepts only a byte-for-byte
 match of the presented leaf certificate and changes no global TLS validation. With no pin, the SDK default
 socket and system trust remain in use. WebGL uses the browser adapter and requires browser-trusted TLS.
 EditMode tests exercise the trust decision and real loopback TLS handshakes, including mismatched-leaf refusal
-and reconnects. Android IL2CPP runtime behaviour is proven only by the device rerun.
+and reconnects, plus a stalled-handshake listener for the deadline and close paths. Android IL2CPP runtime behaviour is proven only by the device rerun.
 
 **Producing the pin value.** Encode the server's public certificate (never the key). One certificate
 serves both hops:
