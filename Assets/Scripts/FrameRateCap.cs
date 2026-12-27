@@ -3,8 +3,8 @@ using UnityEngine;
 namespace Scripts
 {
     /// <summary>
-    /// Caps the render frame rate, because an uncapped one makes prediction look worse the
-    /// faster the machine is.
+    /// Configures the render frame rate, with an Android pacing/thermal default and a
+    /// command-line override for measurements on every platform.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -33,7 +33,12 @@ namespace Scripts
     /// IndieRPGMMOAdventure.exe -targetFps 0     // uncapped, the old behaviour
     /// </code>
     /// <para>
-    /// With no argument the cap is <see cref="DefaultTargetFps"/>. VSync is off project-wide
+    /// With no argument the cap is <see cref="DefaultTargetFpsFor"/> for the current platform.
+    /// Android uses 30 fps with Optimized Frame Pacing (Swappy) in Player Settings. The s38
+    /// device perf attribution on an SM-A025F (Mobile vs Low) measured frames over 50 ms
+    /// falling from 19.91% to 9.68%, and render-thread present wait median from 23.2 to 5.6 ms.
+    /// This default is a pacing/thermal choice, not the motion-smoothness fix described above.
+    /// VSync is off project-wide
     /// (<c>vSyncCount: 0</c>); <see cref="Application.targetFrameRate"/> is ignored while
     /// VSync is on, so turning VSync on in Quality Settings silently overrides everything
     /// here.
@@ -41,7 +46,7 @@ namespace Scripts
     /// </remarks>
     public static class FrameRateCap
     {
-        /// <summary>Cap applied when no <c>-targetFps</c> argument is present.</summary>
+        /// <summary>Uncapped default for platforms other than Android and the one-argument parser.</summary>
         /// <remarks>
         /// <para>
         /// <b>Uncapped, because capping was tried and did not help.</b> A 60 cap was shipped
@@ -63,30 +68,52 @@ namespace Scripts
         /// </remarks>
         public const int DefaultTargetFps = 0;
 
+        /// <summary>Android pacing/thermal target, paired with Optimized Frame Pacing (Swappy).</summary>
+        /// <remarks>
+        /// Selected from the s38 SM-A025F device perf attribution: Mobile vs Low reduced
+        /// frames over 50 ms from 19.91% to 9.68% and render-thread present wait median
+        /// from 23.2 to 5.6 ms. This is not the motion-smoothness fix.
+        /// </remarks>
+        public const int AndroidTargetFps = 30;
+
         private const string Arg = "-targetFps";
+
+        /// <summary>Returns Android's pacing target, or the unchanged uncapped default elsewhere.</summary>
+        public static int DefaultTargetFpsFor(RuntimePlatform platform)
+        {
+            return platform == RuntimePlatform.Android ? AndroidTargetFps : DefaultTargetFps;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Apply()
         {
-            int target = ResolveFromCommandLine(System.Environment.GetCommandLineArgs());
+            int platformDefault = DefaultTargetFpsFor(Application.platform);
+            int target = ResolveFromCommandLine(System.Environment.GetCommandLineArgs(), platformDefault);
 
             // -1 is Unity's "as fast as the platform allows". Anything <= 0 from the user
             // means "uncapped", and -1 is how that is spelled.
             Application.targetFrameRate = target > 0 ? target : -1;
 
             Debug.Log($"[FrameRateCap] targetFrameRate = {Application.targetFrameRate} " +
-                      $"(vSyncCount = {QualitySettings.vSyncCount}; a non-zero vSyncCount " +
+                      $"(platform default = {platformDefault} for {Application.platform}; " +
+                      $"vSyncCount = {QualitySettings.vSyncCount}; a non-zero vSyncCount " +
                       "overrides this entirely). Override with -targetFps N.");
         }
 
         /// <summary>
         /// Reads the cap from <paramref name="args"/>, falling back to
-        /// <see cref="DefaultTargetFps"/>. Internal rather than private so it is testable
-        /// without launching a player.
+        /// <see cref="DefaultTargetFps"/> regardless of platform.
         /// </summary>
-        internal static int ResolveFromCommandLine(string[] args)
+        public static int ResolveFromCommandLine(string[] args)
         {
-            if (args == null) return DefaultTargetFps;
+            return ResolveFromCommandLine(args, DefaultTargetFps);
+        }
+
+        /// <summary>Reads the cap from <paramref name="args"/>, using <paramref name="fallback"/>
+        /// when the flag is absent or its value is malformed.</summary>
+        public static int ResolveFromCommandLine(string[] args, int fallback)
+        {
+            if (args == null) return fallback;
 
             for (int i = 0; i < args.Length - 1; i++)
             {
@@ -95,10 +122,10 @@ namespace Scripts
 
                 // A malformed value falls back rather than throwing: a bad launch argument
                 // should not stop the game starting.
-                return int.TryParse(args[i + 1], out int parsed) ? parsed : DefaultTargetFps;
+                return int.TryParse(args[i + 1], out int parsed) ? parsed : fallback;
             }
 
-            return DefaultTargetFps;
+            return fallback;
         }
     }
 }
