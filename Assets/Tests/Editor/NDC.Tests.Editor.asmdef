@@ -6,6 +6,7 @@
         "UnityEditor.TestRunner",
         "BuildScript.Editor",
         "NDC.TestLab",
+        "NDC.Scripts",
         "NDC.Scripts.DI",
         "NDC.Scripts.Integration.Dots",
         "NDC.Scripts.Input",

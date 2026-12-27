@@ -7,9 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Android frame pacing.** Three settings change together on Android only; Standalone and WebGL are unchanged.
+  - Android defaults to the **Low** quality level (`QualitySettings.asset` `m_PerPlatformDefaultQuality`).
+    Mobile stays selectable in Settings, and a saved Settings choice still wins at startup.
+  - `Application.targetFrameRate` is an explicit **30** on Android (`FrameRateCap.AndroidTargetFps`).
+    `-targetFps N` still overrides it; `vSyncCount` stays 0; other platforms stay uncapped.
+  - **Optimized Frame Pacing** (Swappy, `androidUseSwappy`) is on.
+
+  Basis: the s38 device perf attribution on an SM-A025F, Mobile versus Low: frames over 50 ms fell from 19.91% to
+  9.68%, the render-thread `QueuePresentKHR` wait median from 23.2 ms to 5.6 ms, and the fence wait from
+  21.3 ms to 4.2 ms. The frame-time leg of the MVP stability gate re-measures the combined change on the device.
+  A device that saved a graphics choice in an earlier install keeps it until the app data is cleared; see
+  [DEVICE-BENCHMARK.md](docs/DEVICE-BENCHMARK.md#android-frame-pacing-and-default-quality).
+
 ### Added
 
-- **Android Low graphics quality** is available beside Mobile in Settings; Mobile remains the Android default.
+- **Android Low graphics quality** is available beside Mobile in Settings; Mobile stays selectable (Low became the Android default, see
+  Changed, "Android frame pacing").
   Low uses render scale 0.7, shadows off, LOD bias 0.5, half-resolution textures and no MSAA.
   It is appended after PC to preserve existing saved indices; choices follow the platform's
   `QualitySettings.names`, apply immediately and persist through `SettingsModel`.

@@ -4,6 +4,7 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
+        "NDC.Scripts",
         "NDC.Scripts.UI",
         "NDC.Scripts.Benchmark",
         "NDC.Scripts.Gameplay",
