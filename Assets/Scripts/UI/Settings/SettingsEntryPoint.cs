@@ -7,6 +7,7 @@ namespace Scripts.UI.Settings
     using Cuvara.UIToolkit.Flow;
     using Cuvara.UIToolkit.Theme;
     using Cysharp.Threading.Tasks;
+    using Scripts.UI.Hud;
     using Scripts.UI.Hud.SafeArea;
     using UnityEngine;
     using UnityEngine.UIElements;
@@ -31,6 +32,7 @@ namespace Scripts.UI.Settings
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private GameObject host;
         private VisualElement documentRoot;
+        private VisualElement tapDiagnosticRoot;
         private DocumentSafeArea safeArea;
         private SettingsEntryView view;
         private SettingsEntryViewModel viewModel;
@@ -84,12 +86,14 @@ namespace Scripts.UI.Settings
                 this.documentRoot.pickingMode = PickingMode.Ignore;
                 this.theme.Apply(this.documentRoot);
                 this.view = new SettingsEntryView(layout);
-                this.documentRoot.Add(this.view.Root);
-                this.safeArea = DocumentSafeArea.Attach(this.documentRoot);
                 this.viewModel = new SettingsEntryViewModel(this.opener);
                 this.view.Bind(this.viewModel);
                 this.Tick();
-                this.view.Show();
+                this.safeArea = EntryDocument.Mount(this.documentRoot, this.view);
+                // Temporary first-tap diagnostic; removable after the device check.
+                this.tapDiagnosticRoot = this.documentRoot.panel?.visualTree;
+                this.tapDiagnosticRoot?.RegisterCallback<PointerDownEvent>(this.OnFirstPointerDown,
+                    TrickleDown.TrickleDown);
             }
             catch (OperationCanceledException) { }
             catch (Exception exception)
@@ -137,8 +141,25 @@ namespace Scripts.UI.Settings
             }
         }
 
+        private void OnFirstPointerDown(PointerDownEvent evt)
+        {
+            var panelRoot = this.tapDiagnosticRoot;
+            this.ReleaseTapDiagnostic();
+            var picked = panelRoot.panel.Pick(evt.position);
+            Debug.Log(SettingsTapDiagnostic.Format(evt.position, picked, panelRoot,
+                this.view.Root.Q<Button>("open-settings")));
+        }
+
+        private void ReleaseTapDiagnostic()
+        {
+            this.tapDiagnosticRoot?.UnregisterCallback<PointerDownEvent>(this.OnFirstPointerDown,
+                TrickleDown.TrickleDown);
+            this.tapDiagnosticRoot = null;
+        }
+
         private void ReleaseView()
         {
+            this.ReleaseTapDiagnostic();
             this.view?.DestroySelf();
             this.view = null;
             this.viewModel = null;

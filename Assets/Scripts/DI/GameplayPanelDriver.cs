@@ -254,9 +254,7 @@ namespace Scripts.DI
             this.host.SetActive(true);
 
             this.view = new GameplayPanelView(layout);
-            document.rootVisualElement.Add(this.view.Root);
-            Scripts.UI.Hud.SafeArea.DocumentSafeArea.Attach(document.rootVisualElement);
-            this.view.Show();
+            Scripts.UI.Hud.EntryDocument.Mount(document.rootVisualElement, this.view);
             return true;
         }
     }
