@@ -19,15 +19,31 @@ namespace Tests.Editor.UI.Settings
         }
 
         [Test]
-        public void Open_ListsBothAndroidLevelsAndKeepsUnsavedMobileDefault()
+        public void Open_ListsBothAndroidLevelsAndUsesUnsavedLowDefault()
         {
             this.UseAndroidChoices();
+            this.Runtime.CurrentQualityLevel = 1;
             this.Open();
             Assert.That(this.ViewModel.QualityChoices, Is.EqualTo(new[] { "Mobile", "Low" }));
             Assert.That(this.ViewModel.CanChooseQuality, Is.True);
-            Assert.That(this.ViewModel.GraphicsQuality, Is.EqualTo("Mobile"));
+            Assert.That(this.ViewModel.GraphicsQuality, Is.EqualTo("Low"));
             Assert.That(this.Runtime.Applies, Is.Zero);
             Assert.That(PlayerPrefs.HasKey("settings.graphics_quality"), Is.False);
+        }
+
+        [Test]
+        public void Startup_SavedMobileChoiceWinsOverAndroidLowDefault()
+        {
+            this.UseAndroidChoices();
+            this.Runtime.CurrentQualityLevel = 1;
+            PlayerPrefs.SetInt("settings.graphics_quality", 0);
+
+            SettingsRuntime.ApplySavedPreferences(this.Model, this.Runtime);
+
+            Assert.That(this.Model.GraphicsQuality, Is.Zero);
+            Assert.That(this.Runtime.CurrentQualityLevel, Is.Zero);
+            Assert.That(this.Runtime.AppliedQualityLevel, Is.Zero);
+            Assert.That(this.Runtime.QualityApplies, Is.EqualTo(1));
         }
 
         [Test]
@@ -83,7 +99,7 @@ namespace Tests.Editor.UI.Settings
         }
 
         [Test]
-        public void ProjectQualitySettings_IncludeLowOnAndroidAndDefaultToMobile()
+        public void ProjectQualitySettings_IncludeLowOnAndroidAndDefaultToLow()
         {
             // Read the real serialized project asset, independent of the Editor's active build target.
             var yaml = File.ReadAllText(Path.Combine(Application.dataPath, "../ProjectSettings/QualitySettings.asset"));
@@ -92,15 +108,31 @@ namespace Tests.Editor.UI.Settings
             var lowIndex = Array.IndexOf(levels, "Low");
             Assert.That(lowIndex, Is.GreaterThanOrEqualTo(0), "Low must exist in the real quality asset");
             Assert.That(lowIndex, Is.GreaterThan(Array.IndexOf(levels, "PC")), "append Low to keep saved indices stable");
-            var low = Regex.Match(yaml, @"(?ms)^    name: Low\r?$.*?(?=^  - serializedVersion:|^  m_TextureMipmapLimitGroupNames:)");
-            Assert.That(low.Success, Is.True);
-            Assert.That(Regex.IsMatch(low.Value, @"(?m)^    - Android\r?$"), Is.False,
-                "Low must not exclude Android");
+            var levelBlocks = Regex.Matches(yaml, @"(?ms)^  - serializedVersion: 4\r?$(.*?)(?=^  - serializedVersion: 4\r?$|^  m_TextureMipmapLimitGroupNames:)")
+                .Cast<Match>().Select(match => match.Value).ToArray();
+            var mobile = levelBlocks.Single(block => Regex.IsMatch(block, @"(?m)^    name: Mobile\r?$"));
+            Assert.That(Regex.IsMatch(mobile, @"(?m)^    - Android\r?$"), Is.False,
+                "Mobile must remain available on Android");
+            foreach (var level in levelBlocks.Where(block => !Regex.IsMatch(block, @"(?m)^    - Android\r?$")))
+            {
+                Assert.That(Regex.IsMatch(level, @"(?m)^    vSyncCount: 0\r?$"), Is.True,
+                    "every Android-available quality level must leave vSync disabled");
+            }
             var androidDefault = Regex.Match(yaml, @"(?m)^    Android: (\d+)\r?$");
             Assert.That(androidDefault.Success, Is.True);
             var defaultIndex = int.Parse(androidDefault.Groups[1].Value);
             Assert.That(defaultIndex, Is.InRange(0, levels.Length - 1));
-            Assert.That(levels[defaultIndex], Is.EqualTo("Mobile"));
+            Assert.That(levels[defaultIndex], Is.EqualTo("Low"));
+            var standaloneDefault = Regex.Match(yaml, @"(?m)^    Standalone: (\d+)\r?$");
+            Assert.That(standaloneDefault.Success, Is.True);
+            Assert.That(levels[int.Parse(standaloneDefault.Groups[1].Value)], Is.EqualTo("PC"));
+        }
+
+        [Test]
+        public void ProjectSettings_OptimizedFramePacingIsEnabled()
+        {
+            var yaml = File.ReadAllText(Path.Combine(Application.dataPath, "../ProjectSettings/ProjectSettings.asset"));
+            Assert.That(Regex.IsMatch(yaml, @"(?m)^  androidUseSwappy: 1\r?$"), Is.True);
         }
 
         [Test]

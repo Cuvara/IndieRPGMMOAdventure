@@ -172,7 +172,7 @@ QualitySettings:
     - WebGL
   m_TextureMipmapLimitGroupNames: []
   m_PerPlatformDefaultQuality:
-    Android: 0
+    Android: 2
     GameCoreScarlett: 1
     GameCoreXboxOne: 1
     Lumin: 0
