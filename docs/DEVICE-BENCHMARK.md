@@ -84,7 +84,7 @@ done
 For file-level separation instead, launch the three by hand with distinct
 `-bench-label mc-1|mc-2|mc-3`. `Label` +
 `StartedAtUtc` + `WindowIndex` make the three streams collatable. Frame-rate caveat:
-`FrameRateCap` defaults to uncapped on desktop (30 fps on Android), so pin comparable runs
+`FrameRateCap` defaults to uncapped on every platform, so pin comparable runs
 with `-targetFps` if the three machines differ.
 
 ## Building the Android APK
@@ -182,23 +182,28 @@ the harness, and both are documented right here so nobody chases them as regress
 
 ## Android frame pacing and default quality
 
-Android differs from every other platform in three settings, chosen from the s38 device perf
+Android differs from every other platform in its default quality only. Low was chosen from the s38 device perf
 attribution (SM-A025F, Mobile versus Low: frames over 50 ms 19.91% to 9.68%, render-thread
 `QueuePresentKHR` wait median 23.2 to 5.6 ms, fence wait 21.3 to 4.2 ms):
 
 | Setting | Android value | Where it lives |
 |---|---|---|
-| Frame target | `Application.targetFrameRate` = 30 (`vSyncCount` stays 0) | `Assets/Scripts/FrameRateCap.cs` (`AndroidTargetFps`) |
+| Frame target | uncapped, `Application.targetFrameRate` = -1 (`vSyncCount` stays 0) | `Assets/Scripts/FrameRateCap.cs` (`FrameRateCap.DefaultTargetFpsFor`) |
 | Default quality | Low | `ProjectSettings/QualitySettings.asset`, `m_PerPlatformDefaultQuality` (Android entry) |
-| Optimized Frame Pacing | on (Swappy) | `ProjectSettings/ProjectSettings.asset`, `androidUseSwappy: 1` |
+| Optimized Frame Pacing | off (Swappy) | `ProjectSettings/ProjectSettings.asset`, `androidUseSwappy: 0` |
 
 Mobile stays selectable in Settings. Other platforms are unchanged (uncapped, their own default quality).
 
-**Comparing against the old behaviour.** `-targetFps` cannot be passed on Android (extras on
+**Why the explicit 30 fps cap and Swappy were reverted.** The MVP stability gate leg e `gate-e-20261227`
+(Low, explicit 30 fps, Swappy on) measured world frame median/p90/p99 33.407/49.992/50.273 ms, frames
+>=45 ms 20.183% and >50 ms 9.634%. The s38 perf attribution Low arm (Swappy off, uncapped) measured
+>=45 ms 14.36% and >50 ms 9.68%. The cap plus Swappy did not help, so Android returned to the measured
+Low-arm configuration; the gate re-measures it as `gate-e-20261227-r2`.
+
+**Comparing settings.** `-targetFps` cannot be passed on Android (extras on
 `am start` never reach `Environment.GetCommandLineArgs()`), and `BenchmarkConfig` does not carry a frame
-target, so there is no runtime switch. A comparison needs a second build with the values reverted
-(`AndroidTargetFps` to uncapped, Android default quality back to Mobile, `androidUseSwappy: 0`). Change one
-setting per build to attribute an effect.
+target, so there is no runtime switch. Comparing another frame target or `androidUseSwappy: 1` needs a separate
+build. Change one setting per build to attribute an effect.
 
 **Saved choice from an earlier install.** The Settings screen persists the graphics choice in PlayerPrefs
 (`settings.graphics_quality`), and a saved value wins over the platform default at startup. A device that

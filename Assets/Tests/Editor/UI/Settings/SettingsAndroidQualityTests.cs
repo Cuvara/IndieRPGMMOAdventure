@@ -129,10 +129,10 @@ namespace Tests.Editor.UI.Settings
         }
 
         [Test]
-        public void ProjectSettings_OptimizedFramePacingIsEnabled()
+        public void ProjectSettings_OptimizedFramePacingIsDisabled()
         {
             var yaml = File.ReadAllText(Path.Combine(Application.dataPath, "../ProjectSettings/ProjectSettings.asset"));
-            Assert.That(Regex.IsMatch(yaml, @"(?m)^  androidUseSwappy: 1\r?$"), Is.True);
+            Assert.That(Regex.IsMatch(yaml, @"(?m)^  androidUseSwappy: 0\r?$"), Is.True);
         }
 
         [Test]

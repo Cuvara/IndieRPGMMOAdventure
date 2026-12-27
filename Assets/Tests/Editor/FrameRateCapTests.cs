@@ -6,19 +6,13 @@ namespace Tests.Editor
 
     public sealed class FrameRateCapTests
     {
-        [Test]
-        public void Android_DefaultTargetIs30()
-        {
-            Assert.AreEqual(30, FrameRateCap.AndroidTargetFps);
-            Assert.AreEqual(30, FrameRateCap.DefaultTargetFpsFor(RuntimePlatform.Android));
-        }
-
+        [TestCase(RuntimePlatform.Android)]
         [TestCase(RuntimePlatform.WindowsPlayer)]
         [TestCase(RuntimePlatform.LinuxPlayer)]
         [TestCase(RuntimePlatform.OSXPlayer)]
         [TestCase(RuntimePlatform.WebGLPlayer)]
         [TestCase(RuntimePlatform.WindowsEditor)]
-        public void OtherPlatforms_DefaultTargetIsUncapped(RuntimePlatform platform)
+        public void AllPlatforms_DefaultTargetIsUncapped(RuntimePlatform platform)
         {
             Assert.AreEqual(0, FrameRateCap.DefaultTargetFpsFor(platform));
         }
@@ -37,7 +31,7 @@ namespace Tests.Editor
         [TestCase("2147483648")]
         public void MalformedValue_UsesAndroidDefault(string value)
         {
-            Assert.AreEqual(30, FrameRateCap.ResolveFromCommandLine(
+            Assert.AreEqual(0, FrameRateCap.ResolveFromCommandLine(
                 new[] { "-targetFps", value }, FrameRateCap.DefaultTargetFpsFor(RuntimePlatform.Android)));
         }
 
@@ -45,16 +39,17 @@ namespace Tests.Editor
         public void MissingArguments_UseAndroidDefault()
         {
             int fallback = FrameRateCap.DefaultTargetFpsFor(RuntimePlatform.Android);
-            Assert.AreEqual(30, FrameRateCap.ResolveFromCommandLine(null, fallback));
-            Assert.AreEqual(30, FrameRateCap.ResolveFromCommandLine(new string[0], fallback));
-            Assert.AreEqual(30, FrameRateCap.ResolveFromCommandLine(new[] { "player", "-other" }, fallback));
-            Assert.AreEqual(30, FrameRateCap.ResolveFromCommandLine(new[] { "-targetFps" }, fallback));
+            Assert.AreEqual(0, FrameRateCap.ResolveFromCommandLine(null, fallback));
+            Assert.AreEqual(0, FrameRateCap.ResolveFromCommandLine(new string[0], fallback));
+            Assert.AreEqual(0, FrameRateCap.ResolveFromCommandLine(new[] { "player", "-other" }, fallback));
+            Assert.AreEqual(0, FrameRateCap.ResolveFromCommandLine(new[] { "-targetFps" }, fallback));
         }
 
         [Test]
         public void CommandLineFlag_IsCaseInsensitive()
         {
-            Assert.AreEqual(60, FrameRateCap.ResolveFromCommandLine(new[] { "-TARGETFPS", "60" }, 30));
+            Assert.AreEqual(60, FrameRateCap.ResolveFromCommandLine(
+                new[] { "-TARGETFPS", "60" }, FrameRateCap.DefaultTargetFpsFor(RuntimePlatform.Android)));
         }
 
         [Test]

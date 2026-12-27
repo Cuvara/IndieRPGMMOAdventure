@@ -9,16 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Android frame pacing.** Three settings change together on Android only; Standalone and WebGL are unchanged.
+- **Android frame pacing.** Android keeps the **Low** default quality; the explicit frame cap and Optimized Frame Pacing
+  added with it are reverted. Standalone and WebGL are unchanged.
   - Android defaults to the **Low** quality level (`QualitySettings.asset` `m_PerPlatformDefaultQuality`).
     Mobile stays selectable in Settings, and a saved Settings choice still wins at startup.
-  - `Application.targetFrameRate` is an explicit **30** on Android (`FrameRateCap.AndroidTargetFps`).
-    `-targetFps N` still overrides it; `vSyncCount` stays 0; other platforms stay uncapped.
-  - **Optimized Frame Pacing** (Swappy, `androidUseSwappy`) is on.
+  - `Application.targetFrameRate` is no longer an explicit 30 on Android: it is uncapped (-1), as on every other platform.
+    `-targetFps N` still overrides it; `vSyncCount` stays 0.
+  - **Optimized Frame Pacing** (Swappy, `androidUseSwappy`) is off again (`androidUseSwappy: 0`).
 
-  Basis: the s38 device perf attribution on an SM-A025F, Mobile versus Low: frames over 50 ms fell from 19.91% to
+  Basis for Low: the s38 device perf attribution on an SM-A025F, Mobile versus Low: frames over 50 ms fell from 19.91% to
   9.68%, the render-thread `QueuePresentKHR` wait median from 23.2 ms to 5.6 ms, and the fence wait from
-  21.3 ms to 4.2 ms. The frame-time leg of the MVP stability gate re-measures the combined change on the device.
+  21.3 ms to 4.2 ms.
+  Basis for the revert: MVP stability gate leg e `gate-e-20261227` (Low, explicit 30 fps, Swappy on) measured world frame
+  median/p90/p99 33.407/49.992/50.273 ms, frames >=45 ms 20.183% and >50 ms 9.634%. The s38 perf attribution Low arm
+  (Swappy off, uncapped) measured >=45 ms 14.36% and >50 ms 9.68%. The explicit cap plus Swappy did not help, so pacing
+  returns to the measured Low-arm configuration; the gate re-measures it as `gate-e-20261227-r2`.
   A device that saved a graphics choice in an earlier install keeps it until the app data is cleared; see
   [DEVICE-BENCHMARK.md](docs/DEVICE-BENCHMARK.md#android-frame-pacing-and-default-quality).
 
