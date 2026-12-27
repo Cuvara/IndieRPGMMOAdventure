@@ -143,11 +143,76 @@ package is `com.cuvara.indierpgmmo`, not `cloud-test.json`'s `com.cuvara.indierp
 
 The project does not use Play Asset Delivery for content. Unity's Android player still probes
 the Play Asset Delivery API at startup; without it, Android launch logs an
-`AssetPackManager` `ClassNotFoundException`. `Assets/BuildScripts/Editor/AndroidAssetDeliveryBuildHook.cs`
-implements `IPostGenerateGradleAndroidProject` and adds
-`com.google.android.play:asset-delivery:2.3.0` to the generated `unityLibrary/build.gradle`.
-The hook applies to direct Android builds and exported Gradle projects. It supplies the API
-required by Unity's startup probe and does not enable or configure asset-pack delivery.
+`AssetPackManager` `ClassNotFoundException`. The native call chain was read on **6000.3.9f1**;
+the symptom was observed on a **6000.6.7f1 device build** (attempt 2, development run `52020626189`).
+`UnityInitApplication` calls `AndroidAssetPacks::InitManager`, then `AssetPackManager::Init`,
+then `PlayAssetDeliveryUnityWrapper.init`; the wrapper constructs an asset-pack manager through
+`AssetPackManagerFactory.getInstance`. No supported probe-disable switch was found.
+
+`Assets/BuildScripts/Editor/AndroidAssetDeliveryBuildHook.cs` implements
+`IPostGenerateGradleAndroidProject` for direct Android builds and exported Gradle projects. It adds
+**`com.google.android.play:asset-delivery:2.3.0`** to generated `unityLibrary/build.gradle` and
+applies manifest merger rules to generated `unityLibrary/src/main/AndroidManifest.xml`. The pure
+transforms are in `AndroidAssetDeliveryGradle.cs` and `AndroidAssetDeliveryManifest.cs`; their
+EditMode regressions are available even in editors without the Android module.
+
+The dependency is not free of manifest effects. Its
+[Google Maven POM](https://dl.google.com/dl/android/maven2/com/google/android/play/asset-delivery/2.3.0/asset-delivery-2.3.0.pom)
+pulls `androidx.work:work-runtime:2.9.1`, `play-services-basement:18.4.0`,
+`play-services-tasks:18.2.0` and `core-common:2.0.4`. The component names and permissions below
+were read from `AndroidManifest.xml` inside the exact
+[asset-delivery 2.3.0 AAR](https://dl.google.com/dl/android/maven2/com/google/android/play/asset-delivery/2.3.0/asset-delivery-2.3.0.aar)
+and [work-runtime 2.9.1 AAR](https://dl.google.com/dl/android/maven2/androidx/work/work-runtime/2.9.1/work-runtime-2.9.1.aar).
+
+For this PAD-unused client, the hook applies these rules:
+
+- Remove `android.permission.FOREGROUND_SERVICE` and `android.permission.FOREGROUND_SERVICE_DATA_SYNC`.
+- Keep `com.google.android.play.core.assetpacks.AssetPackExtractionService` and
+  `com.google.android.play.core.assetpacks.ExtractionForegroundService`, both with `android:exported="false"`.
+  Remove `android:foregroundServiceType` (`dataSync`) from `ExtractionForegroundService`.
+- Remove `com.google.android.play.core.assetpacks.SessionStateBroadcastReceiver`.
+- Remove only the `androidx.work.WorkManagerInitializer` metadata from
+  `androidx.startup.InitializationProvider`; keep the provider and every other initializer.
+- Remove WorkManager's `RECEIVE_BOOT_COMPLETED` and `WAKE_LOCK` additions using
+  `tools:selector="androidx.work"`. Contributions required by other libraries are outside that selector.
+
+The extraction services must remain: 2.3.0 bytecode follows
+`AssetPackManagerFactory.getInstance -> d.a -> cl.a -> s.a -> internal.af.a`, which enables both
+services through `PackageManager.setComponentEnabledSetting` without checking their exported status.
+Removing the declarations makes Android throw for an unknown component; see the component validation in
+[Android 11 PackageManagerService](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/pm/PackageManagerService.java).
+Changing them to non-exported preserves the factory's own-process access.
+`registerListener` uses `internal.n`'s dynamically registered `internal.l` receiver, so the manifest
+session receiver is not required. The AAR's only `WorkManager.getInstance` call is in `y.a`, a lazy
+provider wired to `cw/cv` for extraction, separate from `cl.a`'s manager construction and Unity's wrapper
+initialization. Startup therefore does not require the WorkManager initializer.
+
+The API classes and transitive libraries still ship, as do WorkManager's other services/receivers and its
+`ACCESS_NETWORK_STATE` permission. The extraction services can become enabled during factory initialization
+but are non-exported and are never started by this client, which never requests asset packs.
+Calling foreground extraction would fail without the stripped foreground-service permission.
+**No Play Console foreground-service declaration is needed for this PAD-unused build after the manifest
+checks below pass.** If PAD or WorkManager use is introduced later, remove/revisit these stripping rules,
+restore the required permissions, startup metadata, receiver and service type, review exported components,
+and supply the Play Console foreground-service declaration before release. Re-check the bytecode and merged
+manifest whenever the PAD dependency version changes, including a version supplied by another plugin.
+
+The Android build and device rerun must prove the merged result; source-level XML tests cannot do that.
+With Android SDK Build Tools on `PATH`, run these exact commands against the built APK (substitute its path):
+
+```sh
+aapt dump permissions path/to/client.apk
+aapt dump xmltree path/to/client.apk AndroidManifest.xml
+```
+
+Expected: no `android.permission.FOREGROUND_SERVICE`, `android.permission.FOREGROUND_SERVICE_DATA_SYNC`,
+or WorkManager-only `android.permission.RECEIVE_BOOT_COMPLETED` / `android.permission.WAKE_LOCK` in the permissions
+dump; no `SessionStateBroadcastReceiver` or `androidx.work.WorkManagerInitializer` in the XML tree. Both extraction
+services must be present with `android:exported` false and no `foregroundServiceType`; the startup provider and
+unrelated initializers must remain. Investigate any retained boot/wake permission through the manifest merger
+report to identify another owning library. A clean device launch must have neither the original
+`AssetPackManager` `ClassNotFoundException` nor a replacement component/WorkManager initialization exception.
+These merged-manifest and device checks remain pending until a new Android build is available.
 
 ## Follow-ups
 

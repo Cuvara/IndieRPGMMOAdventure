@@ -153,7 +153,7 @@ namespace Scripts.UI.Social.Matchmaking
         [CreateProperty]
         public string ContentMessage => this.HasNoContent ? NoContentText : this.KnownContent;
 
-        /// <summary>True while <see cref="KnownContent"/> has text.</summary>
+        /// <summary>True when the configured content catalog is non-empty, including before initialization.</summary>
         [CreateProperty]
         public bool HasKnownContent => this.contentIds.Count > 0;
 

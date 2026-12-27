@@ -24,9 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screen; the screen's Back button owns closing. Each opener invocation writes an Info diagnostic beginning
   `[Settings] entry pressed:` and identifying `opening`, `ignored (opening)`, `ignored (busy)` or
   `ignored (already open)`.
-- **Android startup no longer logs `AssetPackManager`'s `ClassNotFoundException`.** Unity probes the Play Asset
-  Delivery API at startup even though this project does not use Play Asset Delivery for content. An Android
-  post-generation Gradle hook supplies `com.google.android.play:asset-delivery:2.3.0` to `unityLibrary`.
+- **Android builds supply the `AssetPackManager` API Unity probes at startup.** An Android post-generation hook
+  adds `com.google.android.play:asset-delivery:2.3.0` and its transitive WorkManager/Google Play libraries to
+  `unityLibrary`. This client does not request asset packs. Generated manifest rules strip the foreground-service
+  permissions and `dataSync` service type, the PAD session receiver, WorkManager's automatic initializer and its
+  boot/wake permissions. Both extraction services stay declared and become non-exported because the API factory
+  enables them during initialization; removing them would break startup. The startup provider and unrelated
+  initializers remain. No Play Console foreground-service declaration is needed for this PAD-unused build once
+  the APK manifest checks in [BUILDS.md](docs/BUILDS.md#android-play-asset-delivery-startup-probe) confirm the result;
+  device launch validation is pending. Foreground extraction would fail without the stripped permission, so
+  adopting PAD requires removing these rules and declaring foreground-service use in Play Console.
 - **Matchmaking offers only content IDs from the configured catalog.** An empty catalog shows
   `No matchmaking content is available in this build.` and disables Queue; expected server refusals appear as a
   notice without a `MatchmakingClientException` path.

@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Tests.Editor.Build
 {
-    public class AndroidAssetDeliveryBuildHookTests
+    public class AndroidAssetDeliveryGradleTests
     {
         [TestCase("\n")]
         [TestCase("\r\n")]
