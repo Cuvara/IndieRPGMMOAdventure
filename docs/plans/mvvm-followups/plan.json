@@ -2,7 +2,7 @@
   "schema": "rpg-factory.pipeline-plan/1",
   "id": "mvvm-followups",
   "title": "fix(ui): mvvm-rollout follow-ups (last client presenters, frostbun leftovers, test flakes, pipeline and csc harness lows)",
-  "goal": "Close the backlog entry mvvm-rollout-followups (rpg-factory docs/plans/backlog.md, merged in rpg-factory PR #191) after plan mvvm-rollout finished on 2026-12-25 (client PR #200 merged into develop at 5b4ba4c, uitoolkit v0.14.0, plugin PR #188, bridge PR #18). Owner decisions: MVVM is the only UI pattern (no presenters, no IXxxView interfaces; ViewModel + BaseBindableView, TwoWay only for input values, actions through commands); GameFoundation (com.gdk.core, com.gdk.3rd) is dropped; Codex is OFF, run every step on Claude; the owner delegated merges of green PRs and tags to the run lead (2026-12-22). Rules for every task: English only for everything written; CHANGELOG [Unreleased] entry per touched repo (rpg-factory uses changelog.d/ fragments; UIToolkit CHANGELOG.md mixes UTF-8 and cp1252 bytes, edit it byte-safely); docs updated before done; a .meta for every new Unity-visible file and folder outside ~ folders; never hand-edit scene or prefab YAML; implementers run no suites, the checks name them; no local Unity batchmode (Unity MCP is down): Unity tests run in the repo CI. Client: the main checkout ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure belongs to another session (feat/social/s9-social-client with uncommitted changes) and is never touched; owner waiver 2026-12-25: client work runs in the linked worktree ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-followups (branch fix/ui/mvvm-followups from origin/develop 5b4ba4c); the client is a no-worktree repo, so client task leads commit there directly. A Unity compile can be checked with the csc harness %TEMP%/uitk-compile/compile.sh (usage in its header); point its SA path at the worktree Library if present, and remember it falls back to the main checkout Library/ScriptAssemblies (that is exactly the bug task plugin-csc-harness fixes). UIToolkit: plan s14-packages-mvp (run run_23a2d40f9a5f) owns UIToolkit v0.14.1 and edits Tests/Runtime/Prototype/PrototypeTransitionTests.cs; the flake fix here touches only PrototypeRunnerTests and needs no release (test-only, merge to main, no tag); if a file overlaps, ask that run lead first.",
+  "goal": "Close the backlog entry mvvm-rollout-followups (rpg-factory docs/plans/backlog.md, merged in rpg-factory PR #191) after plan mvvm-rollout finished on 2026-12-25 (client PR #200 merged into develop at 5b4ba4c, uitoolkit v0.14.0, plugin PR #188, bridge PR #18). Owner decisions: MVVM is the only UI pattern (no presenters, no IXxxView interfaces; ViewModel + BaseBindableView, TwoWay only for input values, actions through commands); GameFoundation (com.gdk.core, com.gdk.3rd) is dropped; Owner instruction 2026-12-27 supersedes prior routing: Codex does the remaining work; launch every worker, review, QA and integrator with --agent codex, with Sonnet only after one failed Codex retry and the fallback noted in the verdict; the owner delegated merges of green PRs and tags to the run lead (2026-12-22). Rules for every task: English only for everything written; CHANGELOG [Unreleased] entry per touched repo (rpg-factory uses changelog.d/ fragments; UIToolkit CHANGELOG.md mixes UTF-8 and cp1252 bytes, edit it byte-safely); docs updated before done; a .meta for every new Unity-visible file and folder outside ~ folders; never hand-edit scene or prefab YAML; implementers run no suites, the checks name them; no local Unity batchmode (Unity MCP is down): Unity tests run in the repo CI. Client: the main checkout ${RPG_FACTORY_WORKSPACE}/IndieRPGMMOAdventure belongs to another session (feat/social/s9-social-client with uncommitted changes) and is never touched; owner waiver 2026-12-25: client work runs in the linked worktree ${RPG_FACTORY_WORKSPACE}/wt/client-mvvm-followups (branch fix/ui/mvvm-followups from origin/develop 5b4ba4c); the client is a no-worktree repo, so client task leads commit there directly. A Unity compile can be checked with the csc harness %TEMP%/uitk-compile/compile.sh (usage in its header); point its SA path at the worktree Library if present, and remember it falls back to the main checkout Library/ScriptAssemblies (that is exactly the bug task plugin-csc-harness fixes). UIToolkit: plan s14-packages-mvp (run run_23a2d40f9a5f) owns UIToolkit v0.14.1 and edits Tests/Runtime/Prototype/PrototypeTransitionTests.cs; the flake fix here touches only PrototypeRunnerTests and needs no release (test-only, merge to main, no tag); if a file overlaps, ask that run lead first.",
   "tier": "M",
   "topic": "fix/ui/mvvm-followups",
   "deliver": "pr",
@@ -215,6 +215,46 @@
         "Verified engine built-in asmdef aliases resolve only through the selected Unity Editor engine assemblies.",
         "Direct and transitive locked-package precompiled DLLs resolve from verified project-local package folders with metadata; package assemblies absent from the project lock remain rejected. No cross-checkout fallback or package whitelist widening.",
         "All touched client assembly classes are inventoried and compilation evidence quoted; regression tests, harness behavior documentation and changelog are current."
+      ]
+    },
+    {
+      "id": "plugin-workspace-drift",
+      "repo": "plugin",
+      "kind": "docs",
+      "tier": "M",
+      "grade": "standard",
+      "grade_reason": "Repair current workspace fact and citation drift found by required integration QA without changing validators.",
+      "implementer": "codex",
+      "reason": "Owner instruction 2026-12-27 requires Codex for every remaining session. Independent Codex review is explicitly selected for this repair.",
+      "deps": [
+        "plugin-csc-engine-refs",
+        "plugin-registry-stale"
+      ],
+      "resources": [],
+      "objective": "Integration QA at plugin HEAD 2130c613 found current-workspace drift: migrator-tests-count says 15 while the existing probe reports 16; skill-citations checks 601 citations and reports 16 problems and 5 MOVED. Refresh only the observed fact and affected skill citations against the exact current origin/default refs used by the validator. Verify the actual symbols and prose context when a symbol appears multiple times; preserve meaning and do not simply widen line ranges. The implementation may use skill-citations.py --fix for unambiguous MOVED entries, then inspect each resulting edit. Update registry/core.json only for the verified migrator fact and regenerate registry.json with build-registry.py. No product repository writes, validator changes, check weakening, package pins, Unity runs, tags or releases. Add a changelog fragment. Workspace evidence log is under persistent pipeline/mvvm-followups/reports/plugin-integration-2130c613/workspace.stdout.log. Use existing validators unchanged; no new tests are needed for value/citation-only corrections. Every implementation, review and QA session uses --agent codex; Sonnet only after one failed Codex retry, recorded in verdict.",
+      "paths": [
+        "registry/core.json",
+        "registry.json",
+        "skills/client-integration/references/ui-hud.md",
+        "skills/ui-toolkit-screen/SKILL.md",
+        "skills/ui-toolkit-screen/references/mvvm-api.md",
+        "skills/unity-client-tech/SKILL.md",
+        "skills/unity-client-tech/references/ecs-and-async.md",
+        "skills/unity-client-tech/references/ui-toolkit.md",
+        "skills/go-backend/references/testing.md",
+        "skills/server-realtime/references/gameserver.md",
+        "changelog.d/mvvm-followups-workspace-drift.md"
+      ],
+      "checks": [
+        "python3 -B scripts/build-registry.py --check: generated registry current",
+        "python3 -B scripts/checks/skill-citations.py --strict: nonzero checked citations, zero problems and zero MOVED against current integration refs, exact counts and refs quoted",
+        "tests/facts.test.sh: all existing fact probes and controls pass, exact counts and current migrator probe result quoted",
+        "tests/run-all.sh --affected --base <task base SHA> --within tests/skills-lint.sh,tests/registry-fragments.test.sh -j 1: executed checks greater than zero, zero failures; no full local suite"
+      ],
+      "acceptance": [
+        "The migrator test-count fact matches the actual unchanged versioned probe; registry build is current.",
+        "All observed citation drift is repaired with anchors verified against the current integration refs; original strict validator passes with nonzero coverage.",
+        "Only the scoped registry value, generated registry, cited documentation and changelog changed; no product files or checks were modified."
       ]
     }
   ],
