@@ -421,7 +421,7 @@ persistence path. Opening Settings only loads and normalizes display values in m
 does not save preferences or apply runtime changes. With no saved master-volume or quality
 key, the shown value comes from `ISettingsRuntime.CurrentMasterVolume` (`AudioListener.volume`)
 or `CurrentQualityLevel` (`QualitySettings.GetQualityLevel()`), respectively. This keeps a
-fresh Mobile client on its active Mobile level instead of using the package's default index 2.
+fresh client on its active platform level (Low on Android, PC on Standalone) instead of using the package's default index 2.
 Invalid saved values are normalized for display without rewriting them on open. Volume changes
 apply only audio live, without saving during a drag. The final volume is saved when Settings
 closes (including navigator Back) or a quality/language selection commits. A quality selection
@@ -444,7 +444,8 @@ this adapter. Batchmode remains headless and skips the HUD entry and startup res
 - **Graphics quality** shows up to the first four Unity quality levels, preserving Unity's
   index order because `SettingsModel` supports indices 0..3. The project order is Mobile,
   PC, Low: Low is appended after PC to preserve the indices of existing saved preferences.
-  Android's `QualitySettings.names` exposes Mobile and Low, with Mobile remaining the default.
+  Android's `QualitySettings.names` exposes Mobile and Low, with Low the Android default
+  (a saved choice still wins; see DEVICE-BENCHMARK.md, "Android frame pacing and default quality").
   Low uses render scale 0.7, shadows off, LOD bias 0.5, half-resolution textures
   (`globalTextureMipmapLimit: 1`) and no MSAA. Selection is saved through the model under
   `settings.graphics_quality` and applied through `ISettingsRuntime.ApplyQualityLevel`, without
@@ -496,7 +497,7 @@ the package's `Save` and the runtime adapter). `SettingsViewTests` checks TwoWay
 the three inputs only, the two Android radio choices, and binding release on unbind.
 `SettingsAndroidQualityTests` covers Mobile/Low listing, Low apply and PlayerPrefs startup
 restore, two-level clamping, global index stability, the real project's Android Low inclusion
-and Mobile default, and named/unnamed/null/Ignore picked-line formatting.
+and Low default, and named/unnamed/null/Ignore picked-line formatting.
 The `SettingsViewTests` shared-theme regression drives the
 production activation hook on the real layout, switches dark to light, checks the attached
 mode sheet, and verifies unbind stops subsequent theme updates. This proves sheet wiring,
