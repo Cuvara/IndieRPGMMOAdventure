@@ -92,19 +92,19 @@ namespace Tests.Runtime
             await UniTask.Yield();
 
             // Collect both routing failures even when the first document is occluded.
-            Assert.Multiple(() =>
-            {
-                Assert.That(settingsPick, Is.SameAs(settingsButton),
-                    $"Settings center picked {Describe(settingsPick)} instead of its button");
-                Assert.That(this.settingsOpener.OpenCount, Is.EqualTo(1),
-                    "one real pointer click must invoke the Settings opener exactly once");
-                Assert.That(accountPick, Is.SameAs(accountButton),
-                    $"Account center picked {Describe(accountPick)} instead of its button");
-                Assert.That(this.accountOpenCount, Is.EqualTo(1),
-                    "one real pointer click must invoke the Account delegate exactly once");
-                Assert.That(this.IsEntryElement(emptyPick), Is.False,
-                    $"empty space picked {Describe(emptyPick)}: an entry must not block the world");
-            });
+            // Unity's NUnit (3.5) has no Assert.Multiple, so gather them by hand.
+            var failures = new List<string>();
+            if (!ReferenceEquals(settingsPick, settingsButton))
+                failures.Add($"Settings center picked {Describe(settingsPick)} instead of its button");
+            if (this.settingsOpener.OpenCount != 1)
+                failures.Add($"one real pointer click must invoke the Settings opener exactly once (was {this.settingsOpener.OpenCount})");
+            if (!ReferenceEquals(accountPick, accountButton))
+                failures.Add($"Account center picked {Describe(accountPick)} instead of its button");
+            if (this.accountOpenCount != 1)
+                failures.Add($"one real pointer click must invoke the Account delegate exactly once (was {this.accountOpenCount})");
+            if (this.IsEntryElement(emptyPick))
+                failures.Add($"empty space picked {Describe(emptyPick)}: an entry must not block the world");
+            Assert.That(failures, Is.Empty, string.Join("\n", failures));
         });
 
         private void BuildStack(bool settingsFirst)
