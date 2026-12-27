@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The in-world Settings entry now opens on device.** `BaseUIToolkitView.Show()` resets the view root's
+  `pickingMode` to `Position`, so the Secure account entry's full-screen root (same panel, sort 10, above
+  Settings) swallowed every tap except on its own button. The SM-A025F (attempt 3 of the 2026-12-26 Android
+  device UI check) logged zero `[Settings] entry pressed` lines, which proved the click never reached the
+  handler. Entry views are now mounted through `Scripts.UI.Hud.EntryDocument.Mount`, which re-applies `Ignore`
+  after `Show`; the gameplay panel root (sort 0) is pass-through the same way. A PlayMode test sends real
+  pointer events through the shared panel in both document orders (it collects failures by hand because
+  Unity's NUnit 3.5 has no `Assert.Multiple`). A removable `[Settings] first tap at ...` Info diagnostic logs
+  what the first tap picked.
 - **The HUD Settings entry now only opens Settings.** A repeated click after the first push no longer closes the
   screen; the screen's Back button owns closing. Each opener invocation writes an Info diagnostic beginning
   `[Settings] entry pressed:` and identifying `opening`, `ignored (opening)`, `ignored (busy)` or

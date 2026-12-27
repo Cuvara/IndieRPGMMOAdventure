@@ -102,6 +102,13 @@ orientation changes. Current attachments are the HUD/gameplay document, the acco
 "Secure account" button), the session-status overlay, and the economy document (with its fallback document covered
 by the same host).
 
+**Always-on views mount through `EntryDocument.Mount`.** An always-on view in its own `UIDocument` (HUD entries,
+gameplay panel) must be mounted with `Scripts.UI.Hud.EntryDocument.Mount`, never by calling `view.Show()` last.
+`Show()` makes the view root pickable (`pickingMode` `Position`), and a full-screen pickable root swallows taps
+aimed at another document on the same panel. `Mount` re-applies `Ignore` after `Show`, so only the controls
+(Buttons) take picks. Screens on the navigator are unaffected because the navigator owns picking.
+`EntryDocumentPointerTests` sends real pointer events through the shared panel in both document orders.
+
 ## Dependency injection
 
 VContainer is the composition root. Constructor injection for plain C# classes:
@@ -466,7 +473,9 @@ duplicate delivered click therefore cannot pop the screen; the screen's Back but
 Every opener invocation writes one Info line, `[Settings] entry pressed: opening`,
 `[Settings] entry pressed: ignored (opening)`, `[Settings] entry pressed: ignored (busy)`, or
 `[Settings] entry pressed: ignored (already open)`. A disabled or unreached button does not
-invoke the opener and has no per-press line.
+invoke the opener and has no per-press line. The first tap also writes
+`[Settings] first tap at (x, y) picked <element> in <document> (entry button hit: <bool>)`
+(`SettingsTapDiagnostic`, removable) to show what the pointer reached.
 
 Tests: `Assets/Tests/Editor/UI/Settings/` (`SettingsViewModelTests` covers load-only opening,
 the shipped Mobile/PC choices, live defaults, normalization without writes, unchanged inputs,
