@@ -139,6 +139,16 @@ package is `com.cuvara.indierpgmmo`, not `cloud-test.json`'s `com.cuvara.indierp
   committed; (3) provide `ANDROID_KEYSTORE_PASS` and `ANDROID_KEY_PASS`; (4) dispatch `11-build-release.yml`
   `platform=Android` from `main` or a `release-*` branch after the PR merges.
 
+## Android Play Asset Delivery startup probe
+
+The project does not use Play Asset Delivery for content. Unity's Android player still probes
+the Play Asset Delivery API at startup; without it, Android launch logs an
+`AssetPackManager` `ClassNotFoundException`. `Assets/BuildScripts/Editor/AndroidAssetDeliveryBuildHook.cs`
+implements `IPostGenerateGradleAndroidProject` and adds
+`com.google.android.play:asset-delivery:2.3.0` to the generated `unityLibrary/build.gradle`.
+The hook applies to direct Android builds and exported Gradle projects. It supplies the API
+required by Unity's startup probe and does not enable or configure asset-pack delivery.
+
 ## Follow-ups
 
 - WebGL and Linux builds are out of this plan. WebGL cannot play realtime gameplay (browsers have no UDP).

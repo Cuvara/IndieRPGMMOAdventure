@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The HUD Settings entry now only opens Settings.** A repeated click after the first push no longer closes the
+  screen; the screen's Back button owns closing. Each opener invocation writes an Info diagnostic beginning
+  `[Settings] entry pressed:` and identifying `opening`, `ignored (opening)`, `ignored (busy)` or
+  `ignored (already open)`.
+- **Android startup no longer logs `AssetPackManager`'s `ClassNotFoundException`.** Unity probes the Play Asset
+  Delivery API at startup even though this project does not use Play Asset Delivery for content. An Android
+  post-generation Gradle hook supplies `com.google.android.play:asset-delivery:2.3.0` to `unityLibrary`.
+- **Matchmaking offers only content IDs from the configured catalog.** An empty catalog shows
+  `No matchmaking content is available in this build.` and disables Queue; expected server refusals appear as a
+  notice without a `MatchmakingClientException` path.
 - **Cloud-test players now bake their content origin from `CLOUD_TEST_CONTENT_HOST`.** The baker
   validates the `CUVARA_STATUS_URL` build override as an absolute HTTPS URL and never logs its value,
   preventing status and content requests from falling back to device loopback.
