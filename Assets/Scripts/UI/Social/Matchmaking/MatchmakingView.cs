@@ -1,5 +1,6 @@
 namespace Scripts.UI.Social.Matchmaking
 {
+    using System.Collections.Generic;
     using Cuvara.UIToolkit.Utilities;
     using Cuvara.UIToolkit.View;
     using UnityEngine.UIElements;
@@ -21,7 +22,7 @@ namespace Scripts.UI.Social.Matchmaking
 
         private readonly Label status;
         private readonly VisualElement queueSection;
-        private readonly TextField contentId;
+        private readonly DropdownField contentId;
         private readonly Label contentHint;
         private readonly Button queue;
         private readonly Button cancel;
@@ -35,7 +36,7 @@ namespace Scripts.UI.Social.Matchmaking
             this.StretchToParent();
             this.status = this.Root.Require<Label>("status");
             this.queueSection = this.Root.Require<VisualElement>("queue-section");
-            this.contentId = this.Root.Require<TextField>("content-id");
+            this.contentId = this.Root.Require<DropdownField>("content-id");
             this.contentHint = this.Root.Require<Label>("content-hint");
             this.queue = this.Root.Require<Button>("queue");
             this.cancel = this.Root.Require<Button>("cancel");
@@ -50,9 +51,10 @@ namespace Scripts.UI.Social.Matchmaking
             bindings.Text(this.status, nameof(MatchmakingViewModel.StatusText));
 
             bindings.Visible(this.queueSection, nameof(MatchmakingViewModel.IsIdle));
+            this.contentId.choices = new List<string>(viewModel.ContentIds);
+            bindings.Visible(this.contentId, nameof(MatchmakingViewModel.HasKnownContent));
             bindings.Value(this.contentId, nameof(MatchmakingViewModel.ContentId));
-            bindings.Visible(this.contentHint, nameof(MatchmakingViewModel.HasKnownContent));
-            bindings.Text(this.contentHint, nameof(MatchmakingViewModel.KnownContent));
+            bindings.Text(this.contentHint, nameof(MatchmakingViewModel.ContentMessage));
             bindings.Command(this.queue, viewModel.Queue);
 
             bindings.Visible(this.cancel, nameof(MatchmakingViewModel.IsQueued));

@@ -89,6 +89,7 @@ namespace Tests.Editor.UI.Social.Matchmaking
         public void Open_SkipsBlankCatalogIds_AndTrimsTheFirstOne()
         {
             this.catalog.ContentIds = new[] { "  ", null, "  raid_01 ", "arena_01" };
+            this.viewModel = new MatchmakingViewModel(this.client, this.catalog);
 
             this.Open();
 
@@ -96,9 +97,10 @@ namespace Tests.Editor.UI.Social.Matchmaking
         }
 
         [Test]
-        public void Open_WithAnEmptyCatalog_LeavesTheFieldEmpty_AndQueueDisabledUntilTyped()
+        public void Open_WithAnEmptyCatalog_ShowsMessage_DisablesQueue_AndSendsNoCall()
         {
             this.catalog.ContentIds = new string[0];
+            this.viewModel = new MatchmakingViewModel(this.client, this.catalog);
 
             this.Open();
 
@@ -109,13 +111,19 @@ namespace Tests.Editor.UI.Social.Matchmaking
 
             this.viewModel.ContentId = "typed_01";
 
-            Assert.That(this.viewModel.Queue.CanExecute, Is.True);
+            Assert.That(this.viewModel.ContentId, Is.Empty);
+            Assert.That(this.viewModel.HasNoContent, Is.True);
+            Assert.That(this.viewModel.ContentMessage, Is.EqualTo(MatchmakingViewModel.NoContentText));
+            Assert.That(this.viewModel.Queue.CanExecute, Is.False);
+            this.Run(this.viewModel.Queue);
+            Assert.That(this.client.Queued, Is.Empty);
         }
 
         [Test]
         public void Open_WithANullCatalogList_IsTreatedAsEmpty()
         {
             this.catalog.ContentIds = null;
+            this.viewModel = new MatchmakingViewModel(this.client, this.catalog);
 
             this.Open();
 
@@ -262,15 +270,18 @@ namespace Tests.Editor.UI.Social.Matchmaking
 
         [TestCase("")]
         [TestCase("   ")]
-        public void Queue_WithABlankContentId_IsDisabled_AndCallsNothing(string blank)
+        [TestCase("unknown_probe")]
+        [TestCase("DUNGEON_01")]
+        public void Selection_OutsideTheCatalog_IsIgnored_AndCannotReachTheClient(string unknown)
         {
             this.Open();
-            this.viewModel.ContentId = blank;
+            this.viewModel.ContentId = unknown;
 
-            Assert.That(this.viewModel.Queue.CanExecute, Is.False);
+            Assert.That(this.viewModel.ContentId, Is.EqualTo(Dungeon));
+            Assert.That(this.viewModel.ContentIds, Is.EqualTo(new[] { Dungeon, "arena_01" }));
             this.Run(this.viewModel.Queue);
 
-            Assert.That(this.client.Queued, Is.Empty);
+            Assert.That(this.client.Queued, Is.EqualTo(new[] { Dungeon }));
         }
 
         [Test]
@@ -426,17 +437,36 @@ namespace Tests.Editor.UI.Social.Matchmaking
         [Test]
         public void Queue_Refused_ShowsThePartyLeaderLine_AndStaysIdle()
         {
-            this.client.QueueFailure = new MatchmakingClientException(MatchmakingFailure.Refused, "queue_matchmaking: gRPC 9 not leader");
+            this.client.QueueRefused = true;
             this.Open();
 
             this.Run(this.viewModel.Queue);
 
-            Assert.That(this.viewModel.Error, Is.EqualTo(MatchmakingViewModel.RefusedText));
-            Assert.That(this.viewModel.Error, Does.Contain("party leader").And.Contain("solo player"));
-            Assert.That(this.viewModel.HasError, Is.True);
+            Assert.That(this.viewModel.NoticeText, Is.EqualTo(MatchmakingViewModel.RefusedText));
+            Assert.That(this.viewModel.NoticeText, Does.Contain("party leader").And.Contain("solo player"));
+            Assert.That(this.viewModel.HasNotice, Is.True);
+            Assert.That(this.viewModel.HasError, Is.False);
+            Assert.That(this.logs, Is.Empty);
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
             Assert.That(this.viewModel.IsIdle, Is.True);
             Assert.That(this.viewModel.Busy, Is.False);
             Assert.That(this.viewModel.Queue.CanExecute, Is.True, "the player can retry");
+        }
+
+        [Test]
+        public void Cancel_Refused_ShowsNoticeWithoutAWarning_AndKeepsTheTicket()
+        {
+            this.client.SetQueued(Dungeon);
+            this.client.CancelRefused = true;
+            this.Open();
+
+            this.Run(this.viewModel.Cancel);
+
+            Assert.That(this.viewModel.NoticeText, Is.EqualTo(MatchmakingViewModel.RefusedText));
+            Assert.That(this.viewModel.HasError, Is.False);
+            Assert.That(this.viewModel.IsQueued, Is.True);
+            Assert.That(this.logs, Is.Empty);
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
         }
 
         [TestCase(MatchmakingFailure.Refused, MatchmakingViewModel.RefusedText)]

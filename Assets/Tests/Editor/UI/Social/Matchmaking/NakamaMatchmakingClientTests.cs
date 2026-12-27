@@ -138,7 +138,8 @@ namespace Tests.Editor.UI.Social.Matchmaking
         {
             this.source.Connect();
 
-            var ticket = this.client.QueueAsync("dungeon_01", CancellationToken.None).GetAwaiter().GetResult();
+            var result = this.client.QueueAsync("dungeon_01", CancellationToken.None).GetAwaiter().GetResult();
+            var ticket = result.Ticket;
 
             Assert.That(this.client.State, Is.EqualTo(MatchmakingState.Queued));
             Assert.That(this.client.CurrentTicket, Is.SameAs(ticket));
@@ -281,18 +282,48 @@ namespace Tests.Editor.UI.Social.Matchmaking
             Assert.That(NakamaMatchmakingClient.ToFailure(code), Is.EqualTo(expected));
         }
 
-        [Test]
-        public void Queue_MapsASocialException_AndKeepsItAsTheInnerException()
+        [TestCase(SocialErrorCode.Refused)]
+        [TestCase(SocialErrorCode.InvalidArgument)]
+        [TestCase(SocialErrorCode.NotFound)]
+        [TestCase(SocialErrorCode.Muted)]
+        [TestCase(SocialErrorCode.Banned)]
+        public void Queue_ServerRefusal_ReturnsFailureWithoutThrowingOrLogging(SocialErrorCode code)
         {
             this.source.Connect();
-            var refusal = new SocialException(SocialErrorCode.Refused, "server text that the player never sees");
+            var refusal = new SocialException(code, "server text that the player never sees");
             this.source.Service.QueueFailure = refusal;
+
+            var result = this.client.QueueAsync("dungeon_01", CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.That(result.Failure, Is.EqualTo(MatchmakingFailure.Refused));
+            Assert.That(result.Ticket, Is.Null);
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Cancel_ServerRefusal_ReturnsFailureWithoutThrowingOrLogging()
+        {
+            this.source.Connect();
+            this.source.Service.CancelFailure = new SocialException(SocialErrorCode.Refused, "not leader");
+
+            var result = this.client.CancelAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.That(result.Failure, Is.EqualTo(MatchmakingFailure.Refused));
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Queue_TransportError_KeepsTheExistingExceptionPath()
+        {
+            this.source.Connect();
+            var transport = new SocialException(SocialErrorCode.Timeout, "private diagnostic");
+            this.source.Service.QueueFailure = transport;
 
             var thrown = Failure(() => this.client.QueueAsync("dungeon_01", CancellationToken.None).GetAwaiter().GetResult());
 
-            Assert.That(thrown.Failure, Is.EqualTo(MatchmakingFailure.Refused));
-            Assert.That(thrown.InnerException, Is.SameAs(refusal));
-            Assert.That(thrown.Message, Does.Not.Contain("server text"));
+            Assert.That(thrown.Failure, Is.EqualTo(MatchmakingFailure.Network));
+            Assert.That(thrown.InnerException, Is.SameAs(transport));
+            Assert.That(thrown.Message, Does.Not.Contain("private diagnostic"));
         }
 
         [Test]

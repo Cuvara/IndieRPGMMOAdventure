@@ -2,6 +2,7 @@ namespace Scripts.DI.Matchmaking
 {
     using System;
     using System.Collections.Generic;
+    using System.Text;
     using Scripts.UI.Social.Matchmaking;
     using UnityEngine;
 
@@ -12,13 +13,13 @@ namespace Scripts.DI.Matchmaking
     /// </summary>
     /// <remarks>
     /// <para><b>Source.</b> The flag wins when it is present with a non-empty value; otherwise the
-    /// variable is read. Nothing configured gives an empty list, and the screen then shows an empty
-    /// field the player types into.</para>
+    /// variable is read. Android also reads the activity intent's <c>unity</c> string extra.
+    /// Nothing configured gives an empty list and disables Queue with a player-facing message.</para>
     /// <para><b>Clean-up.</b> Each id is trimmed, empty entries are dropped, duplicates are removed
     /// (ordinal, first occurrence kept, so the order is the configured order) and an id that does not
     /// match <c>^[A-Za-z0-9_.-]{1,64}$</c> is dropped. Dropped invalid ids are reported with one warning
     /// that gives their count and never their text.</para>
-    /// <para><b>The server decides.</b> The list only suggests. The server's <c>MATCHMAKING_CONTENT</c> is
+    /// <para><b>The server decides.</b> The list limits UI selections. The server's <c>MATCHMAKING_CONTENT</c> is
     /// empty by default and refuses every ticket until it names content; an id listed here that the
     /// server does not know is refused there. See docs/UI-ARCHITECTURE.md "Matchmaking screen".</para>
     /// </remarks>
@@ -147,6 +148,57 @@ namespace Scripts.DI.Matchmaking
             }
         }
 
-        private static string[] ProcessArguments() => Environment.GetCommandLineArgs();
+        private static string[] ProcessArguments() =>
+            ReadLaunchArguments(Environment.GetCommandLineArgs, AndroidUnityArguments);
+
+        /// <summary>
+        /// Combines ordinary process arguments with Android's adb launch arguments, keeping process
+        /// flags first. The injected intent source lets EditMode tests exercise the Android path.
+        /// </summary>
+        public static string[] ReadLaunchArguments(Func<string[]> processArguments, Func<string> unityIntentExtra)
+        {
+            var args = new List<string>(Safe(processArguments));
+            string extra;
+            try { extra = unityIntentExtra?.Invoke(); }
+            catch (Exception) { extra = null; }
+            if (string.IsNullOrWhiteSpace(extra)) return args.ToArray();
+
+            var word = new StringBuilder();
+            var quote = '\0';
+            foreach (var c in extra)
+            {
+                if (quote != '\0')
+                {
+                    if (c == quote) quote = '\0';
+                    else word.Append(c);
+                }
+                else if (c == '\'' || c == '"') quote = c;
+                else if (char.IsWhiteSpace(c))
+                {
+                    if (word.Length == 0) continue;
+                    args.Add(word.ToString());
+                    word.Clear();
+                }
+                else word.Append(c);
+            }
+
+            // Ignore an unterminated quoted token rather than guessing its value.
+            if (quote == '\0' && word.Length > 0) args.Add(word.ToString());
+            return args.ToArray();
+        }
+
+        private static string AndroidUnityArguments()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+            using (var intent = activity?.Call<AndroidJavaObject>("getIntent"))
+            {
+                return intent?.Call<string>("getStringExtra", "unity");
+            }
+#else
+            return null;
+#endif
+        }
     }
 }

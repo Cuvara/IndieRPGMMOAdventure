@@ -39,6 +39,46 @@ namespace Tests.Editor.UI.Social.Matchmaking
             Assert.That(this.warnings, Is.Empty);
         }
 
+        [TestCase("-cuvara-auto-login 0 -cuvara-matchmaking-content dungeon_01,arena_duel")]
+        [TestCase("-cuvara-matchmaking-content \"dungeon_01,arena_duel\"")]
+        [TestCase("-cuvara-matchmaking-content 'dungeon_01,arena_duel'")]
+        public void AndroidUnityIntentExtra_SuppliesTheCatalogFlag(string extra)
+        {
+            var catalog = new ConfiguredMatchmakingContentCatalog(
+                () => ConfiguredMatchmakingContentCatalog.ReadLaunchArguments(() => new[] { "player" }, () => extra),
+                _ => "from_env", this.warnings.Add);
+
+            Assert.That(catalog.ContentIds, Is.EqualTo(new[] { "dungeon_01", "arena_duel" }));
+            Assert.That(this.warnings, Is.Empty);
+        }
+
+        [Test]
+        public void AndroidIntent_StillWorksWhenProcessArgumentsAreUnavailable()
+        {
+            var args = ConfiguredMatchmakingContentCatalog.ReadLaunchArguments(
+                () => throw new InvalidOperationException(), () => "-cuvara-matchmaking-content arena_duel");
+
+            Assert.That(this.Catalog(args, null).ContentIds, Is.EqualTo(new[] { "arena_duel" }));
+        }
+
+        [Test]
+        public void AndroidIntentFailure_KeepsProcessArguments()
+        {
+            var args = ConfiguredMatchmakingContentCatalog.ReadLaunchArguments(
+                () => Flag("from_process"), () => throw new InvalidOperationException());
+
+            Assert.That(this.Catalog(args, null).ContentIds, Is.EqualTo(new[] { "from_process" }));
+        }
+
+        [Test]
+        public void ProcessFlag_WinsOverAndroidIntentFlag()
+        {
+            var args = ConfiguredMatchmakingContentCatalog.ReadLaunchArguments(
+                () => Flag("from_process"), () => "-cuvara-matchmaking-content from_intent");
+
+            Assert.That(this.Catalog(args, null).ContentIds, Is.EqualTo(new[] { "from_process" }));
+        }
+
         [Test]
         public void TheFlag_IsSplitOnCommas_InOrder()
         {

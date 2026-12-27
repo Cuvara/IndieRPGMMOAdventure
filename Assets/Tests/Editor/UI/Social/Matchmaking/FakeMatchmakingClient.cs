@@ -30,6 +30,10 @@ namespace Tests.Editor.UI.Social.Matchmaking
         /// <summary>When set, queue calls fail with it.</summary>
         public Exception QueueFailure;
 
+        public bool QueueRefused;
+
+        public bool CancelRefused;
+
         /// <summary>When set, cancel calls fail with it.</summary>
         public Exception CancelFailure;
 
@@ -89,31 +93,34 @@ namespace Tests.Editor.UI.Social.Matchmaking
             }
         }
 
-        public async UniTask<MatchmakingTicket> QueueAsync(string contentId, CancellationToken cancellationToken)
+        public async UniTask<MatchmakingCallResult> QueueAsync(string contentId, CancellationToken cancellationToken)
         {
             this.Queued.Add(contentId);
             this.LastToken = cancellationToken;
             if (this.QueueFailure != null) throw this.QueueFailure;
             if (this.QueueHold != null) await this.QueueHold.Task;
+            if (this.QueueRefused) return MatchmakingCallResult.Refused;
 
             var ticket = new MatchmakingTicket("ticket-" + this.Queued.Count, contentId, this.QueuedAtUtc);
             this.State = MatchmakingState.Queued;
             this.CurrentTicket = ticket;
             this.RaiseChanged();
-            return ticket;
+            return MatchmakingCallResult.Success(ticket);
         }
 
-        public async UniTask CancelAsync(CancellationToken cancellationToken)
+        public async UniTask<MatchmakingCallResult> CancelAsync(CancellationToken cancellationToken)
         {
             this.Cancels++;
             this.LastToken = cancellationToken;
             if (this.CancelFailure != null) throw this.CancelFailure;
             if (this.CancelHold != null) await this.CancelHold.Task;
+            if (this.CancelRefused) return MatchmakingCallResult.Refused;
 
             this.DuringCancel?.Invoke();
             this.State = MatchmakingState.Idle;
             this.CurrentTicket = null;
             this.RaiseChanged();
+            return MatchmakingCallResult.Success();
         }
 
         /// <summary>Puts the fake in <see cref="MatchmakingState.Queued"/> without a call, and raises <see cref="Changed"/>.</summary>
