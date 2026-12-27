@@ -8,10 +8,10 @@ namespace Scripts.UI.Settings
     {
         private bool visible;
 
-        public SettingsEntryViewModel(ISettingsScreenToggle toggle)
+        public SettingsEntryViewModel(ISettingsScreenOpener opener)
         {
-            if (toggle == null) throw new ArgumentNullException(nameof(toggle));
-            this.Open = new UICommand(toggle.Toggle, () => this.Visible);
+            if (opener == null) throw new ArgumentNullException(nameof(opener));
+            this.Open = new UICommand(opener.Open, () => this.Visible);
         }
 
         [CreateProperty] public bool Visible => this.visible;

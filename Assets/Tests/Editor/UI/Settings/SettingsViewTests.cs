@@ -110,7 +110,7 @@ namespace Tests.Editor.UI.Settings
             this.view.Bind(this.ViewModel);
             var bindings = this.view.Bindings;
             var navigator = new FakeNavigator();
-            using var entry = new SettingsEntryPoint(this.Session, new SettingsScreenToggle(navigator),
+            using var entry = new SettingsEntryPoint(this.Session, new SettingsScreenOpener(navigator),
                 new UnusedLayoutLoader(), theme, navigator, this.Model, this.Runtime);
             // Drive the actual activation hook without starting a UIDocument in EditMode.
             var flow = typeof(BaseScreenViewModel).Assembly.GetType("Cuvara.UIToolkit.Flow.IFlowDriven", true);
