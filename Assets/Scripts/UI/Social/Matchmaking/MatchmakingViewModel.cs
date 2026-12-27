@@ -11,7 +11,7 @@ namespace Scripts.UI.Social.Matchmaking
     using Unity.Properties;
 
     /// <summary>
-    /// The matchmaking screen's ViewModel (MVVM on com.cuvara.uitoolkit): a content id field, the
+    /// The matchmaking screen's ViewModel (MVVM on com.cuvara.uitoolkit): a catalog selection, the
     /// ticket state as one status line, the queue / cancel intents, and the lines for a failed
     /// call or for a search the server ended. The screen has no model.
     /// </summary>
@@ -22,12 +22,11 @@ namespace Scripts.UI.Social.Matchmaking
     /// between states on its own.</para>
     /// <para><b>Enablement.</b> <see cref="Queue"/> is enabled only while the client
     /// <see cref="IMatchmakingClient.IsAvailable"/>, the state is <see cref="MatchmakingState.Idle"/>,
-    /// <see cref="ContentId"/> is not blank and no call is running. <see cref="Cancel"/> is enabled
+    /// <see cref="ContentId"/> is in the catalog and no call is running. <see cref="Cancel"/> is enabled
     /// only while the state is <see cref="MatchmakingState.Queued"/> and no call is running. A
     /// matched ticket can be neither queued nor cancelled: the client is entering the match.</para>
-    /// <para><b>Content.</b> On open the field is prefilled with the first id of
-    /// <see cref="IMatchmakingContentCatalog.ContentIds"/>, or left empty when the catalog is
-    /// empty. The id is sent trimmed. The server decides whether it exists.</para>
+    /// <para><b>Content.</b> Only ids from the catalog snapshot can be selected. On open the first
+    /// id is selected; an empty catalog disables Queue and explains why. The server remains authoritative.</para>
     /// <para><b>Errors and notices.</b> A failed call shows one fixed line per
     /// <see cref="MatchmakingFailure"/> (<see cref="DescribeError"/>); the diagnostic goes to
     /// <see cref="Log"/>, never to the screen. A search the server ended
@@ -59,6 +58,8 @@ namespace Scripts.UI.Social.Matchmaking
         /// <summary>The error line for <see cref="MatchmakingFailure.Refused"/>.</summary>
         public const string RefusedText = "Matchmaking refused the request. Only a party leader or a solo player may queue, and the content must exist.";
 
+        public const string NoContentText = "No matchmaking content is available in this build.";
+
         /// <summary>The error line for <see cref="MatchmakingFailure.Unavailable"/>.</summary>
         public const string UnavailableText = "Matchmaking is not connected. Sign in and try again.";
 
@@ -87,7 +88,7 @@ namespace Scripts.UI.Social.Matchmaking
         public const string CancelledGenericText = "The server cancelled the search. Queue again to keep searching.";
 
         private readonly IMatchmakingClient client;
-        private readonly IMatchmakingContentCatalog catalog;
+        private readonly IReadOnlyList<string> contentIds;
         private CancellationTokenSource session;
         private string contentId = string.Empty;
         private string knownContent = string.Empty;
@@ -98,11 +99,12 @@ namespace Scripts.UI.Social.Matchmaking
         private bool open;
 
         /// <param name="client">The matchmaking calls and the ticket state.</param>
-        /// <param name="catalog">The content ids the screen suggests.</param>
+        /// <param name="catalog">The content ids the screen permits.</param>
         public MatchmakingViewModel(IMatchmakingClient client, IMatchmakingContentCatalog catalog)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
-            this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            this.contentIds = ReadCatalog(catalog).AsReadOnly();
             this.PopScreen = () => this.Nav.PopAsync();
             this.Log = message => UnityEngine.Debug.LogWarning(message);
 
@@ -114,7 +116,7 @@ namespace Scripts.UI.Social.Matchmaking
         /// <summary>The ticket state the client last reported.</summary>
         public MatchmakingState TicketState => this.client.State;
 
-        /// <summary>True while there is no ticket: the content field and <see cref="Queue"/> are shown.</summary>
+        /// <summary>True while there is no ticket: the content selection and Queue are shown.</summary>
         [CreateProperty]
         public bool IsIdle => this.client.State == MatchmakingState.Idle;
 
@@ -126,14 +128,16 @@ namespace Scripts.UI.Social.Matchmaking
         [CreateProperty]
         public string StatusText => this.BuildStatus();
 
-        /// <summary>The content id to queue for. Prefilled from the catalog on open; sent trimmed.</summary>
+        /// <summary>The content id to queue for. Unknown selections are ignored.</summary>
         [CreateProperty]
         public string ContentId
         {
             get => this.contentId;
             set
             {
-                if (this.Set(ref this.contentId, value ?? string.Empty)) this.Queue.RaiseCanExecuteChanged();
+                var id = value?.Trim();
+                if (!this.ContainsContent(id)) return;
+                if (this.Set(ref this.contentId, id)) this.Queue.RaiseCanExecuteChanged();
             }
         }
 
@@ -141,9 +145,17 @@ namespace Scripts.UI.Social.Matchmaking
         [CreateProperty]
         public string KnownContent => this.knownContent;
 
-        /// <summary>True while <see cref="KnownContent"/> has text.</summary>
+        public IReadOnlyList<string> ContentIds => this.contentIds;
+
         [CreateProperty]
-        public bool HasKnownContent => this.knownContent.Length > 0;
+        public bool HasNoContent => this.contentIds.Count == 0;
+
+        [CreateProperty]
+        public string ContentMessage => this.HasNoContent ? NoContentText : this.KnownContent;
+
+        /// <summary>True when the configured content catalog is non-empty, including before initialization.</summary>
+        [CreateProperty]
+        public bool HasKnownContent => this.contentIds.Count > 0;
 
         /// <summary>The last failed call as one player-facing line, or empty.</summary>
         [CreateProperty]
@@ -179,7 +191,7 @@ namespace Scripts.UI.Social.Matchmaking
         [CreateProperty]
         public bool Busy => this.pending > 0;
 
-        /// <summary>Queues for <see cref="ContentId"/> (trimmed). Enabled while available, idle, the id is not blank and no call runs.</summary>
+        /// <summary>Queues for the selected catalog id while available, idle and no call runs.</summary>
         public AsyncUICommand Queue { get; }
 
         /// <summary>Cancels the ticket. Enabled while queued and no call runs.</summary>
@@ -247,7 +259,7 @@ namespace Scripts.UI.Social.Matchmaking
 
         /// <summary>
         /// The body of <see cref="OnInitializeAsync"/>: subscribe on <paramref name="subscriptions"/>,
-        /// prefill the content field and show the client's state. Disposing
+        /// select the first catalog id and show the client's state. Disposing
         /// <paramref name="subscriptions"/> or cancelling <paramref name="cancellationToken"/> ends
         /// the session. Internal so EditMode tests drive it without a navigator.
         /// </summary>
@@ -269,7 +281,7 @@ namespace Scripts.UI.Social.Matchmaking
                 if (ReferenceEquals(this.session, current)) this.EndSession();
             });
 
-            var ids = this.ReadCatalog();
+            var ids = this.contentIds;
             this.contentId = ids.Count > 0 ? ids[0] : string.Empty;
             this.knownContent = ids.Count > 0 ? "Available: " + string.Join(", ", ids) : string.Empty;
             this.error = string.Empty;
@@ -278,6 +290,8 @@ namespace Scripts.UI.Social.Matchmaking
                 nameof(this.ContentId),
                 nameof(this.KnownContent),
                 nameof(this.HasKnownContent),
+                nameof(this.HasNoContent),
+                nameof(this.ContentMessage),
                 nameof(this.Error),
                 nameof(this.HasError),
                 nameof(this.NoticeText),
@@ -292,7 +306,7 @@ namespace Scripts.UI.Social.Matchmaking
                 && this.pending == 0
                 && this.client.IsAvailable
                 && this.client.State == MatchmakingState.Idle
-                && this.contentId.Trim().Length > 0;
+                && this.ContainsContent(this.contentId);
         }
 
         private bool CanCancel() => this.open && this.pending == 0 && this.client.State == MatchmakingState.Queued;
@@ -301,8 +315,8 @@ namespace Scripts.UI.Social.Matchmaking
         {
             if (!this.CanQueue()) return UniTask.CompletedTask;
 
-            var id = this.contentId.Trim();
-            return this.RunAsync(async token => { await this.client.QueueAsync(id, token); }, false, cancellationToken);
+            var id = this.contentId;
+            return this.RunAsync(token => this.client.QueueAsync(id, token), false, cancellationToken);
         }
 
         private UniTask CancelCallAsync(CancellationToken cancellationToken)
@@ -320,7 +334,7 @@ namespace Scripts.UI.Social.Matchmaking
         /// and drops whatever it answers. While the player's own cancel runs
         /// (<paramref name="ownCancel"/>), a server notice is dropped.
         /// </summary>
-        private async UniTask RunAsync(Func<CancellationToken, UniTask> call, bool ownCancel, CancellationToken cancellationToken)
+        private async UniTask RunAsync(Func<CancellationToken, UniTask<MatchmakingCallResult>> call, bool ownCancel, CancellationToken cancellationToken)
         {
             var current = this.session;
             if (!this.open || current == null || cancellationToken.IsCancellationRequested) return;
@@ -334,7 +348,11 @@ namespace Scripts.UI.Social.Matchmaking
             this.Begin();
             try
             {
-                await call(token);
+                var result = await call(token);
+                if (!token.IsCancellationRequested && result.Failure == MatchmakingFailure.Refused)
+                {
+                    this.NoticeText = RefusedText;
+                }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -402,16 +420,26 @@ namespace Scripts.UI.Social.Matchmaking
             }
         }
 
-        private IReadOnlyList<string> ReadCatalog()
+        private bool ContainsContent(string id)
+        {
+            foreach (var known in this.contentIds)
+            {
+                if (string.Equals(known, id, StringComparison.Ordinal)) return true;
+            }
+
+            return false;
+        }
+
+        private static List<string> ReadCatalog(IMatchmakingContentCatalog catalog)
         {
             var ids = new List<string>();
-            var source = this.catalog.ContentIds;
+            var source = catalog.ContentIds;
             if (source == null) return ids;
 
             foreach (var id in source)
             {
                 var trimmed = id?.Trim();
-                if (!string.IsNullOrEmpty(trimmed)) ids.Add(trimmed);
+                if (!string.IsNullOrEmpty(trimmed) && !ids.Contains(trimmed)) ids.Add(trimmed);
             }
 
             return ids;

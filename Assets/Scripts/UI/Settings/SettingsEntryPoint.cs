@@ -21,7 +21,7 @@ namespace Scripts.UI.Settings
         public const int SortingOrder = 10;
         public const string PanelSettingsResource = "GameplayPanelSettings";
         private readonly ISettingsSession session;
-        private readonly ISettingsScreenToggle toggle;
+        private readonly ISettingsScreenOpener opener;
         private readonly IVisualTreeAssetLoader loader;
         private readonly ICuvaraThemeService theme;
         private readonly IScreenNavigator navigator;
@@ -37,12 +37,12 @@ namespace Scripts.UI.Settings
         private bool started;
         private bool disposed;
 
-        public SettingsEntryPoint(ISettingsSession session, ISettingsScreenToggle toggle,
+        public SettingsEntryPoint(ISettingsSession session, ISettingsScreenOpener opener,
             IVisualTreeAssetLoader loader, ICuvaraThemeService theme, IScreenNavigator navigator,
             SettingsModel settings, ISettingsRuntime runtime)
         {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
-            this.toggle = toggle ?? throw new ArgumentNullException(nameof(toggle));
+            this.opener = opener ?? throw new ArgumentNullException(nameof(opener));
             this.loader = loader ?? throw new ArgumentNullException(nameof(loader));
             this.theme = theme ?? throw new ArgumentNullException(nameof(theme));
             this.navigator = navigator ?? throw new ArgumentNullException(nameof(navigator));
@@ -86,7 +86,7 @@ namespace Scripts.UI.Settings
                 this.view = new SettingsEntryView(layout);
                 this.documentRoot.Add(this.view.Root);
                 this.safeArea = DocumentSafeArea.Attach(this.documentRoot);
-                this.viewModel = new SettingsEntryViewModel(this.toggle);
+                this.viewModel = new SettingsEntryViewModel(this.opener);
                 this.view.Bind(this.viewModel);
                 this.Tick();
                 this.view.Show();

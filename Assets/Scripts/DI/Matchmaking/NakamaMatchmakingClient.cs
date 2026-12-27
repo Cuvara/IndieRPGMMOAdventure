@@ -30,8 +30,9 @@ namespace Scripts.DI.Matchmaking
     /// raise it: the service raises no <c>MatchCancelled</c> for it, and a <c>MatchCancelled</c> that
     /// arrives while this adapter's own <see cref="CancelAsync"/> call is in flight is dropped as well.</para>
     /// <para><b>Failure mapping (<see cref="ToFailure"/>).</b> A <see cref="SocialException"/> becomes
-    /// <see cref="MatchmakingClientException"/>: Refused, InvalidArgument, Muted, Banned and NotFound
-    /// are <see cref="MatchmakingFailure.Refused"/>; NotConnected is
+    /// a result for Refused, InvalidArgument, Muted, Banned and NotFound, with
+    /// <see cref="MatchmakingFailure.Refused"/>; other failures become
+    /// <see cref="MatchmakingClientException"/>. NotConnected is
     /// <see cref="MatchmakingFailure.Unavailable"/>; RateLimited, Timeout and Unknown are
     /// <see cref="MatchmakingFailure.Network"/>. The message names the call and the code, never the
     /// server's text. An <see cref="OperationCanceledException"/> passes through unchanged, and any
@@ -78,12 +79,16 @@ namespace Scripts.DI.Matchmaking
         public event Action<MatchmakingNotice> Notice;
 
         /// <inheritdoc />
-        public async UniTask<MatchmakingTicket> QueueAsync(string contentId, CancellationToken cancellationToken)
+        public async UniTask<MatchmakingCallResult> QueueAsync(string contentId, CancellationToken cancellationToken)
         {
             var current = this.RequireService("queue");
             try
             {
-                return await current.QueueAsync(contentId, cancellationToken);
+                return MatchmakingCallResult.Success(await current.QueueAsync(contentId, cancellationToken));
+            }
+            catch (SocialException failure) when (ToFailure(failure.Code) == MatchmakingFailure.Refused)
+            {
+                return MatchmakingCallResult.Refused;
             }
             catch (SocialException failure)
             {
@@ -92,13 +97,17 @@ namespace Scripts.DI.Matchmaking
         }
 
         /// <inheritdoc />
-        public async UniTask CancelAsync(CancellationToken cancellationToken)
+        public async UniTask<MatchmakingCallResult> CancelAsync(CancellationToken cancellationToken)
         {
             var current = this.RequireService("cancel");
             this.cancelsInFlight++;
             try
             {
                 await current.CancelAsync(cancellationToken);
+            }
+            catch (SocialException failure) when (ToFailure(failure.Code) == MatchmakingFailure.Refused)
+            {
+                return MatchmakingCallResult.Refused;
             }
             catch (SocialException failure)
             {
@@ -110,11 +119,13 @@ namespace Scripts.DI.Matchmaking
             }
 
             // The service goes Idle itself; this only makes sure a match the screen still showed goes too.
-            if (this.disposed || !ReferenceEquals(current, this.service)) return;
+            if (this.disposed || !ReferenceEquals(current, this.service)) return MatchmakingCallResult.Success();
             if (this.ClearLastMatchWhenIdle())
             {
                 this.Changed?.Invoke();
             }
+
+            return MatchmakingCallResult.Success();
         }
 
         /// <summary>Detaches from the service and the source. The adapter stays unavailable afterwards.</summary>

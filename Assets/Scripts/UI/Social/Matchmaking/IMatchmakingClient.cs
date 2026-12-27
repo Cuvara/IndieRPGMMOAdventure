@@ -18,8 +18,9 @@ namespace Scripts.UI.Social.Matchmaking
     /// <para><b>The server is authoritative.</b> The screen never decides a ticket's state. It
     /// shows <see cref="State"/>, <see cref="CurrentTicket"/> and <see cref="LastMatch"/> as the
     /// service last saw them, and re-reads them whenever <see cref="Changed"/> is raised.</para>
-    /// <para><b>Failures.</b> A call the server refused, or that never got an answer, throws
-    /// <see cref="MatchmakingClientException"/> with the matching <see cref="MatchmakingFailure"/>.
+    /// <para><b>Failures.</b> An expected server refusal returns a
+    /// <see cref="MatchmakingCallResult"/> with <see cref="MatchmakingFailure.Refused"/>.
+    /// Unavailability and transport failures throw <see cref="MatchmakingClientException"/>.
     /// A cancelled call throws <see cref="OperationCanceledException"/>. Any other exception is
     /// shown as <see cref="MatchmakingFailure.Network"/>.</para>
     /// </remarks>
@@ -49,10 +50,10 @@ namespace Scripts.UI.Social.Matchmaking
         /// </summary>
         event Action<MatchmakingNotice> Notice;
 
-        /// <summary>Queues the player (or the player's party) for <paramref name="contentId"/> and returns the new ticket.</summary>
-        UniTask<MatchmakingTicket> QueueAsync(string contentId, CancellationToken cancellationToken);
+        /// <summary>Queues for <paramref name="contentId"/> and returns the ticket or a refusal value.</summary>
+        UniTask<MatchmakingCallResult> QueueAsync(string contentId, CancellationToken cancellationToken);
 
-        /// <summary>Cancels the player's ticket. Afterwards <see cref="State"/> is <see cref="MatchmakingState.Idle"/>.</summary>
-        UniTask CancelAsync(CancellationToken cancellationToken);
+        /// <summary>Cancels the ticket or returns a refusal. On success the state is Idle.</summary>
+        UniTask<MatchmakingCallResult> CancelAsync(CancellationToken cancellationToken);
     }
 }

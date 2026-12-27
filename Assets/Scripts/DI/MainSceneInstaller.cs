@@ -95,7 +95,7 @@ namespace Scripts.DI
             builder.Register<SettingsRuntime>(Lifetime.Singleton).As<ISettingsRuntime>();
             builder.Register<NakamaSettingsSession>(Lifetime.Singleton).As<ISettingsSession>();
             builder.RegisterScreen<SettingsViewModel, SettingsView>(SettingsView.AssetKey, ScreenOptions.Modal);
-            builder.Register<SettingsScreenToggle>(Lifetime.Singleton).As<ISettingsScreenToggle>();
+            builder.Register<SettingsScreenOpener>(Lifetime.Singleton).As<ISettingsScreenOpener>();
             builder.Register<SettingsEntryPoint>(Lifetime.Singleton);
             // The package theme loads a Resources asset on construction. Defer the UI host's
             // resolution until Start, keeping entry-point construction free of Unity objects.

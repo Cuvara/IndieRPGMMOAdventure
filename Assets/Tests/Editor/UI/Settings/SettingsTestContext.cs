@@ -112,6 +112,8 @@ namespace Tests.Editor.UI.Settings
             public readonly List<Type> Pushed = new List<Type>();
             public int Pops;
             public UniTaskCompletionSource Held;
+            public IUIToolkitScreen NextScreen;
+            public Exception PushException;
             public int Depth => this.Top == null ? 0 : 1;
             public IUIToolkitScreen Top { get; set; }
             public bool IsBusy { get; set; }
@@ -124,7 +126,9 @@ namespace Tests.Editor.UI.Settings
             {
                 this.Pushed.Add(typeof(TScreen));
                 if (this.Held != null) await this.Held.Task;
-                return null;
+                if (this.PushException != null) throw this.PushException;
+                this.Top = this.NextScreen ?? this.Top;
+                return this.Top as TScreen;
             }
 
             public UniTask<TScreen> PushAsync<TScreen, TModel>(TModel model)

@@ -8,7 +8,7 @@
             <ui:VisualElement class="matchmaking-section">
                 <ui:Label name="status" class="matchmaking-status" />
                 <ui:VisualElement name="queue-section">
-                    <ui:TextField name="content-id" label="Content" class="matchmaking-field" />
+                    <ui:DropdownField name="content-id" label="Content" class="matchmaking-field" />
                     <ui:Label name="content-hint" class="matchmaking-caption" />
                 </ui:VisualElement>
                 <ui:VisualElement class="matchmaking-actions">

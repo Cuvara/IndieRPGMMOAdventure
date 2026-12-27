@@ -460,12 +460,21 @@ use Resources rather than requiring Addressables entries because this authoring 
 no Unity Editor available to create or validate Addressables configuration; Resources keys
 are directly loadable in this workflow.
 
+The HUD entry is open-only: it pushes Settings when another screen is on top, and ignores a
+press while the navigator is busy, an open is in flight, or Settings is already on top. A
+duplicate delivered click therefore cannot pop the screen; the screen's Back button closes it.
+Every opener invocation writes one Info line, `[Settings] entry pressed: opening`,
+`[Settings] entry pressed: ignored (opening)`, `[Settings] entry pressed: ignored (busy)`, or
+`[Settings] entry pressed: ignored (already open)`. A disabled or unreached button does not
+invoke the opener and has no per-press line.
+
 Tests: `Assets/Tests/Editor/UI/Settings/` (`SettingsViewModelTests` covers load-only opening,
 the shipped Mobile/PC choices, live defaults, normalization without writes, unchanged inputs,
 independent runtime apply counters, volume dragging without writes, commit on close/selection,
-confirmation, logout and Back; `SettingsScreenToggleTests` covers push, pop and
-busy/reentrant presses; persistence tests reload `SettingsModel` and cover startup restore
-with zero, one or both saved runtime values, plus the private PlayerPrefs key coupling between
+confirmation, logout and Back; `SettingsScreenOpenerTests` covers open-only and duplicate/busy
+presses. A PlayMode binding test clicks the real bound HUD entry twice and checks that only one
+push occurs and Back closes Settings. Persistence tests reload `SettingsModel` and cover startup
+restore with zero, one or both saved runtime values, plus the private PlayerPrefs key coupling between
 the package's `Save` and the runtime adapter). `SettingsViewTests` checks TwoWay bindings on
 the three inputs only and binding release on unbind. Its shared-theme regression drives the
 production activation hook on the real layout, switches dark to light, checks the attached
@@ -664,9 +673,10 @@ The in-world matchmaking screen: pick a content id, queue for it, watch the tick
 `MatchmakingNotice`), and the wiring in `Assets/Scripts/DI/Matchmaking/` (`NakamaMatchmakingClient`,
 `ConfiguredMatchmakingContentCatalog`, `MatchmakingSceneDriver`) and `MainSceneInstaller`.
 
-**Flow.** Press **M** to open the screen (press it again, or Close, to leave). The content field is
-prefilled with the first configured content id. **Queue** sends the id; the server answers with a ticket and
-the status line shows it ("Queued ..."). **Cancel** is enabled only while queued and drops the ticket; the
+**Flow.** Press **M** to open the screen (press it again, or Close, to leave). The selector contains
+only configured catalog content ids and selects the first one by default. **Queue** sends the
+selected id; the server answers with a ticket and the status line shows it ("Queued ..."). **Cancel**
+is enabled only while queued and drops the ticket; the
 status line returns to "Not queued." When the server finds a match the state becomes *Matched*: the screen
 can then neither queue nor cancel. A ticket the server times out or cancels ends the search with one notice
 line (below) and the player may queue again.
@@ -690,12 +700,14 @@ saw them, and are read again on every `Changed` and after every call.
 - `Notice` is raised for `TicketTimedOut` and `MatchCancelled` only. The player's own cancel raises none, and a
   `MatchCancelled` that arrives while the adapter's own `CancelAsync` is in flight is dropped too.
 
-**Server refusals.** The adapter maps a `SocialException` to `MatchmakingClientException`
-(`NakamaMatchmakingClient.ToFailure`); the screen shows its own line per failure and logs the diagnostic only.
+**Server refusals.** Expected server refusals are returned as `MatchmakingCallResult` values,
+not thrown as `MatchmakingClientException`. The screen shows its refusal notice and remains
+available to retry; this handled result emits no exception warning. Transport and other
+unexpected failures retain their error path.
 
 | `SocialErrorCode` | Becomes | The screen shows |
 |---|---|---|
-| `Refused`, `InvalidArgument`, `Muted`, `Banned`, `NotFound` | `MatchmakingFailure.Refused` | `RefusedText`: only a party leader or a solo player may queue, and the content must exist |
+| `Refused`, `InvalidArgument`, `Muted`, `Banned`, `NotFound` | `MatchmakingCallResult` refusal | `RefusedText`: only a party leader or a solo player may queue, and the content must exist; no exception warning |
 | `NotConnected`; any call while the social connection is down | `MatchmakingFailure.Unavailable` | `UnavailableText` |
 | `RateLimited`, `Timeout`, `Unknown`; any other exception | `MatchmakingFailure.Network` | `NetworkText` |
 | `OperationCanceledException` (the screen closed) | unchanged | nothing |
@@ -711,11 +723,24 @@ saw them, and are read again on every `Changed` and after every call.
 
 **Content ids.** No content id is built in. `ConfiguredMatchmakingContentCatalog` reads a comma-separated list
 once, from the flag `-cuvara-matchmaking-content` or, when the flag is absent or empty, the variable
-`CUVARA_MATCHMAKING_CONTENT` (the flag wins), for example
-`-cuvara-matchmaking-content dungeon_01,arena_duel`. Ids are trimmed, empty entries and duplicates (ordinal,
-first kept) are dropped, and an id that does not match `^[A-Za-z0-9_.-]{1,64}$` is dropped with one warning
-that gives the count, not the text. With nothing configured the list is empty and the screen shows an empty
-field the player types into. The server decides which ids exist.
+`CUVARA_MATCHMAKING_CONTENT` (the flag wins). On Android it also reads the `unity` activity intent string extra,
+so a device can pass `-cuvara-matchmaking-content <id>` in that extra. Ids are trimmed, empty entries and
+duplicates (ordinal, first kept) are dropped, and an id that does not match `^[A-Za-z0-9_.-]{1,64}$` is dropped
+with one warning that gives the count, not the text. With nothing configured the selector is
+hidden, Queue is disabled, and the screen says `No matchmaking content is available in this build.`
+The server decides which ids exist.
+
+**Device check.** Use an ID actually listed in the target stack's `MATCHMAKING_CONTENT`; no example ID is
+universally valid. The cloud-test stack as shipped has `MATCHMAKING_CONTENT` unset, so no ID is valid there and
+the expected check is the empty-catalog message, hidden selector and disabled Queue. For a configured stack,
+force-stop and launch with one confirmed ID (substitute the exact server ID):
+
+```sh
+adb shell am force-stop com.cuvara.indierpgmmo
+adb shell "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.cuvara.indierpgmmo --es unity '-cuvara-matchmaking-content <id>'"
+```
+
+The Android catalog reads that `unity` extra; with multiple configured server IDs, pass a comma-separated list.
 
 **Server prerequisite.** The server's `MATCHMAKING_CONTENT` is **empty by default**, and an empty list means
 every ticket is refused as an unknown content id. A client built and run correctly still sees "Matchmaking
