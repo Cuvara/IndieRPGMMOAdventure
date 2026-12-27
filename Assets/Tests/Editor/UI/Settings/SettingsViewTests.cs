@@ -44,6 +44,18 @@ namespace Tests.Editor.UI.Settings
         }
 
         [Test]
+        public void AndroidQualityChoices_AppearInTheRadioButtonGroupInRuntimeOrder()
+        {
+            this.Runtime.QualityNames = new[] { "Mobile", "Low" };
+            this.ViewModel = new SettingsViewModel(this.Model, this.Session, this.Runtime);
+            this.Open();
+            this.view.Bind(this.ViewModel);
+            var quality = this.view.Root.Q<RadioButtonGroup>("graphics-quality");
+            Assert.That(quality.choices, Is.EqualTo(new[] { "Mobile", "Low" }));
+            Assert.That(quality.enabledSelf, Is.True);
+        }
+
+        [Test]
         public void TwoWayBindings_AreOnlyOnTheThreeInputValues()
         {
             this.view.Bind(this.ViewModel);

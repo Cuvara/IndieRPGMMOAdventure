@@ -442,9 +442,14 @@ this adapter. Batchmode remains headless and skips the HUD entry and startup res
   `ISettingsRuntime.ApplyMasterVolume`. `SettingsModel` saves the final value on screen close
   or when a quality/language selection commits.
 - **Graphics quality** shows up to the first four Unity quality levels, preserving Unity's
-  index order because `SettingsModel` supports indices 0..3. The current client ships Mobile
-  and PC levels. Selection is saved through the model and applied through
-  `ISettingsRuntime.ApplyQualityLevel`, without reapplying audio.
+  index order because `SettingsModel` supports indices 0..3. The project order is Mobile,
+  PC, Low: Low is appended after PC to preserve the indices of existing saved preferences.
+  Android's `QualitySettings.names` exposes Mobile and Low, with Mobile remaining the default.
+  Low uses render scale 0.7, shadows off, LOD bias 0.5, half-resolution textures
+  (`globalTextureMipmapLimit: 1`) and no MSAA. Selection is saved through the model under
+  `settings.graphics_quality` and applied through `ISettingsRuntime.ApplyQualityLevel`, without
+  reapplying audio. `ApplySavedPreferences` restores the selection at the next startup;
+  loading clamps saved indices to the available platform levels, including a two-level Android build.
 - **Language** currently offers English only and stores language code `en` through the model.
   The client has no shipped translation table or localized catalog JSON; OS language detection
   is metadata and does not provide translated client content. Other locale strings in tests
@@ -475,17 +480,24 @@ Every opener invocation writes one Info line, `[Settings] entry pressed: opening
 `[Settings] entry pressed: ignored (already open)`. A disabled or unreached button does not
 invoke the opener and has no per-press line. The first tap also writes
 `[Settings] first tap at (x, y) picked <element> in <document> (entry button hit: <bool>)`
-(`SettingsTapDiagnostic`, removable) to show what the pointer reached.
+(`SettingsTapDiagnostic`, removable) to show what the pointer reached. Alongside that line,
+`[Settings] picked <element> (<pickingMode>)` reports the picked element's name (its type name
+when unnamed, `<none>` when null) and its `Position` or `Ignore` picking mode. Null picks use
+`Ignore`. Both lines share the existing one-shot first-tap path.
 
 Tests: `Assets/Tests/Editor/UI/Settings/` (`SettingsViewModelTests` covers load-only opening,
-the shipped Mobile/PC choices, live defaults, normalization without writes, unchanged inputs,
+the shipped choices, live defaults, normalization without writes, unchanged inputs,
 independent runtime apply counters, volume dragging without writes, commit on close/selection,
 confirmation, logout and Back; `SettingsScreenOpenerTests` covers open-only and duplicate/busy
 presses. A PlayMode binding test clicks the real bound HUD entry twice and checks that only one
 push occurs and Back closes Settings. Persistence tests reload `SettingsModel` and cover startup
 restore with zero, one or both saved runtime values, plus the private PlayerPrefs key coupling between
 the package's `Save` and the runtime adapter). `SettingsViewTests` checks TwoWay bindings on
-the three inputs only and binding release on unbind. Its shared-theme regression drives the
+the three inputs only, the two Android radio choices, and binding release on unbind.
+`SettingsAndroidQualityTests` covers Mobile/Low listing, Low apply and PlayerPrefs startup
+restore, two-level clamping, global index stability, the real project's Android Low inclusion
+and Mobile default, and named/unnamed/null/Ignore picked-line formatting.
+The `SettingsViewTests` shared-theme regression drives the
 production activation hook on the real layout, switches dark to light, checks the attached
 mode sheet, and verifies unbind stops subsequent theme updates. This proves sheet wiring,
 not rendered colors; per-mode screenshots still require a live panel. Unity tests run in PR

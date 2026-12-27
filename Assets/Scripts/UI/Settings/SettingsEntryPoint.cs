@@ -146,6 +146,7 @@ namespace Scripts.UI.Settings
             var panelRoot = this.tapDiagnosticRoot;
             this.ReleaseTapDiagnostic();
             var picked = panelRoot.panel.Pick(evt.position);
+            Debug.Log(SettingsTapDiagnostic.FormatPicked(picked));
             Debug.Log(SettingsTapDiagnostic.Format(evt.position, picked, panelRoot,
                 this.view.Root.Q<Button>("open-settings")));
         }
