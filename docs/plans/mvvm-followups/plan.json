@@ -246,10 +246,11 @@
         "changelog.d/mvvm-followups-workspace-drift.md"
       ],
       "checks": [
-        "python3 -B scripts/build-registry.py --check: generated registry current",
-        "python3 -B scripts/checks/skill-citations.py --strict: nonzero checked citations, zero problems and zero MOVED against current integration refs, exact counts and refs quoted",
-        "tests/facts.test.sh: all existing fact probes and controls pass, exact counts and current migrator probe result quoted",
-        "tests/run-all.sh --affected --base <task base SHA> --within tests/skills-lint.sh,tests/registry-fragments.test.sh -j 1: executed checks greater than zero, zero failures; no full local suite"
+        "python3 -B scripts/build-registry.py --check",
+        "python3 -B scripts/checks/skill-citations.py --strict",
+        "tests/facts.test.sh",
+        "tests/skills-lint.sh",
+        "tests/registry-fragments.test.sh"
       ],
       "acceptance": [
         "The migrator test-count fact matches the actual unchanged versioned probe; registry build is current.",
