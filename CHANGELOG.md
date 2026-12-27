@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Android Low graphics quality** is available beside Mobile in Settings; Mobile remains the Android default.
+  Low uses render scale 0.7, shadows off, LOD bias 0.5, half-resolution textures and no MSAA.
+  It is appended after PC to preserve existing saved indices; choices follow the platform's
+  `QualitySettings.names`, apply immediately and persist through `SettingsModel`.
+  The first HUD-entry tap also logs `[Settings] picked <element> (<pickingMode>)` alongside
+  the existing first-tap diagnostic.
 - **A Settings screen** opens from the safe-area HUD entry and provides master volume, graphics quality,
   English language and confirmed logout controls, with settings persisted through `SettingsModel` on commit.
   Volume applies live without saving or reapplying quality during a drag; it saves when Settings closes

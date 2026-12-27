@@ -7,6 +7,9 @@ namespace Scripts.UI.Settings
     /// <summary>Temporary first-tap diagnostic; removable after the device check.</summary>
     public static class SettingsTapDiagnostic
     {
+        public static string FormatPicked(VisualElement picked) =>
+            $"[Settings] picked {Describe(picked)} ({picked?.pickingMode ?? PickingMode.Ignore})";
+
         public static string Format(Vector2 position, VisualElement picked, VisualElement panelRoot,
             VisualElement entryButton)
         {
