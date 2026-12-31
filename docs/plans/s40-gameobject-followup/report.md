@@ -1,4 +1,4 @@
-PENDING: PR and CI not yet settled
+PASS: https://github.com/Cuvara/IndieRPGMMOAdventure/pull/214, CI green (14 SUCCESS, 4 SKIPPED, 0 failed)
 
 # Run report - s40-gameobject-followup / client (integration)
 
@@ -80,14 +80,38 @@ blockers. The PR was opened under the owner's standing PR approval, as the run l
   in the integrator spec.
 
 ## PR
-- URL: pending
+- URL: https://github.com/Cuvara/IndieRPGMMOAdventure/pull/214
 - Title: test(testlab): G11 GameObject-path two-client proof
 - Base: develop   Head: feat/netcode/s40-gameobject-followup
 
 ## CI
 Command: `gh pr checks <pr> --watch`
 
-Pending at the report commit. The results are in the final report sent to the run lead.
+Two workflows ran on c69cb76: `CI / Validate & Test` (run 53022647530) and its docs shim `CI / Validate & Test (docs)`
+(run 53022646622). The real `CI / Unity Tests / All` job ran from 19:08:48Z to 19:21:47Z.
+
+| Check | State | Link |
+|---|---|---|
+| CI / Select Environment | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164179372277 |
+| CI / Resolve Build Config | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164179412911 |
+| CI / Validate Unity License | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164179483512 |
+| CI / Validate Unity Project | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164179483434 |
+| CI / Unity Tests / All | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164179602254 |
+| CI / Quality Gate | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164185626765 |
+| CI / Final Report | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164185700930 |
+| CI / Notify Discord | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164185762744 |
+| CI / Addressables | skipped | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164185701154 |
+| CI / matrix.label | skipped | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164185702178 |
+| CI / matrix Validate | skipped | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164185701798 |
+| CI / Release Manifest | skipped | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022647530/job/164185703432 |
+| (docs) CI / Resolve Build Config | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022646622/job/164179369075 |
+| (docs) CI / Validate Unity License | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022646622/job/164179368845 |
+| (docs) CI / Validate Unity Project | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022646622/job/164179368833 |
+| (docs) CI / Unity Tests / All | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022646622/job/164179368981 |
+| (docs) CI / Quality Gate | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022646622/job/164179368443 |
+| (docs) CI / Final Report | pass | https://github.com/Cuvara/IndieRPGMMOAdventure/actions/runs/53022646622/job/164179568870 |
+
+Final state: green
 
 ## Cost
 - Sessions: integrator 1 (this session). Task leads and verify sessions are recorded in the plan state.
