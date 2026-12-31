@@ -1,0 +1,35 @@
+PASS  P1    both clients present through the GameObject path | expected presentation == gameobject (both) | measured A=gameobject B=gameobject
+PASS  V0    A and B stay inside each other's AOI | expected max separation <= 45 u | measured max separation 26.6 u over 110 samples (AOI 50)
+PASS  V1    A sees B in its sample rows | expected >= 0.98 of rows | measured 1214/1227 rows = 0.989
+PASS  V2    B sees A in its sample rows (also during A's link drop) | expected >= 0.98 of rows | measured 1268/1268 rows = 1.000
+PASS  M1    A sees B walk +y for 4 s | expected displacement (0, +20) +- 1 u | measured d=(+0.00, +20.00) want (+0.0, +20.0) err 0.00
+PASS  M2    A sees B at walking speed | expected 5 +- 0.75 u/s | measured 5.00 u/s
+PASS  M3    B sees A walk -x for 4 s | expected displacement (-20, 0) +- 1 u | measured d=(-20.00, +0.00) want (-20.0, +0.0) err 0.00
+PASS  M4    B sees A at walking speed | expected 5 +- 0.75 u/s | measured 5.00 u/s
+PASS  M5    rendered position matches the server at rest | expected <= 0.5 u | measured rendered vs server 0.00 (B in A) 0.00 (A in B)
+PASS  J1p   B sees A jump: peak rendered z | expected 1.53 +- 0.15 u | measured peak rz 1.527
+PASS  J1t   B sees A jump: time in the air | expected 0.78 +- 0.25 s | measured 0.87 s above z 0.1
+PASS  J1g   B sees A jump: on the ground before and after | expected |rz| <= 0.1 u | measured max |rz| before 0.000, after 0.000
+PASS  J1r   B sees A jump: peak received z | expected 1.5 +- 0.1 u | measured peak received z 1.533
+PASS  J2p   A sees B jump: peak rendered z | expected 1.53 +- 0.15 u | measured peak rz 1.527
+PASS  J2t   A sees B jump: time in the air | expected 0.78 +- 0.25 s | measured 0.90 s above z 0.1
+PASS  J2g   A sees B jump: on the ground before and after | expected |rz| <= 0.1 u | measured max |rz| before 0.000, after 0.000
+PASS  J2r   A sees B jump: peak received z | expected 1.5 +- 0.1 u | measured peak received z 1.528
+PASS  F1    B sees A's Damage game_event | expected >= 1 event, source = A's user id | measured 12 Damage events with source A in B's events
+PASS  F2    first Damage: amount and target | expected amount == 23 (+- 0), target enemy-* | measured amount 23 target enemy-7
+PASS  F3    A and B record the same hits (tick, target, amount) | expected 0 of A's events missing at B | measured 12 events at A, 0 missing at B
+PASS  F4    server hp of the first target drops by one hit | expected 100 -> 77 (>= 69) | measured enemy-7 hp 100 -> 77
+PASS  F5    enough hits landed | expected >= 4 (8 casts planned) | measured 12 Damage events with source A at B
+PASS  C1    A's link drop fired on schedule | expected 42 +- 1 s, dropped=true | measured reconnect_requested at 42.00 s
+PASS  C2    A reconnected inside the hold | expected 0 < dt <= 25 s (hold 30 s) | measured reconnected 0.91 s after the drop
+PASS  C3    A came back as the same user | expected same user id, one id in A's in_world events | measured rejoin user 726b1858-9675-425d-9910-d2e966584a9a; in_world user ids ['726b1858-9675-425d-9910-d2e966584a9a']
+PASS  C4    A's own entity is present in the first rejoin snapshot | expected entity_id = A, present, generation + 1 | measured entity 726b1858-9675-425d-9910-d2e966584a9a present=True generation 1 -> 2
+PASS  C5    the held entity kept its position | expected <= 0.5 u | measured moved 0.00 u across the hold
+PASS  C6    the server holds exactly two players, A continuously | expected >= 0.98 of samples | measured 108/108 samples hold exactly A and B
+PASS  C7    B sees exactly one A entity before and after the drop | expected >= 0.98 of rows each | measured before 1.000 of 69 rows, after 1.000 of 79 rows
+PASS  C8    B never sees a second A entity in the whole run | expected remote player ids == {A} | measured remote player ids in B's rows: 1
+PASS  C9    B keeps seeing A while A's entity is held | expected <= 1 s | measured longest absence of A in B's rows 0.05 s
+PASS  C10   A sees B again after the rejoin | expected <= 2 s | measured first row with B 0.05 s after the rejoin
+PASS  C11   A sees B walk -y for 3 s after the rejoin | expected displacement (0, -15) +- 1 u | measured d=(+0.00, -15.00) want (+0.0, -15.0) err 0.00
+FAIL  C12   after the rejoin A's view of B matches the server | expected <= 0.5 u | measured no evidence: only 1 server samples of the entity in [58.5, 59.5] s
+33/34 PASS; FAIL: C12

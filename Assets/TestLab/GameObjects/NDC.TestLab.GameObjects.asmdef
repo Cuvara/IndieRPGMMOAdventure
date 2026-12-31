@@ -1,0 +1,25 @@
+{
+    "name": "NDC.TestLab.GameObjects",
+    "rootNamespace": "TestLab.GameObjects",
+    "references": [
+        "NDC.Scripts.DI",
+        "NDC.Scripts.Input",
+        "NDC.Scripts.Gameplay",
+        "VContainer",
+        "Cuvara.Netcode.Runtime",
+        "Cuvara.Netcode.GameObjects",
+        "Cuvara.Netcode.GameObjects.DI",
+        "Shared.GameLogic"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CUVARA_TESTLAB || UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

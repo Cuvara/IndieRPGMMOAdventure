@@ -7,6 +7,7 @@
         "NDC.Scripts.Input",
         "VContainer",
         "Cuvara.Netcode.Runtime",
+        "Cuvara.Netcode.GameObjects",
         "Cuvara.DOTS.Runtime",
         "Cuvara.DOTS.Netcode",
         "Cuvara.DOTS.Netcode.Prediction",

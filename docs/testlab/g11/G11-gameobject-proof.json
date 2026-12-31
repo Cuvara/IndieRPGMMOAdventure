@@ -1,0 +1,50 @@
+{
+  "schema": "rpg.testlab.scenario.v1",
+  "id": "G11",
+  "version": 1,
+  "title": "GameObject path proof: two clients see each other move, jump, fight and reconnect",
+  "description": "Two rendered clients on map_01 present the world through the Netcode GameObject path (the GameObjectTestLab scene). Client 0 is A, client 1 is B. B walks +y for 4 s at t=4 and A watches (move); A walks -x for 4 s at t=11 and B watches. A jumps once at t=20 and B watches the rendered z peak (jump); B jumps once at t=24 and A watches. A casts Fire Bolt at the nearest enemy every second from t=28 to t=36 and B watches the game_event stream (fight). At t=42 A drops its gameplay link with the reconnect plan action and ReconnectPolicy brings it back inside the server's 30 s hold; B must keep seeing exactly one A entity, and at t=54 B walks -y for 3 s so A proves it sees B again. Enemies are few (4 + 2 per player), harmless (GAMESERVER_ENEMY_ATTACKS=false) and tough (GAMESERVER_ENEMY_HP=100) so the first Fire Bolt hit shows a 23-point hp drop (100 -> 77) and not a kill. Every expected value, with its derivation, is written in docs/testlab/g11/EXPECTED.md before the run and graded by docs/testlab/g11/g11_grade.py, which reads the step and action times from this file. The analyzers below are the existing generic checks; the proof itself is the grader.",
+  "clients": 2,
+  "map": "map_01",
+  "seed": 11,
+  "duration_s": 66,
+  "join_timeout_s": 120,
+  "screenshots_s": [10, 22, 33, 50, 62],
+  "server_env": {
+    "GAMESERVER_ENEMY_MAX": "4",
+    "GAMESERVER_ENEMY_MAX_PER_PLAYER": "2",
+    "GAMESERVER_ENEMY_HP": "100",
+    "GAMESERVER_ENEMY_ATTACKS": "false"
+  },
+  "per_client": [
+    {
+      "steps": [
+        { "t0": 11, "t1": 15, "mode": "move", "x": -1, "y": 0 }
+      ],
+      "actions": [
+        { "t0": 20, "t1": 20.5, "kind": "jump", "interval_s": 1.0 },
+        { "t0": 28, "t1": 36, "kind": "cast_nearest_enemy", "interval_s": 1.0, "range": 20 },
+        { "t0": 42, "kind": "reconnect" }
+      ]
+    },
+    {
+      "steps": [
+        { "t0": 4, "t1": 8, "mode": "move", "x": 0, "y": 1 },
+        { "t0": 54, "t1": 57, "mode": "move", "x": 0, "y": -1 }
+      ],
+      "actions": [
+        { "t0": 24, "t1": 24.5, "kind": "jump", "interval_s": 1.0 }
+      ]
+    }
+  ],
+  "assertions": [
+    { "id": "in_world", "check": "clients_in_world", "title": "both clients reached IN WORLD" },
+    { "id": "identities", "check": "distinct_user_ids", "title": "two distinct Nakama users" },
+    { "id": "one_server", "check": "same_game_server", "title": "both clients assigned the same game server" },
+    { "id": "players_online", "check": "players_online", "mode": "last", "title": "server reports both clients online at the end (A came back, no duplicate)" },
+    { "id": "completed", "check": "clients_completed", "title": "both clients ran the scenario to the end" },
+    { "id": "logs_clean", "check": "client_log_clean", "allow": ["testlab: gameplay link dropped on purpose"], "title": "no exception in any player log except the planned link drop" },
+    { "id": "kcp", "check": "kcp_health", "max_sessions_closed": 2, "max_dropped": null, "title": "at most A's dropped session (and its superseded twin) closed" },
+    { "id": "snapshot_order", "check": "snapshot_order", "title": "received world ticks never go backwards or repeat within a session" }
+  ]
+}
