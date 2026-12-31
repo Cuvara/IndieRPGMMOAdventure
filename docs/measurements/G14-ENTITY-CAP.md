@@ -45,7 +45,8 @@ Rules that go with the criterion:
 
 - **Metric:** `P95Ms` (also `MedianMs`, `P99Ms`, `MaxMs`, `GcAllocatedPerFrameMedianBytes`) per phase in the
   `BenchmarkRecorder` report. Source counter: Profiler "CPU Main Thread Frame Time". It is main-thread CPU
-  time. GPU time is 0 (`enableFrameTimingStats` is off project-wide) and is not measured.
+  time. GPU time is not measured (`enableFrameTimingStats` is off project-wide). The report's `GpuMeanMs`
+  field is filled but untrusted and not read (corrected 2027-01-01, see Deviations).
 - **Phases:** one per count, label `ramp-<count>`, 30 s each, the first 3 s (settle) excluded from the
   phase aggregates. Warm-up 10 s before the first phase, excluded from everything.
 - **Counts:** 0 (floor), 50, 100, 200, 400, 800. Extension 1600 only if 800 passes the budget in either
@@ -225,7 +226,7 @@ attached)` until a device is present and the leg is run.
 `docs/measurements/g14/runs/<run id>/` holds, per run:
 
 - `report.json`: the recorder JSON (`benchmark-<scene>-entitycap-<arm>-<timestamp>.json`) unchanged.
-- `player-excerpt.log`: the `[ENTITY-CAP]` lines, the `[BENCH-RESULT]` line and the frame-pacing line,
+- `player-excerpt.txt`: the `[ENTITY-CAP]` lines, the `[BENCH-RESULT]` line and the frame-pacing line,
   with local paths removed.
 - `run.md`: run id, UTC start, harness commit, Unity version, build target, plan string, seed, snapshot
   rate, host CPU, GPU, driver, OS build (or device model and Android version), validity verdict with reason,
@@ -310,7 +311,8 @@ Per "Reading a miss", the misses above 2x and the ratio above 2 at 800 were chec
 bound before being read as results: every measured phase of every valid run has its view count and world
 count equal to the phase count at the end of the phase (the `ramp-800` end is checked in the extension
 runs, the `dots` `ramp-800` end also by `Memory[]` `EntityCount` 811 = 800 + 11 system entities), 450
-snapshots per 30 s phase, no truncation. Both paths draw what they should. The misses are results: the
+snapshots per 30 s phase (the leg-2 `ramp-800` snapshot count is not checked, because no line follows the
+last phase; the extension runs check it at `ramp-800` and `ramp-1600`), no truncation. Both paths draw what they should. The misses are results: the
 prior per-entity model (6 to 15 us) was 7x to 17x too high for `gameobject` and 2x to 5x too high for
 `dots` on this host, and the floor (no HUD, no terrain) is far cheaper than assumed.
 
@@ -440,8 +442,25 @@ Appended after the record above was committed; the sections above are not edited
   `Memory[]` `EntityCount`). The extension runs log it: 800 views at the end of `ramp-800` and 1600 at the
   end of `ramp-1600`, both arms, all three repeats. The leg-2 `gameobject` runs are VALID on that evidence.
 - **Raw files.** `report.json` in each run folder is the recorder's file copied unchanged; the
-  `[BENCH-FILE]` line in `player-excerpt.log` names it with the user folder replaced by `<user-home>`.
+  `[BENCH-FILE]` line in `player-excerpt.txt` names it with the user folder replaced by `<user-home>`.
   Full player logs stay on the build host (under the gitignored `Builds/`), not committed.
 - **Android.** `adb devices` (Unity-bundled `adb`) was empty at 2026-12-31T21:57:37Z, after the PC legs.
   Re-checked empty at 2026-12-31T22:00:10Z, before this record was handed over. Every Android cell is
   `NOT_RUN (phone not attached)`.
+
+### 2027-01-01 (UTC), review fixes, no measured number or expected value changed
+
+- **`GpuMeanMs` is present but untrusted.** The record said GPU time is 0. It is not: the recorder calls
+  `FrameTimingManager.GetLatestTimings` every frame and averages every non-zero `gpuFrameTime` into
+  `GpuMeanMs`. Over the 18 committed `report.json` files (114 `GpuMeanMs` values, phases and `Overall`),
+  81 values lie between 0.084 and 0.487 ms and 33 values lie between about 1.1e7 and 3.6e9 ms. The large
+  values occur in `Overall` and in some `ramp-0` to `ramp-200` phase entries. Frame timing stats are off
+  project-wide, so neither range is a GPU time this record can stand behind. `GpuMeanMs` is not read for
+  any figure, criterion or cap here; GPU time stays "not measured" (see "Limitations").
+- **Snapshot count at the leg-2 `ramp-800` end.** The absolute-bound paragraph said 450 snapshots for every
+  measured phase. The leg-2 `ramp-800` snapshot count is `NOT CHECKED` in each leg-2 `run.md` (no log line
+  follows the last phase). The paragraph is qualified accordingly; the extension runs check the count at
+  `ramp-800` and `ramp-1600` (450 each).
+- **Excerpt files renamed.** The per-run excerpts were named `player-excerpt.log`, which the repository's
+  `.gitignore` (`*.log`) excludes, so they were not committed. They are renamed `player-excerpt.txt`,
+  content unchanged, and the references in this record and in `README.md` follow.

@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allocation per frame in every steady phase, both arms. The first leg of six runs disagreed by more than 10% between
   repeats under host load and is kept as DEGRADED; the repeated leg and the 1600 extension agree within 7.5%. Android
   (SM-A025F) is NOT_RUN: phone not attached.
+  Per-run log excerpts are `player-excerpt.txt` (the `.log` name was gitignored). `GpuMeanMs` in the reports is
+  filled but untrusted (values up to about 3.6e9 ms) and is not read; GPU time is not measured.
 - **`BenchmarkRecorder.Config`.** A recorder added from code can now be given a `BenchmarkConfig` before it enables (as with
   `ApplyPlan`), so its sample buffer can be sized with `MaxExpectedFps`. Behaviour is unchanged when it is not set.
 - **GameObject TestLab scene (G11).** `Assets/Scenes/Tests/GameObjectTestLab.unity` presents the world through the

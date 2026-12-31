@@ -8,7 +8,7 @@ measured cell reads `NOT_RUN` until a run exists. A number is never quoted from 
 
 | Record | Subject | Status |
 |---|---|---|
-| [G14-ENTITY-CAP.md](G14-ENTITY-CAP.md) | Frame time against entity count, GameObject path against DOTS path, PC and Android | Record written, all cells `NOT_RUN` |
+| [G14-ENTITY-CAP.md](G14-ENTITY-CAP.md) | Frame time against entity count, GameObject path against DOTS path, PC and Android | PC measured 2026-12-31, Android `NOT_RUN` (phone not attached) |
 
 ## Layout
 
@@ -16,7 +16,7 @@ measured cell reads `NOT_RUN` until a run exists. A number is never quoted from 
 docs/measurements/
   README.md              this index
   <ID>-<TOPIC>.md        one record per measurement
-  <id>/runs/<run id>/    per-run evidence: report.json, player-excerpt.log, run.md
+  <id>/runs/<run id>/    per-run evidence: report.json, player-excerpt.txt, run.md
 ```
 
 `<run id>` has the form `<id>-<platform>-<arm>-<yyyymmdd>-<n>`, for example

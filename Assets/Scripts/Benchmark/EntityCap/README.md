@@ -71,4 +71,7 @@ result with `Truncated: true` is not a valid measurement.
   of what the measurement compares.
 - The root `GameLifetimeScope` autoruns in every scene, so both arms run with it. The DOTS arm
   re-points the world's view registry at its own primitive provider.
+- The DOTS view configs lift each view above its entity position (`player-remote` y +1,
+  `mob` y +0.5, as in the client's placeholder library); the GameObject templates draw at the
+  entity position with no lift. It moves where a view is drawn and adds no work per frame.
 - Android keeps its display pacing (vSync is not forced there); record it with each run.
