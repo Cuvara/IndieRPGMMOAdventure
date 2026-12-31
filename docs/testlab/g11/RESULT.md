@@ -42,7 +42,7 @@ first hit 23 points on `enemy-16` (100 to 77), and A reconnected 1.20 s after th
 ## C12: INCONCLUSIVE, missing evidence
 
 C12 compares A's rendered B with the server's B in the 1 s window 58.5 s to 59.5 s. The grader needs at least two
-server samples there. The `/debug/entities` probe reaches the external stack over SSH and samples at about 1.3 Hz,
+server samples there. The `/debug/entities` probe reaches the external stack over SSH and samples at about 1.3 to 1.7 Hz,
 so in both runs the window held only one sample. The grader prints this as FAIL ("no evidence"), because its rule
 is that missing evidence never passes. This is not a measured mismatch: M5 (the same comparison at rest before the
 reconnect) measured 0.00 u, and C11 confirms A tracks B after the rejoin.

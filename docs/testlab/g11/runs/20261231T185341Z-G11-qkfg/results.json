@@ -475,8 +475,8 @@
           "no_anydesk": null,
           "errors": [],
           "paths": {
-            "ad_trace": "<user home>\\AppData\\Roaming\\AnyDesk\\ad.trace",
-            "connection_trace": "<user home>\\AppData\\Roaming\\AnyDesk\\connection_trace.txt"
+            "ad_trace": "<redacted>",
+            "connection_trace": "<redacted>"
           },
           "baseline_pids": [],
           "sampler_cpu_pct_of_host": {
@@ -495,68 +495,7 @@
         "preflight_failed": null,
         "preflight_not_applicable": null,
         "anydesk_outgoing_sessions": {
-          "sessions": [
-            {
-              "start": "2026-12-31T14:01:51.521Z",
-              "start_epoch": 1798725711.521,
-              "pid": 22548,
-              "end_reason": "session_count",
-              "end": "2026-12-31T14:16:51.841Z",
-              "end_epoch": 1798726611.841,
-              "duration_s": 900.3,
-              "overlap_with_window_s": 0.0
-            },
-            {
-              "start": "2026-12-31T14:21:58.310Z",
-              "start_epoch": 1798726918.31,
-              "pid": 22548,
-              "end_reason": "session_count",
-              "end": "2026-12-31T14:36:58.656Z",
-              "end_epoch": 1798727818.656,
-              "duration_s": 900.3,
-              "overlap_with_window_s": 0.0
-            },
-            {
-              "start": "2026-12-31T14:42:01.121Z",
-              "start_epoch": 1798728121.121,
-              "pid": 22548,
-              "end_reason": "session_count",
-              "end": "2026-12-31T14:57:01.617Z",
-              "end_epoch": 1798729021.617,
-              "duration_s": 900.5,
-              "overlap_with_window_s": 0.0
-            },
-            {
-              "start": "2026-12-31T14:59:36.590Z",
-              "start_epoch": 1798729176.59,
-              "pid": 22548,
-              "end_reason": "session_count",
-              "end": "2026-12-31T15:14:36.956Z",
-              "end_epoch": 1798730076.956,
-              "duration_s": 900.4,
-              "overlap_with_window_s": 0.0
-            },
-            {
-              "start": "2026-12-31T15:17:38.121Z",
-              "start_epoch": 1798730258.121,
-              "pid": 22548,
-              "end_reason": "session_count",
-              "end": "2026-12-31T15:32:38.446Z",
-              "end_epoch": 1798731158.446,
-              "duration_s": 900.3,
-              "overlap_with_window_s": 0.0
-            },
-            {
-              "start": "2026-12-31T15:40:54.259Z",
-              "start_epoch": 1798731654.259,
-              "pid": 22548,
-              "end_reason": "session_count",
-              "end": "2026-12-31T15:48:54.330Z",
-              "end_epoch": 1798732134.33,
-              "duration_s": 480.1,
-              "overlap_with_window_s": 0.0
-            }
-          ],
+          "sessions": "<redacted: client host remote-session timeline, none overlapped the run window>",
           "count_events": 13,
           "active_s_in_window": 0.0,
           "active_fraction_of_window": 0.0,
