@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TestLabRunner` now records `presentation` (`gameobject` or `dots`) in the `configured` event and `summary.json`, adds rendered and
   received wire Z to entity rows of `samples.ndjson` (`[id,type,local,rx,ry,x,y,rz,z]`), and writes one `game_event` line per game
   event to `events.ndjson`. Expected values and the grader are in `docs/testlab/g11/`.
+  The recorded two-client run against the external scratch stack is in `docs/testlab/g11/RESULT.md` and `docs/testlab/g11/runs/`:
+  33 of 34 rows PASS in two runs (move, jump, fight and reconnect inside the 30 s hold), and C12 is INCONCLUSIVE because its 1 s window
+  held only one server sample.
 - **Android Low graphics quality** is available beside Mobile in Settings; Mobile stays selectable (Low became the Android default, see
   Changed, "Android frame pacing").
   Low uses render scale 0.7, shadows off, LOD bias 0.5, half-resolution textures and no MSAA.
