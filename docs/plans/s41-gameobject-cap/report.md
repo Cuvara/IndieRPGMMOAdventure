@@ -1,4 +1,4 @@
-PENDING: client QA PASS at a0ba405; report committed to break the plan-wide gate deadlock; gate, push, PR and CI pending
+PASS: client QA PASS at a0ba405; gate READY_FOR_PR; PR and CI results are on the pull request
 
 # Run report - s41-gameobject-cap / client (integration)
 
@@ -54,19 +54,21 @@ Fixed: none
 Command: `factory-pipeline.py gate s41-gameobject-cap.plan.json`
 - First integrator run: NOT READY (exit 1). Blockers then: `netcode: fast checks not PASS on the integrated tree: check-metas STALE`, `integration:netcode: no qa verdict`, `g12-docs-cap-audit: no review verdict` (wave 2 still running).
 - Since then: g12-docs-cap-audit review and QA PASS at 771a1f4; integration:netcode QA PASS at 43f6485. The two integrators' uncommitted run reports then blocked the gate for each other (deadlock). The run lead allowed committing both run reports before READY to break it.
-- Current result: pending - rerun after both run reports are committed and the netcode fast checks are current.
+- Current result: READY_FOR_PR (exit 0, deliver: pr), after both run reports were committed and the netcode fast checks were rerun at the new HEAD (check-metas PASS).
+- Notes: client tree dirty only with the recorded baseline (14 files); client unity-editor HUMAN_REQUIRED; netcode release-ready STALE (release prep only), ci HUMAN_REQUIRED (PR CI); QA and review verdicts cover HEAD (only run lead files changed since); SAME_MODEL notes for both tasks (Codex unavailable).
+- Commands the gate printed: `git push -u origin test/measure/s41-gameobject-cap`, `gh pr create --base develop --head test/measure/s41-gameobject-cap ...`, `gh pr checks <pr> --watch` for each repo.
 
 ## PR
-- URL: pending
+- URL: this pull request (client and netcode PRs are cross-linked in their descriptions)
 - Base: develop   Head: test/measure/s41-gameobject-cap
 
 ## CI
 Command: `gh pr checks <pr> --watch`
-Final state: pending
+Final state: see this pull request's checks; the integrator records the final CI state in its report to the run lead
 
 ## Cost
 - Sessions: 2 (integrator, then the joint client + netcode integrator)
 - Models: integrator claude-opus-5-5
 - Tokens: not recorded
 
-VERDICT: PENDING
+VERDICT: PASS
