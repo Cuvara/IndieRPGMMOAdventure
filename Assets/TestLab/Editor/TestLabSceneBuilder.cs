@@ -73,12 +73,7 @@ namespace TestLab.Editor
         public static void BuildScene(string mapJsonPath)
         {
             var scene = EditorSceneManager.OpenScene(SourceScenePath, OpenSceneMode.Single);
-            var arena = new GameObject(ArenaName);
-            BuildGrid(arena.transform);
-            if (!string.IsNullOrEmpty(mapJsonPath))
-            {
-                BuildBoxes(arena.transform, Path.GetFileNameWithoutExtension(mapJsonPath), File.ReadAllText(mapJsonPath));
-            }
+            AddArena(mapJsonPath);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             if (!EditorSceneManager.SaveScene(scene, ScenePath, saveAsCopy: false))
@@ -87,6 +82,23 @@ namespace TestLab.Editor
             }
 
             AssetDatabase.Refresh();
+        }
+
+        /// <summary>
+        /// Adds the <see cref="ArenaName"/> root (grid, origin marker and, when
+        /// <paramref name="mapJsonPath"/> is given, the map's collision boxes) to the active scene.
+        /// Shared with <c>GameObjectTestLabSceneBuilder</c>, so both TestLab scenes draw the same arena.
+        /// </summary>
+        public static GameObject AddArena(string mapJsonPath)
+        {
+            var arena = new GameObject(ArenaName);
+            BuildGrid(arena.transform);
+            if (!string.IsNullOrEmpty(mapJsonPath))
+            {
+                BuildBoxes(arena.transform, Path.GetFileNameWithoutExtension(mapJsonPath), File.ReadAllText(mapJsonPath));
+            }
+
+            return arena;
         }
 
         /// <summary>Returns the number of failed checks; <paramref name="report"/> lists every check.</summary>
