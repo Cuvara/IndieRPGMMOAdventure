@@ -17,7 +17,7 @@ a0ba405 review fixes), 122 files. g12-docs-cap-audit (wave 2) is not in this tre
 | g14-cap-measure | no number quoted before it exists | PASS | `git log -- docs/measurements/G14-ENTITY-CAP.md`: 008fb59 (all cells `NOT_RUN`, expected values written) precedes 53c863e (runs). `git diff 008fb59 HEAD` on the record removes no expected-value row; only Status, a GPU sentence, the excerpt file name and the results cells change, each disclosed in dated Deviations. 1600 expected values were added in a deviation dated before the extension runs. Android numbers absent (NOT_RUN only) |
 
 ## Checks
-`run-checks.py --repo client --paths <branch diff files>` (fast tier, RPG_FACTORY_WORKSPACE=C:/Workspaces/UnityIndie), evidence `client-20270101T051644-17400-ccb13baf.json`:
+`run-checks.py --repo client --paths <branch diff files>` (fast tier, RPG_FACTORY_WORKSPACE set to the workspace root), evidence `client-20270101T051644-17400-ccb13baf.json`:
 | Tier | Check | State | Evidence |
 |---|---|---|---|
 | external | client.scripts/unity-test-runner | HUMAN_REQUIRED (run here, see below) | Unity 6000.6.7f1 batch `-runTests -testPlatform EditMode` at a0ba405, holding `unity-test.lock` (released): total 4323, passed 4322, failed 0, skipped 1; assembly `NDC.Tests.Editor.EntityCap` 56/56 |
@@ -38,7 +38,7 @@ Fixed: none
 ## Edge and failure cases
 - Degraded leg kept, not used: runs `-1` to `-3` are marked DEGRADED and excluded; repeat spread of the used runs recomputed: max 4.6% gameobject, 7.4% dots (record says 7.5%, rounding), within the 10% rule.
 - Entity-share cap figures recomputed: 1.831 - 0.410 = 1.42 ms, 5.130 - 0.419 = 4.71 ms (floor = first `ramp-0` phase of each extension run).
-- Public-repo hygiene: grep of the branch diff for user folder, `C:\Users`, `/Users/`, `/mnt/` and IPv4 addresses: 0 hits.
+- Public-repo hygiene: grep of the branch diff for user folder, Windows and macOS home-directory prefixes, `/mnt/` and IPv4 addresses: 0 hits.
 - Release player: `ProjectSettings/EditorBuildSettings.asset` unchanged by the branch; harness asmdef `autoReferenced: false`; the builder deletes its generated scene.
 - Unity batch run reserialized `ProjectSettings/ProjectSettings.asset` (serializedVersion 28 to 30); it was clean before the run and was restored; working-tree status equals the pre-run status.
 
