@@ -36,6 +36,14 @@ namespace TestLab
     /// rendered positions in <c>LateUpdate</c>, after the presentation systems have written them
     /// for this frame.</para>
     ///
+    /// <para><b>Presentation mode</b> (<see cref="PresentationMode"/>). <c>gameobject</c> when the
+    /// scene has a Netcode <c>NetworkWorldPresenter</c>, else <c>dots</c>. In <c>gameobject</c>
+    /// mode rendered positions come from the GameObject views (<c>NetworkEntityRegistry</c>,
+    /// mapped back to wire space) and the render clock from the presenter's binder
+    /// (<see cref="GameObjectPresentationProbe"/>); input, plan actions, reconnect and quit are the
+    /// same in both modes. The presenter also runs after this runner's <c>Update</c>, so the
+    /// controls planned for a frame are the ones its input sender reads in that frame.</para>
+    ///
     /// <para><b>Output</b> (the directory given by <c>-testlab-out</c>): <c>status.json</c>
     /// (phase, user id; rewritten on every change), <c>events.ndjson</c>, <c>inputs.ndjson</c>,
     /// <c>snapshots.ndjson</c>, <c>samples.ndjson</c>, <c>frames.csv</c>, <c>delivery.csv</c>,
@@ -62,6 +70,10 @@ namespace TestLab
         private readonly UserIdLatch userId = new UserIdLatch();
         private readonly RejoinStateTracker rejoin = new RejoinStateTracker();
         private readonly BinderProbe binderProbe = new BinderProbe();
+        private readonly GameObjectPresentationProbe goProbe = new GameObjectPresentationProbe();
+
+        // PresentationMode.Dots until a NetworkWorldPresenter is found; then GameObject for good.
+        private string presentation = PresentationMode.Dots;
         private EntityLifecycle lifecycle;
         private bool[] oneShotFired;
         private long castsRead;
@@ -222,7 +234,10 @@ namespace TestLab
 
             Application.runInBackground = true;
             this.ShowArenaBoxesFor(plan.map);
+            // AfterSceneLoad: the scene's components exist, so a scene presenter is found here.
+            this.presentation = PresentationMode.Detect(this.goProbe.Detect(Time.realtimeSinceStartupAsDouble));
             this.Event("configured", "\"scenario\":" + Quote(plan.scenario_id) + ",\"client_index\":" + plan.client_index +
+                                      ",\"presentation\":" + Quote(this.presentation) +
                                       ",\"run_id\":" + Quote(plan.run_id) +
                                       ",\"gc_recorder\":" + Bool(this.gcAllocRecorder.Valid) +
                                       ",\"memory_recorder\":" + Bool(this.usedMemoryRecorder.Valid) +
@@ -467,6 +482,14 @@ namespace TestLab
             double now = Time.realtimeSinceStartupAsDouble;
             double dt = Time.unscaledDeltaTime;
             this.frameIndex++;
+            this.UpdatePresentationMode(now);
+            if (this.presentation == PresentationMode.GameObject)
+            {
+                // The presenter ticked its binder and wrote every transform in this frame's Update,
+                // so the clock read now is the one this frame is drawn at (no frame of latency).
+                this.capturedFromBinder = this.goProbe.TryReadClock(out this.capturedRenderTick, out this.capturedServerTick);
+            }
+
             this.ResolveDrawnClock();
             double t = this.ScenarioTime;
 
@@ -541,9 +564,30 @@ namespace TestLab
                 }
             }
 
-            // The binder has ticked for this frame (DotsWorldBridge.Update); the drain applies what
-            // it enqueued at the start of the next frame, so that frame is drawn at this RenderTick.
-            this.capturedFromBinder = this.binderProbe.TryRead(now, out this.capturedRenderTick, out this.capturedServerTick);
+            if (this.presentation == PresentationMode.Dots)
+            {
+                // The binder has ticked for this frame (DotsWorldBridge.Update); the drain applies what
+                // it enqueued at the start of the next frame, so that frame is drawn at this RenderTick.
+                this.capturedFromBinder = this.binderProbe.TryRead(now, out this.capturedRenderTick, out this.capturedServerTick);
+            }
+        }
+
+        /// <summary>
+        /// Switches to <see cref="PresentationMode.GameObject"/> when a presenter appears after
+        /// <see cref="Configure"/>, and records the switch as a <c>presentation</c> event. Looks
+        /// once a second and only before the scenario starts: by then the scene is set up, and a
+        /// DOTS run pays no scene search during the measured window.
+        /// </summary>
+        private void UpdatePresentationMode(double now)
+        {
+            if (this.presentation == PresentationMode.GameObject || this.ScenarioTime >= 0 || !this.goProbe.Detect(now))
+            {
+                return;
+            }
+
+            this.presentation = PresentationMode.GameObject;
+            this.capturedFromBinder = false;
+            this.Event("presentation", "\"mode\":" + Quote(this.presentation) + ",\"from\":" + Quote(PresentationMode.Dots));
         }
 
         /// <summary>Sets the drawn* fields for the frame now being recorded (see the field remarks).</summary>
@@ -639,11 +683,94 @@ namespace TestLab
         }
 
         /// <summary>
-        /// Every replicated entity's rendered ground position: jump detection each frame, and on
-        /// sample frames one <c>[id, type, local, rendered x, rendered y, received x, received y]</c>
-        /// row per entity (received = the newest snapshot this client merged).
+        /// Every replicated entity's rendered position: jump detection each frame, and on sample
+        /// frames one <see cref="SampleRow"/> per entity, <c>[id, type, local, rx, ry, x, y, rz, z]</c>
+        /// (received = the newest snapshot this client merged) or <c>[id, type, local, rx, ry]</c>
+        /// when the entity is not in the merged world.
         /// </summary>
-        private int ObserveRendered(double now, double dt, bool sample)
+        private int ObserveRendered(double now, double dt, bool sample) =>
+            this.presentation == PresentationMode.GameObject
+                ? this.ObserveRenderedGameObjects(now, dt, sample)
+                : this.ObserveRenderedDots(now, dt, sample);
+
+        /// <summary>
+        /// The GameObject path: each entity of the merged world that has a live view, at its view's
+        /// transform mapped back to wire space (<see cref="PresentationMode.UnityToWire"/> with the
+        /// sink's pivot height). An entity with no view yet (or any more) writes no row.
+        /// </summary>
+        private int ObserveRenderedGameObjects(double now, double dt, bool sample)
+        {
+            if (this.client == null || !this.goProbe.TryResolveViews(now))
+            {
+                return 0;
+            }
+
+            float pivot = this.goProbe.PivotHeight;
+            int written = 0;
+            // EntityMap, the concrete Dictionary: its struct enumerator does not allocate.
+            foreach (var pair in this.client.World.EntityMap)
+            {
+                if (!this.goProbe.TryGetRendered(pair.Key, out var view, out var position))
+                {
+                    continue;
+                }
+
+                PresentationMode.UnityToWire(position, pivot, out float rx, out float ry, out float rz);
+                var received = pair.Value;
+                string type = string.IsNullOrEmpty(view.EntityType) ? received.Type : view.EntityType;
+                if (this.ObserveOne(now, dt, sample, written, pair.Key, type, view.IsLocal, rx, ry, rz,
+                        true, received.X, received.Y, received.Z))
+                {
+                    written++;
+                }
+            }
+
+            return written;
+        }
+
+        /// <summary>
+        /// One rendered entity: lifecycle, jump detection and, on sample frames, its row. Returns
+        /// true when a row was written.
+        /// </summary>
+        private bool ObserveOne(double now, double dt, bool sample, int written, string id, string type, bool isLocal,
+            float rx, float ry, float rz, bool received, float x, float y, float z)
+        {
+            if (this.lifecycle.AwaitingRender)
+            {
+                this.lifecycle.OnRendered(id, rx, ry, this.frameIndex);
+            }
+
+            if (this.ScenarioTime >= 0 &&
+                this.jumps.Observe(id, isLocal, rx, ry, this.frameIndex, dt, out var jump))
+            {
+                this.Event("render_jump",
+                    "\"id\":" + Quote(id) + ",\"local\":" + Bool(isLocal) + ",\"type\":" + Quote(type) +
+                    ",\"step\":" + Num(jump.Step) + ",\"allowed\":" + Num(jump.Allowed) + ",\"dt_ms\":" + Num(jump.Dt * 1000.0) +
+                    ",\"x\":" + Num(rx) + ",\"y\":" + Num(ry));
+                if (this.anomalyShots < this.plan.anomaly_screenshots && now - this.lastAnomalyShot > 1.0)
+                {
+                    this.anomalyShots++;
+                    this.lastAnomalyShot = now;
+                    this.Screenshot("anomaly" + this.anomalyShots);
+                }
+            }
+
+            if (!sample)
+            {
+                return false;
+            }
+
+            SampleRow.Append(this.line, written > 0, id, type, isLocal, rx, ry, rz, received, x, y, z);
+            return true;
+        }
+
+        /// <summary>
+        /// The DOTS path: every ECS view entity's <c>LocalTransform</c>. Snapshot space is the XZ
+        /// plane with the height in Y: wire (x, y, z) is Unity (x, z, y), pivot 0. Unchanged from
+        /// before the GameObject path except for the appended <c>rz, z</c>; the type string and the
+        /// merged-world lookup stay on jump and sample frames only, so a DOTS run allocates as before.
+        /// </summary>
+        private int ObserveRenderedDots(double now, double dt, bool sample)
         {
             var world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -690,20 +817,12 @@ namespace TestLab
 
                 if (sample)
                 {
-                    if (written > 0)
-                    {
-                        this.line.Append(',');
-                    }
-
-                    this.line.Append("[").Append(Quote(id)).Append(',').Append(Quote(ids[i].Type.ToString()))
-                        .Append(',').Append(isLocal ? '1' : '0')
-                        .Append(',').Append(Num(rx)).Append(',').Append(Num(ry));
-                    if (this.client != null && this.client.World.TryGet(id, out var received))
-                    {
-                        this.line.Append(',').Append(Num(received.X)).Append(',').Append(Num(received.Y));
-                    }
-
-                    this.line.Append(']');
+                    // EntityElevationSystem writes the wire height into Position.y as it is (pivot 0).
+                    float rz = transforms[i].Position.y;
+                    Shared.GameLogic.Components.EntitySnapshotData received = default;
+                    bool known = this.client != null && this.client.World.TryGet(id, out received);
+                    SampleRow.Append(this.line, written > 0, id, ids[i].Type.ToString(), isLocal, rx, ry, rz,
+                        known, received.X, received.Y, received.Z);
                     written++;
                 }
             }
@@ -886,6 +1005,18 @@ namespace TestLab
             this.snapshots?.WriteLine("{\"t\":" + Num(now) + ",\"tick\":" + snapshot.Tick + ",\"ack\":" + snapshot.AckTick +
                                       ",\"full\":" + Bool(snapshot.Full) + ",\"n\":" + snapshot.Entities.Count +
                                       ",\"removed\":" + (snapshot.Removed?.Count ?? 0) + "}");
+
+            // One game_event line per game event, in both presentation modes (GameEventLine). An
+            // indexed loop over the read-only list: no enumerator is boxed on the snapshot path.
+            var gameEvents = snapshot.Events;
+            if (gameEvents != null)
+            {
+                for (int i = 0; i < gameEvents.Count; i++)
+                {
+                    var e = gameEvents[i];
+                    this.Event(GameEventLine.EventName, GameEventLine.Fields(snapshot.Tick, e.Type, e.SourceId, e.TargetId, e.Amount));
+                }
+            }
         }
 
         private void OnStateChanged(NetworkClientState state)
@@ -1112,9 +1243,12 @@ namespace TestLab
                 .Append(",\"run_id\":").Append(Quote(this.plan.run_id))
                 .Append(",\"scenario\":").Append(Quote(this.plan.scenario_id))
                 .Append(",\"client_index\":").Append(this.plan.client_index)
+                .Append(",\"presentation\":").Append(Quote(this.presentation))
                 .Append(",\"outcome\":").Append(Quote(outcome))
                 .Append(",\"error\":").Append(Quote(this.error))
-                .Append(",\"render_clock_unavailable\":").Append(Quote(this.binderProbe.RenderClockUnavailable))
+                .Append(",\"render_clock_unavailable\":").Append(Quote(this.presentation == PresentationMode.GameObject
+                    ? this.goProbe.RenderClockUnavailable
+                    : this.binderProbe.RenderClockUnavailable))
                 .Append(",\"user_id\":").Append(Quote(this.userId.Resolve(this.client?.UserId)))
                 .Append(",\"in_world_at\":").Append(Num(this.inWorldAt))
                 .Append(",\"start_realtime\":").Append(Num(this.startRealtime))
@@ -1325,8 +1459,22 @@ namespace TestLab
                 return;
             }
 
-            var world = World.DefaultGameObjectInjectionWorld;
-            if (world == null || !world.IsCreated || !DotsPredictionBootstrap.TryGetClockSteering(world, out var steering) || steering == null)
+            PredictionClockSteering steering = null;
+            if (this.presentation == PresentationMode.GameObject)
+            {
+                // The GameObject path steers with the presenter binder's own clock steering.
+                steering = this.goProbe.ClockSteering;
+            }
+            else
+            {
+                var world = World.DefaultGameObjectInjectionWorld;
+                if (world == null || !world.IsCreated || !DotsPredictionBootstrap.TryGetClockSteering(world, out steering))
+                {
+                    steering = null;
+                }
+            }
+
+            if (steering == null)
             {
                 return;
             }
@@ -1511,47 +1659,12 @@ namespace TestLab
             GUI.Label(new Rect(10, 10, 900, 80), text);
         }
 
-        private static string Num(double v) =>
-            double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString("R", Inv);
+        private static string Num(double v) => TestLabJson.Num(v);
 
-        private static string Num(float v) =>
-            float.IsNaN(v) || float.IsInfinity(v) ? "null" : v.ToString("R", Inv);
+        private static string Num(float v) => TestLabJson.Num(v);
 
-        private static string Bool(bool v) => v ? "true" : "false";
+        private static string Bool(bool v) => TestLabJson.Bool(v);
 
-        private static string Quote(string s)
-        {
-            if (s == null)
-            {
-                return "null";
-            }
-
-            var sb = new StringBuilder(s.Length + 2);
-            sb.Append('"');
-            foreach (char c in s)
-            {
-                switch (c)
-                {
-                    case '"': sb.Append("\\\""); break;
-                    case '\\': sb.Append("\\\\"); break;
-                    case '\n': sb.Append("\\n"); break;
-                    case '\r': sb.Append("\\r"); break;
-                    case '\t': sb.Append("\\t"); break;
-                    default:
-                        if (c < 0x20)
-                        {
-                            sb.Append("\\u").Append(((int)c).ToString("x4", Inv));
-                        }
-                        else
-                        {
-                            sb.Append(c);
-                        }
-
-                        break;
-                }
-            }
-
-            return sb.Append('"').ToString();
-        }
+        private static string Quote(string s) => TestLabJson.Quote(s);
     }
 }

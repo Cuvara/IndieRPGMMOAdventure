@@ -38,7 +38,8 @@ The send schedule, `SendInput`, `LocalMovePredictor.RecordInput`, clock steering
   - plans the controls each frame with `TestLabInputPlanner` (pure, EditMode-tested);
   - records the run. Recorded data:
     - snapshot arrivals;
-    - received and rendered positions of every replicated entity at the plan's `sample_hz`;
+    - received and rendered positions (with height) of every replicated entity at the plan's `sample_hz`, from the DOTS or the GameObject views (see "Presentation mode and the GameObject path");
+    - every received game event (`game_event`);
     - per-frame render discontinuities (`RenderJumpDetector`);
     - frame times;
     - prediction counters;
@@ -284,6 +285,59 @@ The last own state observed before a session ends. Fields, in this order: `unix_
 - **No observation yet** (the session ended before a snapshot): the event is still written, with `tick: -1` and `null` for `unix_ms`, `x`, `y` and `hp`; `entity_id` is the user id.
 - **Never written** for a state change while the client is still connecting (`Assigning`, `Joining`, ...): a session starts at `InWorld`. A runner attached after the join starts the session at attach time.
 - **Per session.** The next transition into `InWorld` starts a new session with a clean observation, so the next `pre_drop_state` never reports a previous session's state. Snapshots that arrive between a session's end and the next `InWorld` are ignored.
+
+## Presentation mode and the GameObject path (G11)
+
+The runner records the same files whether the world is drawn by the DOTS path (`DotsWorldBridge`, ECS views; `MultiplayerCombatTest.unity`) or by the Netcode GameObject path (`Cuvara.Netcode.GameObjects.NetworkWorldPresenter`; `GameObjectTestLab.unity`). Only where the rendered positions and the render clock are read from differs. Input (`ScriptedInputSource` through `GameplayInputRouter`), plan actions (moves, `jump`, `cast_*`, `stall`, `reconnect` through `FrameReadTap`, `quit`) and every other output are the same in both modes.
+
+**Detection.** `presentation` is `gameobject` when the scene has a `NetworkWorldPresenter`, else `dots` (`PresentationMode`, pure).
+- Looked up when the runner starts (`AfterSceneLoad`, so a scene component is already there), then once a second until the scenario starts. A DOTS run therefore does no scene search inside the measured window.
+- A presenter found after the start writes one `presentation` event (`mode`, `from`). Once `gameobject`, the mode never changes back.
+- Written in the `configured` event (`presentation`) and in `summary.json` (`presentation`).
+- `NDC.TestLab` does not reference the scene's own assembly (`NDC.TestLab.GameObjects`). It finds the package types through the scene and VContainer (`GameObjectPresentationProbe`): the presenter with `FindAnyObjectByType`, and `NetworkEntityRegistry` and `GameObjectTransformSink` from whichever `LifetimeScope` resolves them (the scene scope that called `RegisterGameObjectWorld`).
+
+**Rendered positions, `gameobject` mode.** Each entity of the merged world (`NetworkClient.World.EntityMap`) that has a live `NetworkEntity` view in the registry, at that view's `transform.position` mapped back to wire space:
+
+```
+wire (x, y, z) = Unity (position.x, position.z, position.y - PivotHeight)
+```
+
+`PivotHeight` is the resolved `GameObjectTransformSink.PivotHeight` (default `GameObjectEntityView.PivotHeight`, 1). It is the exact inverse of the sink's write, `Unity (x, z + PivotHeight, y)`. An entity with no view yet, or no longer in the merged world, writes no row. In `dots` mode the rows still come from the ECS `LocalTransform` of every view entity, with pivot 0: `EntityElevationSystem` writes the wire height into `Position.y` as it is.
+
+**Render clock, `gameobject` mode.** `render_clock` and `render.csv` `clock_source` are `binder`, read from the presenter's binder (`NetworkWorldPresenter.Core.Binder`: `RenderTick`, `LastServerTick`). It has **no** frame of latency: `NetworkWorldPresenter.Update` ticks the binder and the sink writes every transform synchronously in that call, so the clock the runner reads in `LateUpdate` is the clock of the positions drawn in the same frame. (In `dots` mode the value is still the one captured in the previous frame, see `render.csv` above.) `summary.json` `render_clock_unavailable` names the GameObject reason in this mode (`NetworkWorldPresenter not found in scene`, `NetworkWorldPresenter not initialised (no Core)`). With `predictor_trace`, the steering trace attaches to the binder's `ClockSteering`.
+
+### `samples.ndjson` entity rows (both modes)
+
+Each entry of a sample's `ents` array is one rendered entity (`SampleRow`, pure):
+
+| Entries | When | Row |
+|---|---|---|
+| 9 | this client has received the entity | `[id, type, local, rx, ry, x, y, rz, z]` |
+| 5 | drawn, but not in the merged world | `[id, type, local, rx, ry]` |
+
+- `local` is `1` for the local player, else `0`.
+- `rx, ry, rz`: the rendered position in wire space. `x, y, z`: the newest position this client merged.
+- Non-finite numbers are `null`.
+- **Backward compatible.** Before G11 a received row had 7 entries, `[id, type, local, rx, ry, x, y]`. Indexes 0 to 6 are unchanged, and `rz, z` are only appended. rpg-factory `testlab/lab/analyze.py` reads indexes 0 to 6 only and tests `len(row) >= 7`, so it reads both lengths alike.
+
+### `game_event` (`events.ndjson`, both modes)
+
+One line per game event of every snapshot this client received (`NetworkClient.SnapshotReceived`, `ResolvedSnapshot.Events`), written in arrival order right after the snapshot's `snapshots.ndjson` line (`GameEventLine`, pure):
+
+```
+{"t":…,"st":…,"event":"game_event","tick":1234,"type":"Damage","source":"<id>","target":"<id>","amount":17}
+```
+
+| Field | Meaning |
+|---|---|
+| `tick` | The snapshot's server tick. |
+| `type` | The `GameEventType` name: `Damage`, `Heal`, `Death`, `AbilityCast`, `XpGain`, `LevelUp`, `StatusApplied`, `StatusRemoved`, `ProjectileHit` (an unknown value is its number). |
+| `source`, `target` | Entity id, or `null` when the event has none or this client could not resolve it. |
+| `amount` | A number for `Damage`, `Heal`, `XpGain`, `LevelUp` and `StatusApplied` (stack count); `null` for every other kind. |
+
+Events are edge-triggered and never re-sent, so a snapshot this client missed is an event it never logs. A client that is not the subject of an `XpGain` or `LevelUp` never receives it.
+
+**Tests.** `GameObjectPresentationTests` (`Assets/Tests/Editor/TestLab/`) cover the mode detection, the Unity-to-wire mapping (including that it inverts the sink's write), the 5- and 9-entry rows with their old indexes, and the exact `game_event` text.
 
 ## Output files are written off the main thread
 
