@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`com.cuvara.netcode` v0.57.1 to v0.58.0.** Adds the GameObject-first presentation path (`Cuvara.Netcode.GameObjects`)
+  beside DOTS, with no wire change (`WireProtocolVersion` stays 3); the client keeps the DOTS path, so nothing changes in its behaviour.
+  The DOTS Sample copy is refreshed to the v0.58.0 tag (`.sample-source`).
+- **`com.cuvara.dots` v0.35.1 to v0.36.0.** `IEntityAnimationReceiver` now comes from Netcode (requires `com.cuvara.netcode` >= 0.58.0),
+  and `DotsEntityView` carries the server height `z` to `LocalTransform` instead of flattening it to 0.
 - **Android frame pacing.** Android keeps the **Low** default quality; the explicit frame cap and Optimized Frame Pacing
   added with it are reverted. Standalone and WebGL are unchanged.
   - Android defaults to the **Low** quality level (`QualitySettings.asset` `m_PerPlatformDefaultQuality`).
