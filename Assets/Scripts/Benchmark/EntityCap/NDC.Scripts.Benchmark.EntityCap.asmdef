@@ -1,0 +1,40 @@
+{
+    "name": "NDC.Scripts.Benchmark.EntityCap",
+    "rootNamespace": "Scripts.Benchmark.EntityCap",
+    "references": [
+        "NDC.Scripts.Benchmark",
+        "NDC.Scripts.Integration.Dots",
+        "Cuvara.Netcode.Runtime",
+        "Cuvara.Netcode.GameObjects",
+        "Cuvara.DOTS.Runtime",
+        "Cuvara.DOTS.Netcode",
+        "Shared.GameLogic",
+        "Unity.Entities",
+        "Unity.Collections"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.cuvara.dots",
+            "expression": "",
+            "define": "CUVARA_DOTS"
+        },
+        {
+            "name": "com.cuvara.netcode",
+            "expression": "0.58.0",
+            "define": "CUVARA_NETCODE"
+        },
+        {
+            "name": "com.rpgmmo.shared-gamelogic",
+            "expression": "",
+            "define": "CUVARA_SHARED_GAMELOGIC"
+        }
+    ],
+    "noEngineReferences": false
+}

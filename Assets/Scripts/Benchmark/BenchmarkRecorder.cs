@@ -105,6 +105,26 @@ namespace Scripts.Benchmark
         /// <summary>The resolved ramp; workloads size their prewarm off this.</summary>
         public BenchmarkPhase[] Phases => this.phases;
 
+        /// <summary>
+        /// The run configuration, for a recorder added from code. Set it before the component
+        /// enables, like <see cref="ApplyPlan"/>: <c>OnEnable</c> reads it once to size the sample
+        /// buffer (<see cref="BenchmarkConfig.MaxExpectedFps"/>). The caller owns the instance.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The recorder is already running.</exception>
+        public BenchmarkConfig Config
+        {
+            get => this.config;
+            set
+            {
+                if (this.running)
+                {
+                    throw new InvalidOperationException("[BenchmarkRecorder] Config must be set before the component enables.");
+                }
+
+                this.config = value;
+            }
+        }
+
         /// <summary>Entity target of the running phase; 0 before the first phase.</summary>
         public int CurrentPhaseEntityCount =>
             this.currentPhase >= 0 && this.currentPhase < this.phases.Length

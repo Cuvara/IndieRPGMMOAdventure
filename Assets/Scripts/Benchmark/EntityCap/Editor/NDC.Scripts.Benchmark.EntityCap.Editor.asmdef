@@ -1,0 +1,30 @@
+{
+    "name": "NDC.Scripts.Benchmark.EntityCap.Editor",
+    "rootNamespace": "Scripts.Benchmark.EntityCap.Editor",
+    "references": [
+        "NDC.Scripts.Benchmark",
+        "NDC.Scripts.Benchmark.EntityCap"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.cuvara.netcode",
+            "expression": "0.58.0",
+            "define": "CUVARA_NETCODE"
+        },
+        {
+            "name": "com.rpgmmo.shared-gamelogic",
+            "expression": "",
+            "define": "CUVARA_SHARED_GAMELOGIC"
+        }
+    ],
+    "noEngineReferences": false
+}
