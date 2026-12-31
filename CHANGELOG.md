@@ -46,7 +46,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recorder's sample buffer for 5000 fps, so an uncapped run is not truncated; mobile keeps the recorder default. `EntityCapPlayerBuilder.Build` (batch mode) generates the boot scene, bakes the plan into it (an
   Android player gets no command line), builds a Win64 or Android player under `Builds/EntityCap/` and deletes the scene;
   `EditorBuildSettings` is not written. EditMode tests in `Assets/Tests/Editor/EntityCap/`. Usage:
-  `Assets/Scripts/Benchmark/EntityCap/README.md`. No measurement is recorded yet.
+  `Assets/Scripts/Benchmark/EntityCap/README.md`. Measured in `docs/measurements/G14-ENTITY-CAP.md` (next entry).
+- **G14 entity-cap measurement (PC).** `docs/measurements/G14-ENTITY-CAP.md`, written with its expected values, cap criterion
+  and run ids before any run, now holds the PC result; raw recorder JSON, log excerpts and per-run checks are under
+  `docs/measurements/g14/runs/<run id>/`. Windows 64 development players, main-thread CPU frame time, cap = largest tested
+  count whose phase P95 stays within 16.67 ms (60 fps) in every valid repeat. Both arms hold **at least 1600** entities
+  (largest tested; P95 at 1600: `gameobject` 1.83 ms, `dots` 5.13 ms, medians of three valid repeats), so on this PC the
+  entity presentation is not the limit; the cap is an upper bound for the real client, whose frame also carries the HUD,
+  terrain and the rest of the game. The `dots` arm costs about 2.9 us per entity against 0.9 us for the `gameobject` arm
+  (ratio 2.6 at 800), with equal floors; probably its per-view sync of position, rotation and scale, not profiled. Zero GC
+  allocation per frame in every steady phase, both arms. The first leg of six runs disagreed by more than 10% between
+  repeats under host load and is kept as DEGRADED; the repeated leg and the 1600 extension agree within 7.5%. Android
+  (SM-A025F) is NOT_RUN: phone not attached.
 - **`BenchmarkRecorder.Config`.** A recorder added from code can now be given a `BenchmarkConfig` before it enables (as with
   `ApplyPlan`), so its sample buffer can be sized with `MaxExpectedFps`. Behaviour is unchanged when it is not set.
 - **GameObject TestLab scene (G11).** `Assets/Scenes/Tests/GameObjectTestLab.unity` presents the world through the

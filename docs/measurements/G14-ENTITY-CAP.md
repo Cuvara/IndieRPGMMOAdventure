@@ -1,8 +1,9 @@
 # G14: entity cap, GameObject path against DOTS path
 
-Status: **RECORD WRITTEN BEFORE ANY RUN.** Every measured cell reads `NOT_RUN`. No measured number exists
-in this file yet. Expected values below were written first and are not edited after a run; a run that
-misses them is reported as a miss (see "Reading a miss").
+Status: **PC MEASURED 2026-12-31, ANDROID NOT_RUN (phone not attached).** The record was written and
+committed before any run (`008fb59`); the expected values, criterion and planned run ids below are
+unchanged since then, and every departure from the plan is in "Deviations" at the end, dated and written
+before the runs it concerns. A run that misses its expected value is reported as a miss (see "Reading a miss").
 
 Plan `s41-gameobject-cap`, task `g14-cap-measure`. Harness: `Assets/Scripts/Benchmark/EntityCap/`
 (commit `932896c`, flags in its `README.md`). Record shape: the `measure` skill's measurement record.
@@ -233,45 +234,121 @@ attached)` until a device is present and the leg is run.
 No local absolute path or user folder name is committed. Paths in these files are written relative to the
 project (`<project>/Builds/...`) or as placeholders.
 
-## Results (all `NOT_RUN`)
+## Results
 
-Filled after the runs, one table per platform. Each cell holds the median of the valid repeats, with the
-three values in `run.md`. Until then:
+Measured 2026-12-31 UTC on PC. Android not run. Each cell holds the **median of the three valid
+repeats**; the three values follow in brackets, and each run's `run.md` holds its full phase table. Run
+folders: `docs/measurements/g14/runs/<run id>/`.
 
 ### PC, `P95Ms` ms
 
+Counts 0 to 800: leg 2, runs `-4`, `-5`, `-6` of each arm. Count 1600: extension runs `-1x`, `-2x`,
+`-3x` of each arm. Leg 1 (runs `-1` to `-3`) is DEGRADED and excluded (see Deviations).
+
 | Count | `gameobject` | `dots` | `dots / gameobject` | `gameobject` run ids | `dots` run ids |
 |---|---|---|---|---|---|
-| 0 | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
-| 50 | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
-| 100 | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
-| 200 | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
-| 400 | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
-| 800 | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
-| 1600 (extension) | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
+| 0 | 0.402 [0.401, 0.402, 0.410] | 0.415 [0.421, 0.407, 0.415] | 1.03 | `g14-pc-gameobject-20261231-4`, `-5`, `-6` | `g14-pc-dots-20261231-4`, `-5`, `-6` |
+| 50 | 0.486 [0.486, 0.486, 0.495] | 0.619 [0.607, 0.627, 0.619] | 1.27 | same | same |
+| 100 | 0.523 [0.523, 0.523, 0.540] | 0.766 [0.796, 0.739, 0.766] | 1.46 | same | same |
+| 200 | 0.587 [0.587, 0.592, 0.587] | 1.035 [1.025, 1.035, 1.053] | 1.76 | same | same |
+| 400 | 0.778 [0.778, 0.773, 0.807] | 1.712 [1.653, 1.712, 1.722] | 2.20 | same | same |
+| 800 | 1.103 [1.095, 1.103, 1.146] | 2.878 [2.822, 2.955, 2.878] | 2.61 | same | same |
+| 1600 (extension) | 1.831 [1.810, 1.831, 1.844] | 5.130 [5.169, 5.130, 5.085] | 2.80 | `g14-pc-gameobject-20261231-1x`, `-2x`, `-3x` | `g14-pc-dots-20261231-1x`, `-2x`, `-3x` |
+
+Cross-check inside the extension runs (same players, other plan): `ramp-0` P95 median 0.410 (`gameobject`)
+and 0.419 (`dots`); `ramp-800` P95 median 1.152 and 2.890. Both agree with leg 2 within 5%.
+
+Median frame time (`MedianMs`, median of the three valid repeats), for reading the spread: `gameobject`
+0.337 / 0.393 / 0.427 / 0.482 / 0.654 / 0.930 ms at 0 / 50 / 100 / 200 / 400 / 800, 1.502 ms at 1600;
+`dots` 0.345 / 0.518 / 0.650 / 0.901 / 1.513 / 2.582 ms, 4.672 ms at 1600.
+
+Repeat agreement (spread over median of the three `P95Ms`): leg 2 at most 4.6% (`gameobject`) and 7.5%
+(`dots`, at 100); extension at most 3.4% and 1.9%. All within the 10% rule.
 
 | PC result | `gameobject` | `dots` |
 |---|---|---|
-| Cap, budget 16.67 ms | NOT_RUN | NOT_RUN |
-| Entity-share cap, 8.33 ms over floor | NOT_RUN | NOT_RUN |
-| Validity | NOT_RUN | NOT_RUN |
+| Cap, budget 16.67 ms | **at least 1600** (largest tested count; worst valid P95 at 1600 is 1.844 ms, 11% of the budget) | **at least 1600** (worst valid P95 at 1600 is 5.169 ms, 31% of the budget) |
+| Entity-share cap, 8.33 ms over floor | **at least 1600** (P95(1600) - P95(0) = 1.42 ms, same-run floors) | **at least 1600** (P95(1600) - P95(0) = 4.71 ms) |
+| Validity | 6 VALID (`-4` to `-6`, `-1x` to `-3x`), 3 DEGRADED (`-1` to `-3`) | 6 VALID, 3 DEGRADED (same ids) |
+
+Both caps are **upper bounds for the real client** (harness frame: entity presentation plus root scope
+only; see "Cap criterion"). Above 1600 nothing was tested, so no count above 1600 is claimed.
+
+**Marginal cost per entity** (from 0 to 1600, P95 medians): `gameobject` (1.831 - 0.410) / 1600 =
+0.89 us; `dots` (5.130 - 0.419) / 1600 = 2.94 us. Linear extrapolation to the budget (not measured, for
+orientation only): about 18 000 entities `gameobject`, about 5 500 `dots`.
+
+**Allocation.** `GcAllocatedPerFrameMedianBytes` is 0 in every phase of every run, both arms, and
+`GcAllocatedTotalBytes`, `GcCollections` and `GcSpikeFrames` are 0 in every measured phase. The run's
+`Overall` aggregate (which includes warm-up and settle windows) shows allocation, for example 1.43 MB and 0
+collections for `gameobject` leg 2 and 2.49 MB and 3 collections for `dots` leg 2, probably the spawn bursts, outside
+the measured windows. Target of 0 met in steady phases. No finding above 1 KB per frame.
+
+**Memory.** Across the measured window of each constant-count phase, `GcUsedBytes` is flat in every valid
+run. `TotalReservedBytes` shows a single step of about 256 MB in one phase of one valid run
+(`g14-pc-gameobject-20261231-1x` `ramp-800`), not a climb; read as a native allocator block reservation.
+No leak shown.
+
+### Misses against the expected values
+
+The expected values are not edited. Leg-2 and extension medians against them:
+
+| Count | `gameobject` expected / measured | `dots` expected / measured | ratio expected / measured |
+|---|---|---|---|
+| 0 | 1 to 4 / **0.402 miss, 2.5x below** | 1 to 4 / **0.415 miss, 2.4x below** | 0.8 to 1.2 / 1.03 hit |
+| 50 | 1 to 4 / **0.486 miss, 2.1x below** | 1 to 5 / **0.619 miss** (1.6x below) | 0.8 to 1.5 / 1.27 hit |
+| 100 | 1.5 to 5 / **0.523 miss, 2.9x below** | 1.5 to 6 / **0.766 miss** (2.0x below) | 0.8 to 1.5 / 1.46 hit |
+| 200 | 2 to 7 / **0.587 miss, 3.4x below** | 2 to 9 / **1.035 miss** (1.9x below) | 0.8 to 1.5 / **1.76 miss** |
+| 400 | 3 to 11 / **0.778 miss, 3.9x below** | 3 to 14 / **1.712 miss** (1.8x below) | 0.8 to 1.5 / **2.20 miss** |
+| 800 | 7 to 20 / **1.103 miss, 6.3x below** | 7 to 25 / **2.878 miss, 2.4x below** | 0.8 to 1.5 / **2.61 miss** |
+| 1600 | 1.5 to 3 / 1.831 hit | 4 to 9 / 5.130 hit | 2 to 4 / 2.80 hit |
+
+Expected PC cap 400 to 800: **miss**, measured at least 1600 in both arms. The 1600 expectations were
+written after leg 1 (Deviations) and are not independent of the data.
+
+Per "Reading a miss", the misses above 2x and the ratio above 2 at 800 were checked against the absolute
+bound before being read as results: every measured phase of every valid run has its view count and world
+count equal to the phase count at the end of the phase (the `ramp-800` end is checked in the extension
+runs, the `dots` `ramp-800` end also by `Memory[]` `EntityCount` 811 = 800 + 11 system entities), 450
+snapshots per 30 s phase, no truncation. Both paths draw what they should. The misses are results: the
+prior per-entity model (6 to 15 us) was 7x to 17x too high for `gameobject` and 2x to 5x too high for
+`dots` on this host, and the floor (no HUD, no terrain) is far cheaper than assumed.
 
 ### Android SM-A025F, `P95Ms` ms
 
 | Count | `gameobject` | `dots` | `dots / gameobject` | `gameobject` run ids | `dots` run ids |
 |---|---|---|---|---|---|
-| 0 | NOT_RUN (device not attached) | NOT_RUN (device not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
-| 50 | NOT_RUN (device not attached) | NOT_RUN (device not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
-| 100 | NOT_RUN (device not attached) | NOT_RUN (device not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
-| 200 | NOT_RUN (device not attached) | NOT_RUN (device not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
-| 400 | NOT_RUN (device not attached) | NOT_RUN (device not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
-| 800 | NOT_RUN (device not attached) | NOT_RUN (device not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
+| 0 | NOT_RUN (phone not attached) | NOT_RUN (phone not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
+| 50 | NOT_RUN (phone not attached) | NOT_RUN (phone not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
+| 100 | NOT_RUN (phone not attached) | NOT_RUN (phone not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
+| 200 | NOT_RUN (phone not attached) | NOT_RUN (phone not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
+| 400 | NOT_RUN (phone not attached) | NOT_RUN (phone not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
+| 800 | NOT_RUN (phone not attached) | NOT_RUN (phone not attached) | NOT_RUN | NOT_RUN | NOT_RUN |
 
 | Android result | `gameobject` | `dots` |
 |---|---|---|
-| Cap, budget 33.3 ms | NOT_RUN (device not attached) | NOT_RUN (device not attached) |
-| Entity-share cap, 16.65 ms over floor | NOT_RUN (device not attached) | NOT_RUN (device not attached) |
+| Cap, budget 33.3 ms | NOT_RUN | NOT_RUN |
+| Entity-share cap, 16.65 ms over floor | NOT_RUN | NOT_RUN |
 | Validity | NOT_RUN | NOT_RUN |
+
+Reason for every Android cell: **phone not attached (adb devices empty at 2026-12-31T21:57:37Z)**, checked
+with the Unity-bundled `adb` after the PC legs finished. No Android player was built and no Android run
+id was used. The Android ids in "Planned run ids" stay unused.
+
+### Attribution of the arm delta (PC)
+
+The `dots` arm costs more per entity than the `gameobject` arm on this host (2.94 us against 0.89 us, ratio
+2.6 at 800, 2.8 at 1600). The floors are equal (ratio 1.03), so the difference is per-entity presentation
+work, not the arm's fixed cost. Both arms draw the same primitive GameObjects with one material per
+instance, so draw submission is shared. What differs is what the harness README names: the `dots` path runs
+the ECS query and its view sync writes position, rotation **and** scale of every view every frame through
+the GameObject bridge, while the `gameobject` sink writes position and facing only. **No profiler capture
+splits the 2 us per entity between those causes, so this is the probable attribution, not a measured
+one.** A capture of one `ramp-800` frame per arm would settle it.
+
+This contradicts the record's expectation that a much faster or much slower `dots` arm is unlikely
+because the draw cost is shared. On this host draw submission is a small share of the frame, so the sync
+path dominates the difference.
 
 ## Attribution
 
@@ -295,3 +372,76 @@ Who pays and where it shows:
 - One PC and one phone. No claim about other hardware.
 - Count grid is coarse; the cap is a tested count.
 - Android is `NOT_RUN` while the device is not attached.
+
+## Deviations
+
+Appended after the record above was committed; the sections above are not edited.
+
+### 2026-12-31 (UTC), written before the first PC run
+
+- **Run-id date.** The planned ids carry `20270101`, the local date when the record was written. The id
+  format uses the **UTC** start date, and the PC runs start on 2026-12-31 UTC (2027-01-01 local, UTC+7).
+  The PC run ids are therefore `g14-pc-<arm>-20261231-<n>`, in the planned interleave:
+  `g14-pc-gameobject-20261231-1`, `g14-pc-dots-20261231-1`, `g14-pc-gameobject-20261231-2`,
+  `g14-pc-dots-20261231-2`, `g14-pc-gameobject-20261231-3`, `g14-pc-dots-20261231-3`. The planned
+  `20270101` PC ids are not used for any run and are not reused.
+- **Players.** Two Win64 development players, one per arm, built with
+  `EntityCapPlayerBuilder.Build -entityCapArm <arm> -entityCapPhases 0:30,50:30,100:30,200:30,400:30,800:30 -development`
+  (warm-up 10 s, settle 3 s, seed 1729, 15 Hz baked by default) from commit `008fb59` (harness files
+  unchanged since `932896c`), Unity 6000.6.7f1. No run-time `-bench*` override is passed.
+- **Window.** Both arms run windowed at 1280x720 (`-screen-fullscreen 0 -screen-width 1280
+  -screen-height 720`) so the drawn area is the same in every run. The record did not fix a resolution.
+- **Host load.** One unrelated, pre-existing `python` process uses about one logical core continuously
+  (measured 0.99 core over 5 s before the runs). It is not stopped, because this session did not start
+  it. Total CPU load before the runs: about 7% of 20 logical cores. It applies to both arms equally and
+  the interleave spreads any drift; it is a departure from validity rule 5 and is recorded in each `run.md`.
+
+### 2026-12-31 21:10 UTC, after PC runs 1 to 3, before the leg repeat and the extension
+
+- **Repeat agreement failed on the first leg.** Runs `-1` to `-3` of both arms completed (no FATAL, no
+  truncation). The later runs are slower: the `dots` P95 spread over median exceeds 10% at several counts,
+  and `gameobject` run 3 is slower than runs 1 and 2 at every count above 0. The later run slower is the
+  symptom rule 6 names. At 21:05 UTC the host showed about 47% total CPU from another session's `vitest`
+  run (started 21:00 UTC, after the last run ended) plus agent processes; host load from concurrent
+  sessions is the probable cause but was not sampled during runs 1 to 3, so it is not proven. Per rule 9
+  the six runs are kept and marked in their `run.md`, and the leg is repeated.
+- **Leg repeat.** Runs `g14-pc-<arm>-<UTC date>-4` to `-6`, same players, same plan, same interleave
+  (`gameobject`, `dots`, ...). Each run starts only after the host has been under 12% total CPU for 60 s,
+  and total CPU is sampled every 5 s during each run (stored as `cpu.csv` in the run folder). Expected
+  values: the record's table above, unchanged.
+- **Extension is due.** Both arms pass 800 (every P95 of runs 1 to 3 at 800 is below 16.67 ms), so the
+  1600 extension runs for both arms: ids `g14-pc-<arm>-<UTC date>-<n>x`, n = 1 to 3, interleaved, after
+  the leg repeat. Plan through the run-time override `-benchPhases 0:30,800:30,1600:30,0:10`: the floor
+  phase gives `P95(0)` in the same run; the trailing `ramp-0` phase exists only so that its start line
+  logs the view count at the end of the 1600 phase (the absolute-bound check for the last measured
+  phase; the planned ramp has no line after its last phase). The trailing phase is not read for the cap.
+- **Expected values for 1600, written before the extension runs.** The record has none. These are a
+  linear extrapolation of runs 1 to 3 (not the record's prior model, which runs 1 to 3 already missed),
+  so they are informed by data and say so: `gameobject` P95 1.5 to 3 ms, `dots` P95 4 to 9 ms, ratio
+  2 to 4. Both arms expected to pass 16.67 ms at 1600, so the PC cap is expected to be reported as
+  "at least 1600".
+
+### 2026-12-31 22:00 UTC, after all PC runs
+
+- **Verdicts.** Leg 1 (`-1` to `-3`, both arms): DEGRADED, excluded. Every absolute-bound check the log
+  allows passed in leg 1, so the slow-down is not a presentation fault. Worst case: `dots` P95 spread over
+  median 98% at 100 (0.809 / 1.003 / 1.792 ms) and a 35.2 ms max frame in `g14-pc-dots-20261231-2`
+  `ramp-200`; `gameobject` up to 15.9% at 400. The `dots` run `-3` also took 5 min 18 s wall-clock instead
+  of about 3 min 15 s (190 s plan plus start and quit), which points at the host, not the player. Leg 2
+  and the extension: VALID, all twelve runs.
+- **CPU sampling reads high because it includes the player.** Every leg-2 and extension run started after
+  60 s under 12% total CPU, and total CPU during the runs was a mean of 25% to 33% of 20 logical cores
+  (`cpu.csv` in each run folder). An uncapped player keeps its main thread, render thread and job workers
+  busy, so this figure includes the player itself; the idle gate before each start is the host-quiet
+  evidence, the in-run figure is not. Per-arm in-run means are steady (`gameobject` 31% to 33%, `dots` 25% to 27%),
+  which is consistent with no outside load arriving mid-run.
+- **`gameobject` `ramp-800` view count.** The planned ramp logs no line after its last phase, so in the
+  leg-2 runs the `gameobject` view count at the end of `ramp-800` is not in the log (the `dots` arm has
+  `Memory[]` `EntityCount`). The extension runs log it: 800 views at the end of `ramp-800` and 1600 at the
+  end of `ramp-1600`, both arms, all three repeats. The leg-2 `gameobject` runs are VALID on that evidence.
+- **Raw files.** `report.json` in each run folder is the recorder's file copied unchanged; the
+  `[BENCH-FILE]` line in `player-excerpt.log` names it with the user folder replaced by `<user-home>`.
+  Full player logs stay on the build host (under the gitignored `Builds/`), not committed.
+- **Android.** `adb devices` (Unity-bundled `adb`) was empty at 2026-12-31T21:57:37Z, after the PC legs.
+  Re-checked empty at 2026-12-31T22:00:10Z, before this record was handed over. Every Android cell is
+  `NOT_RUN (phone not attached)`.

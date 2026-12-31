@@ -211,6 +211,14 @@ ran an older build with Mobile selected keeps Mobile after an update, so a measu
 wrong until the data is cleared: `adb shell pm clear <package>` or uninstall and reinstall. Check the
 `[FrameRateCap]` log line (platform default, resulting target) and the active quality level before trusting a run.
 
+## Entity cap (G14)
+
+Frame time against entity count, GameObject presentation path against DOTS path, with no server:
+`docs/measurements/G14-ENTITY-CAP.md` (criterion, expected values, run ids, results) and the harness in
+`Assets/Scripts/Benchmark/EntityCap/README.md`. PC result (2026-12-31, Windows 64 development player): both arms hold
+at least 1600 entities within a 16.67 ms P95 budget. Android (SM-A025F, 33.3 ms budget) is NOT_RUN until the phone is
+attached; the APK is built by `EntityCapPlayerBuilder.Build -buildTarget Android` with the plan baked in.
+
 ## Caveats — read before trusting a number
 
 | Caveat | Consequence |
